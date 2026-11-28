@@ -62,9 +62,11 @@ public sealed partial class NatBridge
             const string h = "( p e. NN0 /\\ 2 <_ p )";
             string body = "( m || p -> ( m = 1 \\/ m = p ) )";
             Proof fwd = Lift(h, Use("ax-mp", Use("nnssnn0"), UseS("ssralv", [("x", "m"), ("A", "NN"), ("B", "NN0"), ("ph", body)])));
-            string all = PrimeNn("p");
-            string h3 = $"( ( {h} /\\ {all} ) /\\ m e. NN0 )";
-            Proof inNn = Imp(h3, "rsp", [Hyp(h3, all)]);                                   // ( m e. NN -> body )
+            string all = PrimeNn("p"), allQ = ProofKit.Replace(all, "m", "q");
+            string h3 = $"( ( {h} /\\ {allQ} ) /\\ m e. NN0 )";
+            string bodyQ = ProofKit.Replace(body, "m", "q");
+            Proof sp = UseS("rspcv", [("x", "q"), ("A", "m"), ("B", "NN"), ("ph", bodyQ), ("ps", body)], SubBi("q", "m", bodyQ));
+            Proof inNn = Use("mpd", Hyp(h3, allQ), Lift(h3, Use("com12", sp)));            // ( m e. NN -> body )
             string h4 = $"( {h3} /\\ m = 0 )";
             Proof not20 = Lift(h4, Use("mpbi", Use("2pos"), Imp(null, "ltnle", [Use("0re"), Use("2re")])));   // -. 2 <_ 0
             string h5 = $"( {h4} /\\ p = 0 )";
@@ -75,7 +77,8 @@ public sealed partial class NatBridge
             Proof zero = Use("ex", no);                                                     // ( m = 0 -> body )
             Proof either = Use("sylib", Hyp(h3, "m e. NN0"), UseS("elnn0", [("A", "m")]));
             Proof b = Use("mpd", either, Use("jaod", inNn, zero));
-            Proof bwd = Use("ex", Use("ralrimiva", b));
+            Proof cbv = UseS("cbvralvw", [("x", "m"), ("y", "q"), ("A", "NN")], SubBi("m", "q", body));
+            Proof bwd = Use("biimtrid", cbv, Use("ex", Use("ralrimiva", b)));
             Thm("lean-infpn-nn0", "For p at least 2, a divisor in NN0 is one in NN (0 divides only 0).", Use("impbid", fwd, bwd));
         }
         // S -> infpn's statement for all N.
@@ -88,7 +91,7 @@ public sealed partial class NatBridge
             Proof xn0 = Imp(h1, "nnnn0", [Hyp(h1, "x e. NN")]);
             Proof ex = Use("mpd", Hyp(h1, s), Imp(h1, "rspcv", [xn0], closed: [SubBi("n", "x", sBody)]));
             string w = ProofKit.Replace($"( n < p /\\ {Prime0("p")} )", "n", "x");
-            string h2 = $"( ( {h1} /\\ p e. NN0 ) /\\ {w} )";
+            string h2 = $"( ( x e. NN /\\ p e. NN0 ) /\\ {w} )";
             Proof pn0 = Hyp(h2, "p e. NN0"), two = Hyp(h2, "2 <_ p");
             Proof pre = Imp(h2, "nn0re", [pn0]);
             Proof zlt = Use("ltletrd", Lift(h2, Use("0re")), Lift(h2, Use("2re")), pre, Lift(h2, Use("2pos")), two);
@@ -96,7 +99,7 @@ public sealed partial class NatBridge
             Proof allNn = Use("mpbid", Hyp(h2, ProofKit.Replace(PrimeBodyM, "p", "p")), Imp(h2, "lean-infpn-nn0", [pn0, two]));
             Proof pd = Use("mpbird", allNn, Imp(h2, "lean-infpn-div", [pnn], s: [("j", "p")]));
             Proof wit = Imp(h2, "rspcev", [pnn, Use("jca", Hyp(h2, "x < p"), pd)], closed: [SubBi("j", "p", $"( x < j /\\ {PrimeDiv("j")} )")]);
-            sToM = Use("ralrimiva", Use("mpd", ex, Use("rexlimdva", Use("ex", wit))));
+            sToM = Use("ralrimiva", Use("mpd", ex, Use("syl", Hyp(h1, "x e. NN"), Use("rexlimdva", Use("ex", wit)))));
         }
         // infpn's statement for all N -> S.
         Proof mToS;
@@ -106,7 +109,7 @@ public sealed partial class NatBridge
             Proof n1 = Imp(h1, "nn0p1nn", [Hyp(h1, "n e. NN0")]);
             Proof ex = Use("mpd", Hyp(h1, mAll), Imp(h1, "rspcv", [n1], closed: [SubBi("x", "( n + 1 )", mBody)]));
             string w = $"( ( n + 1 ) < j /\\ {PrimeDiv("j")} )";
-            string h2 = $"( ( {h1} /\\ j e. NN ) /\\ {w} )";
+            string h2 = $"( ( n e. NN0 /\\ j e. NN ) /\\ {w} )";
             Proof jnn = Hyp(h2, "j e. NN"), jn0 = Imp(h2, "nnnn0", [jnn]), jre = Imp(h2, "nnre", [jnn]);
             Proof nre = Imp(h2, "nn0re", [Hyp(h2, "n e. NN0")]);
             Proof n1b = Imp(h2, "nn0p1nn", [Hyp(h2, "n e. NN0")]), n1re = Imp(h2, "nnre", [n1b]);
@@ -117,7 +120,7 @@ public sealed partial class NatBridge
             Proof allNn = Use("mpbid", Hyp(h2, PrimeDiv("j")), Imp(h2, "lean-infpn-div", [jnn]));
             Proof all0 = Use("mpbird", allNn, Imp(h2, "lean-infpn-nn0", [jn0, le2], s: [("p", "j")]));
             Proof wit = Imp(h2, "rspcev", [jn0, Use("jca", nlt, Use("jca", le2, all0))], closed: [SubBi("p", "j", $"( n < p /\\ {Prime0("p")} )")]);
-            mToS = Use("ralrimiva", Use("mpd", ex, Use("rexlimdva", Use("ex", wit))));
+            mToS = Use("ralrimiva", Use("mpd", ex, Use("syl", Hyp(h1, "n e. NN0"), Use("rexlimdva", Use("ex", wit)))));
         }
         Thm("lean-infpn-iff", "The restated statement of infinitude_of_primes is equivalent to set.mm's infpn, for every N.", Use("impbii", sToM, mToS));
         Proof m = Use("rgen", UseS("infpn", [("N", "x"), ("j", "j"), ("k", "k")]));
