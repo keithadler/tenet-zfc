@@ -1196,16 +1196,18 @@ The next fixes, for that message and for blocker 4's ("applying something that i
 
 ### After #33 and #39 the cost is the blocker: every chunk proves the same lemmas
 
-A second sample (`init-run.yml` on `main` with #39 and #40, run 46127004285; every 10th theorem, 120 s, chunks of 10) against the sample from before #33, on the 14 shards both have, 1,680 theorems (interim: the run was still going when this was written):
+A second sample (`init-run.yml` on `main` with #39 and #40, run 46127004285; every 10th theorem, 120 s, chunks of 10): all 38 shards, 4,559 theorems, and all 456 chunks pass the three checkers. 891 proved (19.5%), 1,649 refused, 941 over the budget, 974 in a process stopped for memory, 104 errors. Against the sample from before #33, on the 32 shards both have, 3,839 theorems:
 
 | | Before #33 | With #33 and #39 |
 |---|---|---|
-| Proved | 314 | 327 |
-| Refused | 1,218 | 684 |
-| Over the time budget | 104 | 315 |
-| Process stopped for memory | 0 (those jobs were lost) | 320 |
-| Errors | 44 | 34 |
-| Chunks passing all three checkers | 168 of 168 | 168 of 168 |
+| Proved | 688 (17.9%) | 714 (18.6%) |
+| Refused | 2,798 | 1,410 |
+| Over the time budget | 241 | 821 |
+| Process stopped for memory | 0 recorded (6 jobs lost) | 801 |
+| Errors | 112 | 93 |
+| Chunks passing all three checkers | 384 of 384 | 384 of 384 |
+
+59 gained, 33 lost (29 of them theorems a memory stop was blamed on). The lemma counts below are from the first 168 chunks of that run.
 
 Refusals nearly halved, and almost all of the theorems freed run out of time or memory instead. The reason is in the outputs:
 
@@ -1242,7 +1244,25 @@ On the starter fixture: `Nat.add_comm`, `Nat.add_assoc` and `Nat.add_left_comm` 
 
 Proved chunk by chunk, the same lemmas were proved 46,083 times in the sample. `init-run.yml` takes the build's run id (`library_run`): `theorem-all` then cites the library, and `scripts/verify-all` (`TENET_ZFC_LIBRARY`) puts it beside the chunks, where metamath-exe reads it with each chunk and mmverify.py starts at the chunk's own first proof.
 
-**Not measured yet:** the same sample with the library (run 46156144290, in progress when this was written). **Not built yet:** all of `Init` in dependency order, so that a theorem whose dependency is refused is refused at once. The assumptions header of an output that cites a library covers what that output itself uses, not what the library used.
+**The sample with the library** (run 46156144290, against run 46127004285 without one, on the 37 shards both have, 4,439 theorems):
+
+| | No library | With the library |
+|---|---|---|
+| Proved | 867 (19.5%) | 956 (21.5%) |
+| Refused | 1,618 | 3,224 |
+| Over the time budget | 923 | 107 |
+| Process stopped for memory | 927 | 43 |
+| Errors | 104 | 109 |
+| Chunks passing all three checkers | 444 of 444 | 444 of 444 |
+| Translator CPU | 39.5 h | 18.8 h |
+| Chunk outputs | 5.8 GB | 1.1 GB |
+
+- **The cost problem is gone**: over-budget and out-of-memory together fell from 42% of the sample to 3%, in half the CPU. 90 theorems gained, 1 lost.
+- **It bought two points.** Most theorems that used to run out now reach a refusal, 1,606 more of them: they were never going to prove on this translator, and the cost was hiding why.
+- **The ranking is now real**: a theorem fails fast at the lemma that actually stops it. Conversions are 2,096 of the 3,224 refusals, and five messages are 1,419 theorems, 32% of the sample: `Nat.div.go`'s unfolding at a successor (646) and `Nat.modCore.go`'s (418), both `rfl` proofs that need a structural recursion unfolded; `Nat.sub_eq_zero_of_le` and its `Int` twin (276, proved with #28); `funext` (111, proved in the model by #45); a proposition field of `String.Pos.Raw.IsValidForSlice` (87). Then choice in theorems (251), "no proof yet that ( y ` z ) is in the universe" (227), recursors with indices (210) and "no hypothesis (/) e. Nat" (177).
+- **Costs:** the checkers read the library again with every chunk: metamath-exe went from 1.1 h to 4.8 h and mmj2 from 16 h to 32 h (mmverify.py, which starts at the chunk's own proofs, from 5.5 h to 2.7 h). 9 theorems were refused because the library, built before #44, defines `String.ofList` or `BitVec.ofNatLT` differently. One shard lost its runner.
+
+**Not built yet:** all of `Init` in dependency order, so that a theorem whose dependency is refused is refused at once. The assumptions header of an output that cites a library covers what that output itself uses, not what the library used.
 
 **To reproduce:** on a fresh Ubuntu 22.04 machine with enough memory for about 160 processes (`m7a.48xlarge`: 192 vCPUs, 768 GB), run `scripts/cloud/setup.sh <commit>`, then `scripts/cloud/run.sh 160 10 120 <first chunk> <last chunk>`. Each machine writes `/workspace/results.tgz`, and `scripts/summarize-all` totals the chunks. Watch memory: chunks of 50 grew to 10 GB per process. With 160 processes of chunks of 10, a machine went as low as 22 GB available, and a guard that paused new chunks below 40 GB kept it from swapping.
 
