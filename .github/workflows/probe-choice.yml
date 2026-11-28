@@ -1,0 +1,84 @@
+# Probe for Task A step 4 (choice in theorems): export the Choice fixture's cone, then prove each theorem on this
+# branch and on main, and run the three checkers. Deleted before the PR.
+name: probe choice
+on:
+  push:
+    branches: ['probe/choice**']
+permissions:
+  contents: read
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  METAMATH_EXE_COMMIT: 580b4bd5ae6f2a0d746398b0033cddccba1b418b
+  MMVERIFY_COMMIT: 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
+  MMJ2_COMMIT: c8dd05548139c7003220caedde65a7abe44a00bf
+  LEANOUT_COMMIT: 0562d84c5bad6e94f6c330754d61e51324fc905e
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '11'
+      - name: Fetch set.mm and the checkers
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"
+          git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$METAMATH_EXE_COMMIT"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"
+          git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$MMVERIFY_COMMIT"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$MMJ2_COMMIT/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - name: Build leanout and export the fixture
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q "$LEANOUT_COMMIT"
+          (cd "$RUNNER_TEMP/leanout" && lake build leanout)
+          tc=$(cat "$RUNNER_TEMP/leanout/lean-toolchain")
+          mkdir -p "$RUNNER_TEMP/build" out
+          (cd tests/fixtures && ELAN_TOOLCHAIN="$tc" lean -o "$RUNNER_TEMP/build/Choice.olean" Choice.lean)
+          export ELAN_TOOLCHAIN="$tc" LEAN_PATH="$RUNNER_TEMP/build"
+          "$RUNNER_TEMP/leanout/.lake/build/bin/leanout" Choice -o out/choice.ndjson -- choice_pick nonempty_decidable Classical.byContradiction Classical.not_not
+          "$RUNNER_TEMP/leanout/.lake/build/bin/leanout" Init -o out/choose.ndjson -- Classical.choose_spec Classical.epsilon_spec Classical.decEq Classical.byCases
+          ls -l out
+      - name: Build this branch and main
+        run: |
+          dotnet build src/TenetZfc.Cli -c Release -f net10.0
+          git worktree add -q "$RUNNER_TEMP/main" origin/main
+          dotnet build "$RUNNER_TEMP/main/src/TenetZfc.Cli" -c Release -f net10.0
+      - name: Prove each theorem, on main and here, and check
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          HERE=src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll
+          MAIN="$RUNNER_TEMP/main/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          for spec in choice:choice_pick choice:nonempty_decidable choice:Classical.byContradiction choice:Classical.not_not choose:Classical.choose_spec choose:Classical.epsilon_spec choose:Classical.decEq choose:Classical.byCases; do
+            f=${spec%%:*}; t=${spec#*:}
+            echo "=== $t"
+            echo "--- main"; timeout 600 dotnet "$MAIN" theorem out/$f.ndjson $mm/set.mm $RUNNER_TEMP/main-$t.mm $t 2>&1 | tail -4 || true
+            echo "--- here"; TENET_DEBUG=1 /usr/bin/time -v timeout 1200 dotnet "$HERE" theorem out/$f.ndjson $mm/set.mm $mm/$t.mm $t > out/$t.log 2>&1 || true
+            grep -v '^lemma \|^\s' out/$t.log | tail -8; grep -E 'Maximum resident|Elapsed' out/$t.log
+            if [ -s "$mm/$t.mm" ] && grep -q '\$p' "$mm/$t.mm"; then
+              o=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read $t.mm" "verify proof *" "exit"); echo "$o" | tail -2
+              echo "$o" | grep -c '?Error' || true
+              (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" "$t.mm" && echo "mmverify ok") || echo "mmverify FAILED"
+              scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/$t.mm" && echo "check-definitions ok" || echo "check-definitions FAILED"
+              cp "$mm/$t.mm" out/ || true
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-choice
+          path: out
