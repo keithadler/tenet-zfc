@@ -40,9 +40,36 @@ public sealed partial class Model
     /// </summary>
     private const string SmallWuni = "( R1 ` ( ( rank ` (/) ) +o _om ) )";
 
-    /// <summary>( ph -> G e. WUni ) for G a level of the lowered tower, or <see cref="SmallWuni"/> (wunex3).</summary>
+    /// <summary>
+    /// The weak universe wunex3 builds around a set X, ( R1 ` ( ( rank ` X ) +o _om ) ): it contains X's members. A
+    /// recursive type with a parameter p has its stages built in the one around { p } (<see cref="BoundedIun"/>);
+    /// <see cref="SmallWuni"/> is the one around (/), for a type without parameters.
+    /// </summary>
+    private static string Around(string x) => $"( R1 ` ( ( rank ` {x} ) +o _om ) )";
+
+    /// <summary>X for G = ( R1 ` ( ( rank ` X ) +o _om ) ), or null.</summary>
+    private static string? AroundOf(string g)
+    {
+        const string pre = "( R1 ` ( ( rank ` ", post = " ) +o _om ) )";
+        return g.StartsWith(pre, StringComparison.Ordinal) && g.EndsWith(post, StringComparison.Ordinal) && g.Length > pre.Length + post.Length
+            ? g[pre.Length..^post.Length] : null;
+    }
+
+    /// <summary>( ph -> ( G e. WUni /\ X C_ G ) ) for G the weak universe around X (wunex3).</summary>
+    private Proof AroundBoth(string ph, string x)
+    {
+        string g = Around(x);
+        Proof w = pr.Apply("wunex3", S(("A", x), ("U", g), ("V", "_V")), pr.Apply("eqid", S(("A", g))));
+        return _d.Syl(Exists(ph, x), w);
+    }
+
+    /// <summary>( ph -> G e. WUni ) for G a level of the lowered tower, or a weak universe around a set (wunex3).</summary>
     private Proof LevelWU(string ph, string g)
     {
+        if (g != SmallWuni && AroundOf(g) is string around)
+        {
+            return pr.Apply("simpld", S(("ph", ph), ("ps", $"{g} e. WUni"), ("ch", $"{around} C_ {g}")), AroundBoth(ph, around));
+        }
         if (g == SmallWuni)
         {
             Proof w = pr.Apply("wunex3", S(("A", "(/)"), ("U", g), ("V", "_V")), pr.Apply("eqid", S(("A", g))));
@@ -128,9 +155,9 @@ public sealed partial class Model
         {
             return PropIn2o(d, x);
         }
-        if (lowered && g == SmallWuni)
+        if (lowered && AroundOf(g) is not null)
         {
-            return SmallMem(d, x);
+            return SmallMem(d, x, g);
         }
         SyntaxTree gn = pr.Parse("class", g.Split(' '))!;
         if (gn.Rule.Label != "cfv" || pr.Render(gn.Children[1]) != "U" || OrdinalIndex(pr.Render(gn.Children[0])) < 0)
@@ -363,24 +390,70 @@ public sealed partial class Model
         return null;
     }
 
-    /// <summary>( d.Ph -> X e. SmallWuni ): the closure steps alone (no levels, constants or omega inside it).</summary>
-    private Proof SmallMem(PCtx d, string x)
+    /// <summary>
+    /// ( d.Ph -> X e. G ), G the weak universe around a set (<see cref="Around"/>): the closure steps alone (no levels,
+    /// constants or omega inside it), the parameter p when G is the one around { p }, and members of members.
+    /// </summary>
+    private Proof SmallMem(PCtx d, string x, string g)
     {
-        if (TryHyp(d, $"{x} e. {SmallWuni}") is Proof direct)
+        if (TryHyp(d, $"{x} e. {g}") is Proof direct)
         {
             return direct;
+        }
+        if (AroundOf(g) == $"{{ {x} }}")
+        {
+            // p e. { p } C_ G (snidg, wunex3).
+            Proof sub = pr.Apply("simprd", S(("ph", d.Ph), ("ps", $"{g} e. WUni"), ("ch", $"{{ {x} }} C_ {g}")), AroundBoth(d.Ph, $"{{ {x} }}"));
+            Proof inSn = _d.Syl(Exists(d.Ph, x), pr.Apply("snidg", S(("A", x), ("V", "_V"))));
+            return pr.Apply("sseldd", S(("ph", d.Ph), ("A", $"{{ {x} }}"), ("B", g), ("C", x)), sub, inSn);
         }
         SyntaxTree n = pr.Parse("class", x.Split(' ')) ?? throw new Refused($"does not parse: {x}");
         if (n.Rule.Label == "cfv" && pr.Parse("class", pr.Render(n.Children[1]).Split(' ')) is { Rule.Label: "crdg" } rdg)
         {
-            return StageIn(d, x, rdg, pr.Render(n.Children[0]), SmallWuni);
+            return StageIn(d, x, rdg, pr.Render(n.Children[0]), g);
         }
         if (n.Rule.Label == "cif")
         {
-            return pr.Apply("ifcld", S(("ph", d.Ph), ("ps", pr.Render(n.Children[0])), ("A", pr.Render(n.Children[1])), ("B", pr.Render(n.Children[2])), ("C", SmallWuni)),
-                SmallMem(d, pr.Render(n.Children[1])), SmallMem(d, pr.Render(n.Children[2])));
+            return pr.Apply("ifcld", S(("ph", d.Ph), ("ps", pr.Render(n.Children[0])), ("A", pr.Render(n.Children[1])), ("B", pr.Render(n.Children[2])), ("C", g)),
+                SmallMem(d, pr.Render(n.Children[1]), g), SmallMem(d, pr.Render(n.Children[2]), g));
         }
-        return LoweredMem(d, x, SmallWuni, n) ?? throw new Refused($"no proof yet that {x} is in the weak universe {SmallWuni}");
+        if (LoweredMem(d, x, g, n) is Proof lp)
+        {
+            return lp;
+        }
+        // A member of something that is itself in G (a weak universe is transitive: wunelss).
+        foreach ((Proof p, string h) in Facts(d))
+        {
+            if (h.StartsWith(x + " e. ", StringComparison.Ordinal) && h[(x.Length + 4)..] is string outer && outer != g)
+            {
+                try
+                {
+                    return WunEl(d.Ph, g, outer, x, SmallMem(d, outer, g), p);
+                }
+                catch (Refused)
+                {
+                }
+            }
+        }
+        throw new Refused($"no proof yet that {x} is in the weak universe {g}");
+    }
+
+    /// <summary>
+    /// The set a recursive type's stages are built around: (/) for a type without parameters, { p } for one parameter
+    /// p (a variable of the context the stage function mentions, other than the tower). Two or more aren't built yet.
+    /// </summary>
+    private string StageCore(PCtx d, string f)
+    {
+        var ctxVars = d.Ph.Split(' ').Where(tok => pr.Database.FloatOf(tok) is not null).ToHashSet();
+        var tower = Facts(d).Select(fh => fh.Item2).Where(h => h.EndsWith($" e. {Tower}", StringComparison.Ordinal))
+            .Select(h => h[..^($" e. {Tower}".Length)]).ToHashSet();
+        var ps = f.Split(' ').Where(tok => ctxVars.Contains(tok) && !tower.Contains(tok)).Distinct().ToList();
+        return ps.Count switch
+        {
+            0 => "(/)",
+            1 => $"{{ {ps[0]} }}",
+            _ => throw new Refused($"a recursive type's stages with {ps.Count} parameters ({string.Join(", ", ps)}) in a weak universe: only one is built yet"),
+        };
     }
 
     /// <summary>
@@ -407,12 +480,14 @@ public sealed partial class Model
         if (dom == "_om" && bn.Rule.Label == "cfv" && pr.Parse("class", pr.Render(bn.Children[1]).Split(' ')) is { Rule.Label: "crdg" } rdg
             && pr.Render(bn.Children[0]) == v)
         {
-            bound = SmallWuni;
-            Proof stage = StageIn(e, body, rdg, v, SmallWuni);
-            sub = pr.Apply("wunelss", S(("ph", e.Ph), ("U", SmallWuni), ("A", body)), LevelWU(e.Ph, SmallWuni), stage);
+            // The reflection step at the parameters: the stages are in the weak universe around them, which is in G.
+            string core = StageCore(d, pr.Render(rdg.Children[0]));
+            bound = Around(core);
+            Proof stage = StageIn(e, body, rdg, v, bound);
+            sub = pr.Apply("wunelss", S(("ph", e.Ph), ("U", bound), ("A", body)), LevelWU(e.Ph, bound), stage);
             string k = LevelOf(g) ?? throw new Refused($"a recursive type's stages inside {g}");
-            Proof zeroIn = pr.Apply("wun0", S(("ph", d.Ph), ("U", g)), LevelWU(d.Ph, g));
-            boundIn = _d.Syl(_d.Jca(LevelUniv(d.Ph, k), zeroIn), ApplyId("lean-wu-r", S(("W", g), ("X", "(/)"))));
+            Proof coreIn = core == "(/)" ? pr.Apply("wun0", S(("ph", d.Ph), ("U", g)), LevelWU(d.Ph, g)) : UnivMem(d, core, g);
+            boundIn = _d.Syl(_d.Jca(LevelUniv(d.Ph, k), coreIn), ApplyId("lean-wu-r", S(("W", g), ("X", core))));
         }
         else
         {

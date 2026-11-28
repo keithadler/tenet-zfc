@@ -378,7 +378,7 @@ if (args.Length >= 4 && args[0] == "list-bridge")
     {
         bool bridgeOnly = args.Contains("--bridge-only");
         var names = args[4..].Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
-        var (text, proved) = ListBridge.Emit(args[1], args[2], names, compress: !uncompressed, bridgeOnly: bridgeOnly, log: m => Console.Error.WriteLine(m));
+        var (text, proved) = ListBridge.Emit(args[1], args[2], names, compress: !uncompressed, bridgeOnly: bridgeOnly, log: m => Console.Error.WriteLine(m), lowered: lowered);
         foreach (var th in proved)
         {
             Console.WriteLine($"{th.Label}: {th.Statement} ({th.Proof.Count} proof steps)");
