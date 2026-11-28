@@ -2129,6 +2129,8 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                 return pr.Apply("unexd", S(("ph", ph), ("A", C(0)), ("B", C(1)), ("V", "_V"), ("W", "_V")), ExistsIn(ph, C(0)), ExistsIn(ph, C(1)));
             case "cif":
                 return pr.Apply("ifexd", S(("ph", ph), ("ps", C(0)), ("A", C(1)), ("B", C(2)), ("V", "_V"), ("W", "_V")), ExistsIn(ph, C(1)), ExistsIn(ph, C(2)));
+            case "cint" when LeastInterIsSet(ph, x) is Proof inter:
+                return inter;   // a least fixed point's intersection of closed sets (LeastTyping.cs)
             case "ciun":
             case "cixp":
                 {
