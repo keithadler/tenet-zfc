@@ -14,13 +14,13 @@ Lean checks proofs in a dependent type theory. Most mathematicians name ZFC set 
 
 The translator itself is not trusted. If it makes a mistake, the verifiers reject the output.
 
-**Where it stands** (v0.1.0 released 27 November 2026; about 65% of the way to the goal):
+**Where it stands** (v0.1.0 released 27 November 2026; about 68% of the way to the goal):
 
 - **98.5% of the definitions in Lean core's `Init`** (17,329 of 17,590) translate with their equations checked by the verifiers, in a complete run on GitHub's runners. 80% (14,091) translate *together with everything they use*, which is what a theorem needs.
 - **Lean theorems proved from their own proof terms**, each accepted by all three checkers: a starter library of 28 about `Nat` and `List`, and 114 of the 146 theorems that the infinitude of primes depends on.
 - **18% of all the theorems in `Init`** go through so far: 8,287 of 45,588 in a full run, 6,646 of them in chunks all three checkers have checked (the rest are proved but not yet checked). On a 1-in-10 sample since then, with a library of lemmas proved once instead of in every chunk, 21.5% prove, all checked, and what stops the rest is no longer time or memory but a ranked list of lemmas the translator can't yet follow. What stops the others is ranked in [docs/milestone3.md](docs/milestone3.md#theorems-across-init-the-full-run-measured), with a re-measurement after the first fix.
-- **Lean's `List.length_append` comes out as `set.mm`'s `ccatlen`**, next to `set.mm`'s hand-written proof of the same statement. Lean's `+`, `*`, `≤` and `<` on `Nat` are proved to be `set.mm`'s `+`, `x.`, `<_` and `<`.
-- **Three theorems are in plain ZFC** so far, the headline among them: `List.length_append` comes out as `set.mm`'s `ccatlen`, token for token, with no universe hypothesis and no `ax-groth` ([docs/milestone4.md](docs/milestone4.md#the-headline-in-plain-zfc-built)). Everything else still assumes a tower of universes as a hypothesis ([Limits](#limits)).
+- **Lean's `List.length_append` is `set.mm`'s `ccatlen`, in plain ZFC**: token for token, from Lean's proof, with no universe hypothesis and no `ax-groth` ([below](#the-headline-demo-one-statement-two-independent-proofs)). Lean's `+`, `*`, `≤` and `<` on `Nat` are proved to be `set.mm`'s `+`, `x.`, `<_` and `<`.
+- **Three theorems are in plain ZFC** so far: `ccatlen`, `Nat.add_zero` and `Nat.zero_add`. Everything else still assumes a tower of universes as a hypothesis ([Limits](#limits)).
 - **In progress:** the infinitude of primes, end to end ([examples/Primes.lean](examples/Primes.lean)). 114 of the 146 theorems it rests on are proved and checked; of the file's own lemmas, `fact_pos` is. The gap list is in [docs/milestone5.md](docs/milestone5.md).
 
 ```
@@ -42,7 +42,16 @@ lean-ccatlen-setmm  $p   (the same statement, from set.mm's ccatlen)
 ccatlen             $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )
 ```
 
-metamath-exe, mmverify.py and mmj2 accept both proofs. A corrupted proof step, `+` changed to `x.` in the statement, and a broken Lean proof are each rejected. `scripts/demo` runs it all, from the Lean source to the checkers' verdicts, in about 10 minutes; [docs/demo.md](docs/demo.md) has the commands and output. The hypotheses are the universe tower's, which every tower-mode theorem has (see [Limits](#limits)).
+metamath-exe, mmverify.py and mmj2 accept both proofs. A corrupted proof step, `+` changed to `x.` in the statement, and a broken Lean proof are each rejected. `scripts/demo` runs it all, from the Lean source to the checkers' verdicts, in about 10 minutes; [docs/demo.md](docs/demo.md) has the commands and output.
+
+**And in plain ZFC.** The hypotheses above are the universe tower's. With `--lowered`, the same Lean proof runs in a tower of weak universes, which ZFC proves exist, and the tower built around the words' alphabets discharges them:
+
+```
+lean-zfc-ccatlen    $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )
+ccatlen             $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )
+```
+
+No hypothesis is left: `ccatlen`'s exact statement, as a theorem of ZFC from Lean's proof. All three checkers accept it, and `scripts/check-axioms` confirms it rests only on ZF's axioms (not even choice) and the complex-number axioms `set.mm` derives from them, with no `ax-groth`. CI's demo job runs it ([docs/milestone4.md](docs/milestone4.md#the-headline-in-plain-zfc-built)).
 
 ---
 
@@ -55,7 +64,7 @@ metamath-exe, mmverify.py and mmj2 accept both proofs. A corrupted proof step, `
 
 ## Status
 
-**About 65% of the way to the goal.** [v0.1.0](https://github.com/keithadler/tenet-zfc/releases/tag/v0.1.0) is released: the first version someone else can install and run on their own Lean code. Milestones 1 and 2 are done. Milestone 3 has nearly all of Lean core's definitions and 18% of its theorems, measured over all 45,588; what it lacks is the constructs that stop the rest, which are ranked and being fixed in order. Milestones 4 and 5 are started.
+**About 68% of the way to the goal.** [v0.1.0](https://github.com/keithadler/tenet-zfc/releases/tag/v0.1.0) is released: the first version someone else can install and run on their own Lean code. Milestones 1 and 2 are done. Milestone 3 has nearly all of Lean core's definitions and 18% of its theorems, measured over all 45,588; what it lacks is the constructs that stop the rest, which are ranked and being fixed in order. Milestone 4 has its first headline result, `ccatlen` in plain ZFC; milestone 5 is started.
 
 | | Milestone | Gate | Status |
 |---|---|---|---|
