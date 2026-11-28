@@ -283,7 +283,27 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+      # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
+      # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
+      # a library's symbol, still fails.
+      - name: definitionCheck on a library-backed file skips the library's definitions, and still catches a broken one
+        working-directory: ${{ runner.temp }}/mm/setmm
+        run: |
+          dc=$GITHUB_WORKSPACE/scripts/check-definitions
+          "$dc" java "$RUNNER_TEMP/mm/mmj2" libthm.mm | tee "$RUNNER_TEMP/defcheck.log"
+          grep -q 'axioms of the included libraries (lib2.mm,lib1.mm) not checked again' "$RUNNER_TEMP/defcheck.log"
+          # A definiens with a variable that isn't in the definiendum.
+          { cat libthm.mm; printf '$c lean.zzbad $.\nclean.zzbad $a class lean.zzbad $.\ndf-lean.zzbad $a |- lean.zzbad = A $.\n'; } > defbad1.mm
+          # A library's symbol defined again.
+          sym=$(awk '$2 == "$a" && $3 == "class" && $5 == "$." && $4 ~ /^lean\./ { print $4; exit }' lib1.mm)
+          echo "redefining $sym"
+          { cat libthm.mm; printf 'df-lean.zzagain $a |- %s = (/) $.\n' "$sym"; } > defbad2.mm
+          for b in defbad1 defbad2; do
+            if "$dc" java "$RUNNER_TEMP/mm/mmj2" $b.mm > "$RUNNER_TEMP/$b.log" 2>&1; then cat "$RUNNER_TEMP/$b.log"; echo "$b.mm passed"; exit 1; fi
+            cat "$RUNNER_TEMP/$b.log"
+            grep -q "Axiom df-lean.zz[a-z]* has failed the definitional soundness check" "$RUNNER_TEMP/$b.log"
+          done
       # The Init-wide run (docs/milestone3.md) in miniature: define-all on a small export, in two chunks, and
       # scripts/verify-all with all three checkers. The full run on Init is too big for CI.
       - name: define-all and verify-all on a small export (milestone 3 at scale)
