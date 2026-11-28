@@ -169,6 +169,13 @@ public sealed partial class Model
         return Check(c, p, InferIn(c, p), "2o");
     }
 
+    /// <summary>( hypotheses -> ⟦e⟧ e. ⟦T⟧ ) for a term e of type T, in a context of named variables.</summary>
+    public Proof ProveMemIn(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars, Expr e)
+    {
+        PCtx c = NamedContext(vars);
+        return MemOf(c, e).P;
+    }
+
     /// <summary>The weak head normal form of a Lean term, by the kernel's reductions (delta, beta, iota, projections).</summary>
     public Expr WhnfLean(Expr e)
     {
