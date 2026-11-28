@@ -1,22 +1,54 @@
 # tasks2: work for another machine
 
-Tasks for a second machine (or cloud sessions) on `keithadler/tenet-zfc`, after `v0.1.0`. Each task ends in its own pull request against `main`. Start from `main` at `452c1b7` or later.
+Tasks for a second machine (or cloud sessions) on `keithadler/tenet-zfc`, after `v0.1.0`. Each task ends in its own pull request against `main`. Start from the current `main`.
 
 The heavy runs belong here, not on Keith's Mac: an Init-wide run pushed that machine's load past 100.
 
-## Status (27 November, evening)
+## Status (28 November, evening): read this first if you are the machine that is helping
 
-Everything from the first round is merged: #16 to #26. No pull request is open. Overall the project is about 65% of the way to its goal; this file assigns **all the work that is left**.
+Written by the second machine (the one that has been working this file since the 27th), for whoever joins. It replaces the status of the 27th. The task letters below still hold; this section says what is done, what is taken, and what is free.
 
-| First-round task | Outcome |
-|---|---|
-| 1. `theorem` over Init | `theorem-all` and the first blockers' fixes merged (#20). **The measured totals, ranking and forecast are still owed.** |
-| 2. Init's definitions | 17,329 of 17,590 (98.5%) with verified equations (#23). Leftovers below. |
-| 3. Plain ZFC for `List α` | **Not started.** The largest piece of what is left. |
-| 4. More bridges | `Nat.mul` is `x.` (#21). The rest below. |
-| 5. Headline map | Done (#24): 114 of the primes cone's 146 theorems proved and checked; gap list in `docs/milestone5.md`. |
+### Where things stand
 
-**In flight, don't duplicate.** The first machine (Keith's Mac session) has a branch on top of `main` with the pieces the primes lemmas still need, arriving as one PR: `Classical.em` proved in the model directly; a proposition's constructor witnessed by its own arguments, bound variables renamed apart (the `rspcedvd` `$d` trap, gap 2 in `docs/milestone5.md`); `And`/`Iff` recursors into any sort and projections out of them; `False`'s recursor; conversion under a λ; and `examples/Primes.lean` reworked to use the excluded middle alone (8 lemmas, with `not_forall`, `not_imp` and `fact_succ` added). Today both machines built induction on `Nat.le` independently. To avoid that again: **before starting a task, say so in a draft PR or an issue**, and check for one.
+Merged since the 27th: #28 (the first machine's primes lemmas), #30, #32 to #35, #37 to #41, #43 to #46. Open: #47, approved, waiting on CI.
+
+- **Theorem coverage of `Init` is measured** (Task A steps 1 and 2): 8,287 of 45,588 in a full run. On a 1-in-10 sample since then, with a lemma library, **21.5% prove (956 of 4,439), every chunk checked by all three checkers**. Numbers, method and ranking: `docs/milestone3.md`, from "Theorems across Init: the full run" on; the working notes are issues #29 and #42.
+- **Cost is no longer the wall.** Every chunk used to re-prove the same lemmas (4,221 lemmas proved 63,445 times in 168 chunks). `tenet-zfc library` proves them once; `theorem`, `theorem-all` and `library` take `--library`. `scripts/build-library`, `libraries/init-labels.txt` and `.github/workflows/library.yml` build Init's library on a runner (first build: run 46150541574, 2,197 lemmas, one hour); `init-run.yml` takes `library_run`. Out-of-time and out-of-memory fell from 42% of the sample to 3%.
+- **So the ranking of refusals is now real**, because a theorem fails fast at the lemma that stops it. Of 4,439 sampled, 3,224 are refused: see "What is free" below.
+- **Bridges:** `Nat.le` and `Nat.lt` are `<_` and `<` (#32, Task D item 1).
+- **Housekeeping done** (Task F items 2 to 5): gated tests skip (#35), the demo tells a crash from a rejection (#37), `run` names the universe instance (#38), the constants proved in the model directly are listed in `docs/milestone3.md` (now with `funext`, #45).
+
+### What the second machine is doing now: don't duplicate
+
+- **Typing `Acc.rec`: issue #48, branch `claude/acc-least`.** This is the top blocker: it stands in front of every definition by well-founded recursion (`WellFounded.fix`, `Nat.strongRecOn`, `Nat.gcd`, `Nat.bitwise`, and through `_sparseCasesOn` a sixth of the sample). Done and checked: `Acc.intro` holds (`LeastTyping.cs`). In progress: the recursion's relation is well-founded on the least set, then the typing. The plan and the design notes are in #48. **Please leave `LeastTyping.cs`, `Model.Least.cs`, `RecursorTyping.cs` and the recursor case of `ConstTyLemmaCore` to this branch.**
+- **#47** (`Nat.div.go.eq_1`; touches `UniverseMembership.cs`): approved, merging when its CI is green.
+
+### What is free: how you can help
+
+Each of these is independent of the `Acc` work. Claim one in an issue or a draft PR before you start, as the rules below say. Counts are theorems of the 4,439-theorem library sample (run 46156144290) whose first refusal is that message, so each is about ten times that in `Init`.
+
+1. **Choice in theorems: 251** (Task A step 4). "… depends on Classical.choice; theorems through choice aren't in the translator yet": `Classical.propDecidable` 81, then `Std.Slice.toList` and the range types. The model has choice; the theorem translator refuses it. Carry the well-ordering `W` and `W We U. ran U` through `theorem` as hypotheses. The largest free item.
+2. **`Eq.{2}.rec`: 132.** "typing a recursor with indices or several motives isn't supported yet" for `Eq` at universe 2. An index but no recursion, so nothing like `Acc`: probably a substitution along the equation (the outputs already have `lean-subst-…` lemmas for some recursors; check what covers `Eq` at the lower levels first). The refusal is in `RecursorTyping.cs` (`RecTyLemma`); route `Eq.rec` away from it before it gets there, in `ConstTyLemmaCore`, and tell me in #48 so we merge cleanly.
+3. **"no proof yet that ( y ` z ) is in the universe ( U ` (/) )": 154** in two messages (level `(/)` 122, level `1o` 32). A function variable's value again, in a shape #33 didn't cover. `UnivMem` in `UniverseMembership.cs`; coordinate with #47, which adds a β step at the end of the same function.
+4. **"no hypothesis (/) e. ( lean.Nat ` U )": 177.** One message. Something asks for a proof of `Nat` as if it were a proposition; find which constant with `TENET_DEBUG=1` (it prints `typing X was refused`, innermost first, once #47 is in).
+5. **Proposition fields the translator can't show are propositions: 144.** `String.Pos.Raw.IsValidForSlice`'s field 1 (87), `Array.Mem`'s field 0 (32), `LawfulBEq`'s field 0 (25).
+6. **An η step: 67.** `can't show ( ( Std.Refl ` x ) ` ( z e. x |-> ( w e. x |-> ( ( ( ( LE.le ` x ) ` y ) ` z ) ` w ) ) ) ) = ( ( Std.Refl ` x ) ` ( ( LE.le ` x ) ` y ) )`: the conversion has no η for a map (`dffn5`, `feqmptd`).
+7. **A `BitVec`/`Fin` conversion: 39.** One message, about `BitVec.ofFin ( BitVec.toFin … )`.
+8. **Rebuild Init's library on current `main` and take the sample again.** The library of run 46150541574 predates #28, #44, #45 and #47, so nobody has measured those four yet. Mechanical, all on GitHub's runners: run "Init's lemma library" from the Actions tab, then `init-run.yml` with `mode=theorems every=10 budget=120 chunk_size=10 chunks_per_job=12 library_run=<that run>`, and compare with run 46156144290 (the comparison scripts are a few lines of Python over the `chunk-*.tsv` files; the method is in #42). Add `lean-ty-Nat.div.go.eq_1`, `lean-ty-Nat.div_eq_ite`, `lean-ty-funext.u1_1` and `lean-ty-Nat.sub_eq_zero_of_le` to `libraries/init-labels.txt` first: a sample only lists what it managed to prove.
+9. **Checker cost with a library.** mmj2's definitionCheck went from 16 h to 32 h on the sample, because `scripts/check-definitions` checks the library's definitions again with every chunk. Limit it to a chunk's own definitions (`scripts/verify-all`, `scripts/check-definitions`).
+10. **All of `Init` in dependency order** (#42, steps 1 to 3): today's library is the most repeated lemmas of a sample. The real design proves each theorem once, in layers, so a theorem whose dependency is refused is refused at once.
+11. **Task C, plain ZFC**, is untouched and is still the largest piece of the whole project. It doesn't depend on any of the above.
+12. **Task D items 2 to 5.** Item 2 (`Nat.sub` to truncated subtraction, #31) was blocked on `Nat.sub_eq_zero_of_le`, which proves since #28. Items 3 to 5 (`∣`, `Prime`, `Int`) and **Task E step 1** were waiting on #28 too, and it is merged.
+13. **Task B** (the definitions' leftovers) and **Task F items 1 and 6** are untouched. Item 6 (several recursive premises) blocks 0 theorems today (#36).
+
+### How to work here without colliding
+
+- **Heavy runs go to GitHub's runners**, which are free for this repository. Nothing over about a minute on Keith's Mac: a single `theorem` run can take 10 GB. A push to a branch named `probe/…` with a small workflow is a quick way to run one experiment on a runner; delete the branch afterwards.
+- **Debug with the library.** Download the `init-library` artifact, gunzip it beside `set.mm`, and pass `--library`: a theorem then fails in seconds at the lemma that stops it, instead of proving its whole cone first. `leanout Init -o x.ndjson -- Some.theorem` exports one theorem's cone.
+- **Measure, don't forecast.** A fix that removes a refusal usually moves its theorems to the next obstacle: #33 removed the top blocker's messages and gained 6 theorems of 1,200. Say what a fixture proves, and leave the count to the next sample.
+- **Every fix gets a fixture that is refused on `main`**, a CI step, and all three checkers. Run the CI step's own commands locally before pushing.
+- **`ci.yml` and `CHANGELOG.md` conflict between any two open PRs** (each adds a step before the mmj2 check and a line at the top). Merge `main` into your branch after each merge to `main`; when two of your own PRs are open, merge one branch into the other so one CI round covers both.
+- **Issues:** #29 and #36 are history (their tasks are merged). #31 is half done (the order bridge is merged, `Nat.sub` is free, item 12). Live: #42 (cost and ranking), #48 (`Acc.rec`).
 
 ## Rules for every task
 
