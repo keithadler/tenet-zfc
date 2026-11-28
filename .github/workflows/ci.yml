@@ -269,6 +269,21 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" funext.mm)
+      # Computation rules of structures whose fields are propositions with an existential: the witness's bound
+      # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
+      # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
+      # The export is cut from Init's: scripts/subset-export init.ndjson witness.ndjson Equivalence.mk LawfulFunctor.mk
+      # LawfulApplicative.mk LawfulBEq.mk Std.IsPreorder.mk (Lean 4.36.0).
+      - name: Computation rules whose witness's variable occurs in the hypotheses, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- define tests/fixtures/witness.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/witness.mm" Equivalence.mk LawfulFunctor.mk LawfulApplicative.mk LawfulBEq.mk Std.IsPreorder.mk
+          for l in Equivalence.mk.u0 LawfulFunctor.mk.u0_0 LawfulApplicative.mk.u0_0 LawfulBEq.mk.u0 Std.IsPreorder.mk.u0; do
+            grep -q "^ *lean-$l-iota \$p" "$RUNNER_TEMP/mm/setmm/witness.mm" || { echo "no computation rule for $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read witness.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" witness.mm)
       # Nat.div.go.eq_1, the unfolding of Nat.div's fuel recursion at a successor (a rfl proof): refused until the
       # typing of a matcher's motive at its discriminants reduced the applied map, and a proposition with a member in
       # the context held. A sixth of a sample of Init's theorems stopped at it (docs/milestone3.md). Six minutes.
@@ -283,7 +298,7 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq witness; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # The Init-wide run (docs/milestone3.md) in miniature: define-all on a small export, in two chunks, and
       # scripts/verify-all with all three checkers. The full run on Init is too big for CI.
       - name: define-all and verify-all on a small export (milestone 3 at scale)

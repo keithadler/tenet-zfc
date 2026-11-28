@@ -50,7 +50,10 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
         }
         var db = new Database();
         db.Extend(_setmm);
-        var pr = new Prover(db);
+        // Shared subproofs, as theorem-all does: without them a structure's computation rule grows as the fourth power
+        // of its fields written flat, and three of Init's (21 to 48 fields) ran out of memory. Uncompressed output
+        // keeps flat proofs (the writer has no database to expand them against).
+        var pr = new Prover(db) { Sharing = compress };
         // In tower mode a fresh monomorphization per chunk, like the model: chunks share nothing but the export.
         Monomorph? mono = Tower ? new Monomorph(t, env) : null;
         var model = new Model(t, mono?.Env ?? env, pr, tower: Tower);
@@ -83,7 +86,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                         var (istmt, iproof, idistinct) = model.Iota(n);
                         proved.Add(($"lean-{label}-iota", istmt, iproof, idistinct, $"The computation rule of the recursor on {n}."));
                         iota = "ok";
-                        iotaSteps = iproof.Count;
+                        iotaSteps = (int)Math.Min(int.MaxValue, db.Shared.Size(iproof));
                     }
                     catch (Model.Refused e) when (e.Message.Contains("only into Prop"))
                     {
@@ -95,7 +98,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                         reason = Why(e);
                     }
                 }
-                outcomes.Add(new($"{c.Name}", kind, "ok", proof.Count, iota, iotaSteps, reason, sw.Elapsed.TotalSeconds, label));
+                outcomes.Add(new($"{c.Name}", kind, "ok", (int)Math.Min(int.MaxValue, db.Shared.Size(proof)), iota, iotaSteps, reason, sw.Elapsed.TotalSeconds, label));
             }
             catch (Exception e)
             {
