@@ -20,7 +20,7 @@ namespace TenetZfc;
 /// Every theorem is proved here from the model's definitions and set.mm, and checked by both verifiers: none is
 /// assumed. Milestone 2's hand table (Nat as NN0, Nat.add as +, literals as numerals) becomes these theorems.
 /// </summary>
-public sealed class NatBridge
+public sealed partial class NatBridge
 {
     private readonly Prover _pr;
     private readonly ProofKit _k;
@@ -109,6 +109,11 @@ public sealed class NatBridge
             {
                 // Order too (tasks2.md, task D item 1), from Lean's own Nat.le.intro and Nat.sub_add_cancel.
                 bridge.NatLeBridge(tt, env.Find(t.Of("LT.lt")) is not null && env.Find(t.Of("instLTNat")) is not null);
+                if (env.Find(t.Of("Nat.sub_eq_zero_of_le")) is not null)
+                {
+                    // Truncated subtraction (tasks2.md, task D item 2), from Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.
+                    bridge.NatSubBridge(tt);
+                }
             }
             foreach (string name in restate ?? [])
             {
@@ -117,6 +122,10 @@ public sealed class NatBridge
             if ((restate ?? []).Contains("Nat.le_add_right"))
             {
                 bridge.CrossCheckLeAddRight();
+            }
+            if ((restate ?? []).Contains("Nat.add_sub_cancel"))
+            {
+                bridge.CrossCheckAddSubCancel();
             }
         }
         else
@@ -187,10 +196,22 @@ public sealed class NatBridge
     /// <summary>( x = t -> ( P(x) <-> P(t) ) ) for a formula P written with x.</summary>
     private Proof SubBi(string x, string t, string body) => _k.Cong("wff", ProofKit.Replace(body, x, "Y"), "Y", Id($"{x} = {t}"));
 
+    private static readonly bool Debug = System.Environment.GetEnvironmentVariable("TENET_DEBUG") == "1";
+
+    /// <summary>With TENET_DEBUG=1, each theorem's label on stderr as it is proved, with the time so far.</summary>
+    private static void Progress(string label)
+    {
+        if (Debug)
+        {
+            Console.Error.WriteLine($"bridge: {label} ({System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:F0}s cpu)");
+        }
+    }
+
     /// <summary>Record a theorem, teach it to the prover, and return it by label.</summary>
     public void Thm(string label, string comment, Proof p, string[]? extraDistinct = null)
     {
         string[] distinct = [.. Distinct(p), .. extraDistinct ?? []];
+        Progress(label);
         Theorems.Add((label, comment, p.Proves, p.Proof, distinct));
         string text = "${ " + string.Join(' ', distinct.Select(d => $"$d {d} $.")) + $" {label} $p {p.Proves} $= {string.Join(' ', p.Proof)} $. $}}";
         Db.Extend(text);
@@ -199,6 +220,7 @@ public sealed class NatBridge
     /// <summary>Add a theorem proved elsewhere (the model's definitional equations).</summary>
     public void Add(string label, string comment, MmExpr statement, List<string> proof, string[] distinct)
     {
+        Progress(label);
         Theorems.Add((label, comment, statement, proof, distinct));
         Db.Extend("${ " + string.Join(' ', distinct.Select(d => $"$d {d} $.")) + $" {label} $p {statement} $= {string.Join(' ', proof)} $. $}}");
     }
@@ -1253,6 +1275,18 @@ public sealed class NatBridge
                 string lx = _k.Sides(_k.Split(ProofKit.Of(fx)).X).R;
                 Proof c2 = Ce($"( {lx} + Y )", fy);
                 return Trans(add, c1, c2);
+            }
+            if (g.Rule.Label == "cfv" && _pr.Render(g.Children[1]) == "( lean.Nat.sub ` U )" && Db.Statements.ContainsKey("lean-nat-sub"))
+            {
+                // Truncated subtraction (NatSubBridge): if ( F y <_ F x , ( F x - F y ) , 0 ), then each side computed.
+                string x = _pr.Render(g.Children[0]);
+                Proof sub = Imp(ph, "lean-nat-sub", [hu, Use("jca", Mem(ph, x, hu), Mem(ph, arg, hu))]);
+                Proof fx = FVal(ph, x, hu), fy = FVal(ph, arg, hu);
+                string ry = Fv(arg);
+                Proof c1 = Ce(Monus("Y", ry), fx);
+                string lx = _k.Sides(_k.Split(ProofKit.Of(fx)).X).R;
+                Proof c2 = Ce(Monus(lx, "Y"), fy);
+                return Trans(sub, c1, c2);
             }
             if (g.Rule.Label == "cfv" && _pr.Render(g.Children[1]) == "( lean.Nat.mul ` U )")
             {
