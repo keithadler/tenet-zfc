@@ -1234,7 +1234,15 @@ tenet-zfc theorem export.ndjson set.mm out.mm Nat.add_assoc Nat.add_left_comm --
 
 On the starter fixture: `Nat.add_comm`, `Nat.add_assoc` and `Nat.add_left_comm` write 6 proofs against a two-layer library and cite 29 typing lemmas, where `Nat.add_comm` and `Nat.add_assoc` alone wrote 75 proofs without one. All three files pass all three checkers, in CI.
 
-**Not built yet:** Init's own library. The plan is the lemmas above by weight, in layers on GitHub's runners, then `theorem-all --library` on the same sample; and after that, all of `Init` in dependency order, so that a theorem whose dependency is refused is refused at once. The assumptions header of an output that cites a library covers what that output itself uses, not what the library used.
+**Init's library, first build** (`.github/workflows/library.yml`, run 46150541574). `libraries/init-labels.txt` lists the 1,635 typing lemmas proved in two or more of the sample's 168 chunks, the most repeated first. `scripts/build-library` proves them a group of 16 per process, each process reading what is built so far, into one file beside `set.mm`:
+
+- 1,626 of the 1,635 proved; none over the 600 s budget, no process stopped for memory. The other 9 were recursors, whose labels (`lean-ty-List.u0.rec`) didn't map back to a constant; fixed since.
+- About an hour on one 4-core runner, and four minutes to check.
+- 2,197 lemmas, 32 MB compressed. metamath-exe, mmverify.py and mmj2's definitionCheck accept it.
+
+Proved chunk by chunk, the same lemmas were proved 46,083 times in the sample. `init-run.yml` takes the build's run id (`library_run`): `theorem-all` then cites the library, and `scripts/verify-all` (`TENET_ZFC_LIBRARY`) puts it beside the chunks, where metamath-exe reads it with each chunk and mmverify.py starts at the chunk's own first proof.
+
+**Not measured yet:** the same sample with the library (run 46156144290, in progress when this was written). **Not built yet:** all of `Init` in dependency order, so that a theorem whose dependency is refused is refused at once. The assumptions header of an output that cites a library covers what that output itself uses, not what the library used.
 
 **To reproduce:** on a fresh Ubuntu 22.04 machine with enough memory for about 160 processes (`m7a.48xlarge`: 192 vCPUs, 768 GB), run `scripts/cloud/setup.sh <commit>`, then `scripts/cloud/run.sh 160 10 120 <first chunk> <last chunk>`. Each machine writes `/workspace/results.tgz`, and `scripts/summarize-all` totals the chunks. Watch memory: chunks of 50 grew to 10 GB per process. With 160 processes of chunks of 10, a machine went as low as 22 GB available, and a guard that paused new chunks below 40 GB kept it from swapping.
 
