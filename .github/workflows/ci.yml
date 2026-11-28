@@ -199,6 +199,22 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" natorder.mm)
+      # Task D items 2 to 4 (docs/bridges.md): truncated subtraction, divisibility, Prime, and the statement of the
+      # primes example's infinitude_of_primes next to set.mm's infpn; restated Lean theorems with set.mm cross-checks.
+      - name: Prove the subtraction, divisibility and Prime bridges, restate Lean's theorems, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/bridges.ndjson "$mm/set.mm" "$mm/bridges.mm" 2 Nat.add_sub_cancel Nat.dvd_mul_right Nat.dvd_refl
+          grep -q 'lean-nn0-Nat.add_sub_cancel \$p |- ( ( ( U e. lean.-tower /\\ A e. NN0 ) /\\ B e. NN0 ) -> if ( B <_ ( A + B ) , ( ( A + B ) - B ) , 0 ) = A )' "$mm/bridges.mm"
+          grep -q 'lean-nn0-Nat.dvd_mul_right \$p |- ( ( ( U e. lean.-tower /\\ A e. NN0 ) /\\ B e. NN0 ) -> A || ( A x. B ) )' "$mm/bridges.mm"
+          grep -q 'lean-infpn-iff \$p |- ( A. n e. NN0 E. p e. NN0 ( n < p /\\ ( 2 <_ p /\\ A. m e. NN0 ( m || p -> ( m = 1 \\/ m = p ) ) ) ) <-> A. x e. NN E. j e. NN ( x < j /\\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \\/ k = j ) ) ) )' "$mm/bridges.mm"
+          for l in lean-nat-sub lean-nat-dvd lean-nat-prime lean-nat-infprimes-stmt lean-infpn-s lean-nn0-Nat.add_sub_cancel-setmm lean-nn0-Nat.dvd_mul_right-setmm; do
+            grep -q "^ *$l \\\$p" "$mm/bridges.mm" || { echo "missing $l"; exit 1; }
+          done
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read bridges.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bridges.mm)
       - name: Prove the List/Word bridge and verify
         run: |
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- list-bridge tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/listbridge.mm" --bridge-only
@@ -283,7 +299,7 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # The Init-wide run (docs/milestone3.md) in miniature: define-all on a small export, in two chunks, and
       # scripts/verify-all with all three checkers. The full run on Init is too big for CI.
       - name: define-all and verify-all on a small export (milestone 3 at scale)

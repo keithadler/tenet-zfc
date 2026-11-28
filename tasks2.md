@@ -38,7 +38,7 @@ Each of these is independent of the `Acc` work. Claim one in an issue or a draft
 9. **Checker cost with a library.** mmj2's definitionCheck went from 16 h to 32 h on the sample, because `scripts/check-definitions` checks the library's definitions again with every chunk. Limit it to a chunk's own definitions (`scripts/verify-all`, `scripts/check-definitions`).
 10. **All of `Init` in dependency order** (#42, steps 1 to 3): today's library is the most repeated lemmas of a sample. The real design proves each theorem once, in layers, so a theorem whose dependency is refused is refused at once.
 11. **Task C, plain ZFC**, is untouched and is still the largest piece of the whole project. It doesn't depend on any of the above.
-12. **Task D items 2 to 5.** Item 2 (`Nat.sub` to truncated subtraction, #31) was blocked on `Nat.sub_eq_zero_of_le`, which proves since #28. Items 3 to 5 (`∣`, `Prime`, `Int`) and **Task E step 1** were waiting on #28 too, and it is merged.
+12. **Task D items 2 to 5** (#56). **Items 2 to 4 are done** (branch `claude/bridges-d2-5`, docs/bridges.md): `Nat.sub` is truncated subtraction (`lean-nat-sub`), `∣` is `||` (`lean-nat-dvd`), `Prime` is in `NN0` (`lean-nat-prime`), and the statement of `infinitude_of_primes` is proved equivalent to `infpn`'s (`lean-nat-infprimes-stmt`, `lean-infpn-iff`), so Task E step 2 needs only `infinitude_of_primes` through the model (still refused, Task E step 1) and a few glue steps. **Item 5 (`Int` to `ZZ`) is free.** **Task E step 1** was waiting on #28 too, and it is merged.
 13. **Task B** (the definitions' leftovers) and **Task F items 1 and 6** are untouched. Item 6 (several recursive premises) blocks 0 theorems today (#36).
 
 ### How to work here without colliding

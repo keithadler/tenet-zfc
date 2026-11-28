@@ -125,7 +125,7 @@ When the export has `Nat.mul`, `nat-bridge` also proves the multiplication bridg
 | `Nat.zero_mul` | `( 0 x. A ) = 0` |
 | `Nat.mul_succ` | `( A x. ( B + 1 ) ) = ( ( A x. B ) + A )` |
 
-CI proves these with the bridge, from `tests/fixtures/library.ndjson`, and checks the output with all three checkers. Still missing from the multiplication bridge: `Nat.sub`, `Nat.le`/`Nat.lt` as `<_`/`<`, and `Int` as `ZZ` (tasks2.md, task 4).
+CI proves these with the bridge, from `tests/fixtures/library.ndjson`, and checks the output with all three checkers. Still missing: `Int` as `ZZ` (tasks2.md, task D item 5).
 
 ## Order: `<=` and `<` (tower mode)
 
@@ -152,7 +152,74 @@ The restatement reads `≤` and `<` too. Lean's own proofs come out in `NN0`:
 
 **Cross-check:** `lean-nn0-Nat.le_add_right-setmm` proves the same statement as `lean-nn0-Nat.le_add_right` from `set.mm`'s own `nn0addge1`: two independent proofs of one statement, as with `ccatlen`. CI proves all of this from `tests/fixtures/natorder.ndjson` and checks the output with all three checkers.
 
-`Nat.sub` is in the bridge's vocabulary only through its typing. Truncated subtraction as `set.mm` arithmetic (task D, item 2) is still to do.
+## Truncated subtraction: `Nat.sub` (tower mode)
+
+`set.mm` has no truncated subtraction, so the bridge's target is an `if` over `set.mm`'s own `-`, `<_` and `0`. When the export has `Nat.sub_eq_zero_of_le` (and the order bridge's theorems), `nat-bridge` proves
+
+| Label | Statement |
+|---|---|
+| `lean-nat-sub` | `( ( U e. lean.-tower /\ ( A e. N /\ B e. N ) ) -> ( F ` ( ( ( lean.Nat.sub ` U ) ` A ) ` B ) ) = if ( ( F ` B ) <_ ( F ` A ) , ( ( F ` A ) - ( F ` B ) ) , 0 ) )` |
+| `lean-nat-sub-def`, `lean-nat-sub-zerodef` | `n - m` and `0` in Lean's notation unfolded to `Nat.sub` and `Nat.zero` (`ProveDefEq`) |
+
+Both cases come from Lean's own theorems, proved through the model:
+- **`F B <_ F A`:** `B ≤ A` by `lean-nat-le`, so `Nat.sub_add_cancel` gives `( A - B ) + B = A` in the model. Through `F`, `F ( A - B ) + F B = F A`, and `subadd2` turns that into `F ( A - B ) = F A - F B`.
+- **Otherwise:** `F A < F B` (`ltnle`), so `A ≤ B`, and `Nat.sub_eq_zero_of_le` gives `A - B = 0`, whose value is `0` (`lean-nat-fzero`).
+
+`pm2.61dan` joins the two cases. The restatement computes `Nat.sub` with it, so Lean's proofs come out in `NN0`:
+
+| Lean | Restated (`lean-nn0-…`) |
+|---|---|
+| `Nat.add_sub_cancel` | `if ( B <_ ( A + B ) , ( ( A + B ) - B ) , 0 ) = A` |
+
+**Cross-check:** `lean-nn0-Nat.add_sub_cancel-setmm` proves the same statement from `set.mm`'s `nn0addge2`, `iftrue` and `pncan`.
+
+## Propositions: `∣`, `∧`, `∨`, `→`, `∀`, `∃` (tower mode)
+
+Divisibility and `Prime` are propositions built from connectives and quantifiers, so the bridge for them is a recursion over Lean propositions (`NatBridge.PropIff`, `src/TenetZfc/NatBridge.Props.cs`). For a proposition `P` over variables in the model's `Nat`, it proves `( hypotheses -> ( (/) e. ⟦P⟧ <-> W ) )`, with `W` a formula of `set.mm` over `NN0`:
+
+| Lean | Model | `W` | Step |
+|---|---|---|---|
+| `l = r`, `l ≤ r`, `l < r`, `l ∣ r` on `Nat` | `Eq`, `LE.le`, `LT.lt`, `Dvd.dvd` | `L = R`, `L <_ R`, `L < R`, `L || R` | the bridges `lean-nat-eq`, `-le`, `-lt`, `-dvd`; each side computed through `F` (`+`, `x.`, truncated `-`, numerals: `( 1 + 1 )` is `2`) |
+| `P ∧ Q`, `P ∨ Q` | `if ( E. z e. P E. w e. Q T. , 1o , (/) )`, … | `( W1 /\ W2 )`, `( W1 \/ W2 )` | `lean-and-iff`, `lean-or-iff` |
+| `P → Q` | `if ( A. z e. ⟦P⟧ (/) e. ⟦Q⟧ , 1o , (/) )` | `( W1 -> W2 )` | `lean-2o-ral`: a proposition is `(/)` or `1o` |
+| `∀ x : Nat, P x` | `if ( A. x e. N (/) e. ⟦P x⟧ , 1o , (/) )` | `A. x e. NN0 W` | `ralbidva`, then `cbvfo` through the bijection `F` |
+| `∃ x : Nat, P x` | `( ( lean.Exists.{1} ` U ) ` N ) ` ( x e. N |-> ⟦P x⟧ )` | `E. x e. NN0 W` | `lean-ex-iff`, `rexbidva`, `cbvexfo` |
+| anything else | | | its weak head normal form, the conversion proved by `ProveDefEq` (`Headline.Prime p` to its `∧`, `a ∣ b` through `Nat.instDvd` to `∃ c, b = a * c`) |
+
+The lemmas `lean-2o-n0`, `lean-2o-rex`, `lean-2o-ral` and `lean-2o-rext` say what `E.` and `A.` over a proposition of the model mean. The restatement uses the recursion for any theorem whose conclusion is not an equation or an inequality.
+
+## Divisibility: `∣` and `||` (tower mode)
+
+| Label | Statement |
+|---|---|
+| `lean-nat-dvd` | `( ( U e. lean.-tower /\ ( A e. N /\ B e. N ) ) -> ( (/) e. ⟦A ∣ B⟧ <-> ( F ` A ) || ( F ` B ) ) )` |
+| `lean-dvds-nn0` | `( ( M e. NN0 /\ N e. NN0 ) -> ( M || N <-> E. k e. NN0 N = ( M x. k ) ) )` |
+
+`⟦A ∣ B⟧` is `( ( ( ( ( lean.Dvd.dvd.{0} ` U ) ` N ) ` ( lean.Nat.instDvd ` U ) ) ` A ) ` B )`. Lean's `a ∣ b` on `Nat` is `∃ c, b = a * c`; the recursion turns it into `E. c e. NN0 ( F B ) = ( ( F A ) x. c )`, and `lean-dvds-nn0` makes that `||`. `set.mm`'s `||` quantifies over `ZZ`; the witness `( abs ` n )` is in `NN0` and works because `F B = abs ( n x. F A )` (`divides`, `nn0abscl`, `absmul`, `nn0absid`).
+
+| Lean | Restated (`lean-nn0-…`) |
+|---|---|
+| `Nat.dvd_mul_right` | `A || ( A x. B )` |
+| `Nat.dvd_refl` | `A || A` |
+
+**Cross-check:** `lean-nn0-Nat.dvd_mul_right-setmm` proves the same statement from `set.mm`'s `dvdsmul1`.
+
+## `Prime` and `infpn` (tower mode)
+
+`examples/Primes.lean` defines `Prime p` as `2 ≤ p ∧ ∀ m, m ∣ p → m = 1 ∨ m = p`. When the export has `Headline.Prime`, `nat-bridge` proves
+
+| Label | Statement |
+|---|---|
+| `lean-nat-prime` | `( ( U e. lean.-tower /\ A e. N ) -> ( (/) e. ( ( lean.Headline.Prime ` U ) ` A ) <-> ( 2 <_ ( F ` A ) /\ A. m e. NN0 ( m || ( F ` A ) -> ( m = 1 \/ m = ( F ` A ) ) ) ) ) )` |
+| `lean-nat-infprimes-stmt` | `( U e. lean.-tower -> ( (/) e. ⟦∀ n, ∃ p, n < p ∧ Prime p⟧ <-> S ) )`, the statement of `Headline.infinitude_of_primes` |
+| `lean-infpn-iff` | `( S <-> A. x e. NN E. j e. NN ( x < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )` |
+| `lean-infpn-s` | `S`, from `set.mm`'s own `infpn` through `lean-infpn-iff` |
+
+with `S` = `A. n e. NN0 E. p e. NN0 ( n < p /\ ( 2 <_ p /\ A. m e. NN0 ( m || p -> ( m = 1 \/ m = p ) ) ) )`. The right side of `lean-infpn-iff` is `infpn`'s statement, `( N e. NN -> E. j e. NN ( N < j /\ … ) )`, for every `N`. The two differ in three ways, each bridged by a lemma: `( j / k ) e. NN` is `k || j` for `j` and `k` in `NN` (`lean-infpn-div`, from `nndivdvds`); a divisor in `NN0` of a `p` that is at least 2 is one in `NN`, since `0` divides only `0` (`lean-infpn-nn0`); and `infpn`'s `N` is in `NN`, Lean's `n` in `NN0`, so one direction takes `N = n + 1`, the other `j ≥ 2` from `1 <_ N < j`.
+
+So the theorem `infinitude_of_primes` is `set.mm`'s `infpn` once it proves through the model: from `lean-thm-Headline.infinitude_of_primes`, `(/) e. ⟦∀ n, …⟧` by `ralrimiva` and `lean-prop`, then `lean-nat-infprimes-stmt` and `lean-infpn-iff` (Task E, step 2). Its proof through the model is still refused (`docs/milestone5.md`; Task E, step 1).
+
+CI proves all of this, with the subtraction and divisibility bridges and their restatements, from `tests/fixtures/bridges.ndjson` (the primes example's export), and checks the output with all three checkers.
 
 ## In the one-universe model, the rules are false
 
