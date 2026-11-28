@@ -1713,6 +1713,11 @@ public sealed partial class Model
         Proof p;
         switch (ci.Kind)
         {
+            case ConstKind.Theorem when BaseName(n) == "funext":
+                // In the model directly, as propext is: functions of the model are ZFC functions, and two with the
+                // same values are equal (QuotTyping.cs). Lean's own proof goes through Quot.sound and Quot.liftOn.
+                p = IntroPiProp(c, ci.Type, (d, body) => FunextHolds(d, body));
+                break;
             case ConstKind.Theorem when $"{n}" == "Classical.em":
                 p = EmTyping(c, ci.Type);   // PropRecursors.cs: in the model directly, without choice
                 break;
