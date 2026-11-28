@@ -350,6 +350,93 @@ public sealed partial class Model
         throw new Refused($"can't carry a premise from the least set to a closed set: {a}  to  {b}");
     }
 
+    /// <summary>
+    /// ( ph -> ( lean.I.-step ` &lt;. P , set &gt;. ) C_ set ): the set is closed under the step, given a proof that every
+    /// tuple the step adds over it is in it. <paramref name="tupleIn"/> gets the context extended by the binders of the
+    /// part the tuple comes from (a data field's v e. D, a proof field's t e. ⟦premise over the set⟧) and the tuple.
+    /// </summary>
+    private Proof ClosedUnderStep(string ph, string steptok, string p, string set, string avoid, Func<PCtx, string, Proof> tupleIn)
+    {
+        (Proof eqStep, string parts) = StepAt(ph, steptok, p, set, avoid);
+        string e = FreshFor(ph, parts, set, avoid, p);
+        Proof each = MemberOfParts(ph, parts, set, e, tupleIn);
+        Proof partsSub = pr.Apply("ssrdv", S(("ph", ph), ("x", e), ("A", parts), ("B", set)), each);
+        Proof un = pr.Apply("unssd", S(("ph", ph), ("A", set), ("B", parts), ("C", set)), pr.Apply("ssidd", S(("ph", ph), ("A", set))), partsSub);
+        return pr.Apply("eqsstrd", S(("ph", ph), ("A", Lhs(eqStep)), ("B", Rhs(eqStep)), ("C", set)), eqStep, un);
+    }
+
+    /// <summary>( ctx -> ( e e. parts -> e e. set ) ), union by union down to each constructor's tuple.</summary>
+    private Proof MemberOfParts(string ctx, string parts, string set, string e, Func<PCtx, string, Proof> tupleIn)
+    {
+        SyntaxTree n = pr.Parse("class", parts.Split(' '))!;
+        string goal = $"{e} e. {set}";
+        switch (n.Rule.Label)
+        {
+            case "cun":
+                {
+                    string l = pr.Render(n.Children[0]), r = pr.Render(n.Children[1]);
+                    Proof either = pr.Apply("jaod", S(("ph", ctx), ("ps", $"{e} e. {l}"), ("th", $"{e} e. {r}"), ("ch", goal)),
+                        MemberOfParts(ctx, l, set, e, tupleIn), MemberOfParts(ctx, r, set, e, tupleIn));
+                    return pr.Apply("biimtrid", S(("ph", $"{e} e. {parts}"), ("ps", $"( {e} e. {l} \\/ {e} e. {r} )"), ("ch", ctx), ("th", goal)),
+                        pr.Apply("elun", S(("A", e), ("B", l), ("C", r))), either);
+                }
+            case "ciun":
+                {
+                    string v = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), body = pr.Render(n.Children[2]);
+                    if (ctx.Split(' ').Contains(v) || set.Split(' ').Contains(v) || v == e)
+                    {
+                        throw new Refused($"the step's bound variable {v} occurs in its context or the set");
+                    }
+                    Proof inner = MemberOfParts($"( {ctx} /\\ {v} e. {dom} )", body, set, e, tupleIn);
+                    Proof some = pr.Apply("rexlimdva", S(("ph", ctx), ("x", v), ("A", dom), ("ps", $"{e} e. {body}"), ("ch", goal)), inner);
+                    return pr.Apply("biimtrid", S(("ph", $"{e} e. {parts}"), ("ps", $"E. {v} e. {dom} {e} e. {body}"), ("ch", ctx), ("th", goal)),
+                        pr.Apply("eliun", S(("A", e), ("x", v), ("B", dom), ("C", body))), some);
+                }
+            case "csn":
+                {
+                    string tuple = pr.Render(n.Children[0]);
+                    Proof tin = tupleIn(new PCtx { Ph = ctx }, tuple);
+                    Proof eq = _d.Syl(tin, pr.Apply("eleq1a", S(("A", tuple), ("B", set), ("C", e))));
+                    return pr.Apply("syl5", S(("ph", $"{e} e. {parts}"), ("ps", $"{e} = {tuple}"), ("ch", ctx), ("th", goal)),
+                        pr.Apply("elsni", S(("A", e), ("B", tuple))), eq);
+                }
+        }
+        throw new Refused($"the step's part isn't a union of tuples: {parts}");
+    }
+
+    /// <summary>
+    /// The least set as an intersection, its bound variable a letter the given texts don't have:
+    /// ( ph -> ( lean.I.-least ` P ) = |^| { y | closed } ), with y, closed and the class abstraction.
+    /// </summary>
+    private (Proof Eq, string Y, string Closed, string Ab) LeastAsInter(string ph, string ltok, string p, params string[] avoid)
+    {
+        Proof eqL = UnfoldRaw(ph, ltok, p);
+        string inter0 = Rhs(eqL);
+        if (pr.Parse("class", inter0.Split(' '))!.Rule.Label != "cint" || pr.Parse("class", Part(inter0, "A").Split(' '))!.Rule.Label != "cab")
+        {
+            throw new Refused($"{ltok} at {p} came out as {inter0}");
+        }
+        string y0 = Part(Part(inter0, "A"), "x"), closed0 = Part(Part(inter0, "A"), "ph");
+        string y = FirstVar(x => !(ph + " " + p + " " + closed0 + " " + string.Join(' ', avoid)).Split(' ').Contains(x));
+        string closed = Subst(closed0, y0, y), abY = $"{{ {y} | {closed} }}";
+        Proof renAb = pr.Apply("cbvabv", S(("x", y0), ("y", y), ("ph", closed0), ("ps", closed)),
+            _d.Congruence("wff", Subst(closed0, y0, "Z"), "Z", pr.Apply("id", S(("ph", $"{y0} = {y}")))));
+        Proof eqInter = pr.Apply("inteqi", S(("A", Part(inter0, "A")), ("B", abY)), renAb);
+        return (_d.Trans(eqL, _d.Lift(ph, eqInter)), y, closed, abY);
+    }
+
+    /// <summary>( ph -> ( lean.I.-least ` P ) C_ set ) from ( ph -> ( lean.I.-step ` &lt;. P , set &gt;. ) C_ set ): the least set is in every closed set.</summary>
+    private Proof LeastIn(string ph, string ltok, string p, string set, Proof isClosed)
+    {
+        var (eqL, y, closed, abY) = LeastAsInter(ph, ltok, p, set);
+        string closedSet = _d.Split(isClosed.Proves).X;
+        Proof hyp = _d.Congruence("wff", Subst(closed, y, "Z"), "Z", pr.Apply("id", S(("ph", $"{y} = {set}"))));
+        Proof bi = _d.Syl(Exists(ph, set), pr.Apply("elabg", S(("x", y), ("A", set), ("V", "_V"), ("ph", closed), ("ps", closedSet)), hyp));
+        Proof inAb = pr.Apply("mpbird", S(("ph", ph), ("ps", $"{set} e. {abY}"), ("ch", closedSet)), isClosed, bi);
+        Proof interSub = _d.Syl(inAb, pr.Apply("intss1", S(("A", set), ("B", abY))));
+        return pr.Apply("eqsstrd", S(("ph", ph), ("A", $"( {ltok} ` {p} )"), ("B", $"|^| {abY}"), ("C", set)), eqL, interSub);
+    }
+
     /// <summary>( ctx -> ( (/) e. A -> (/) e. B ) ) from ( ctx -> A = B ).</summary>
     private Proof Holds(string ctx, Proof eq) =>
         pr.Apply("biimpd", S(("ph", ctx), ("ps", $"(/) e. {Lhs(eq)}"), ("ch", $"(/) e. {Rhs(eq)}")),
