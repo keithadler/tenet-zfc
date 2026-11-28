@@ -1637,3 +1637,8 @@ lean-ty-Int16.toUInt16
 lean-ty-liftM.u0_0_0
 lean-ty-_private.Init.Data.List.Basic.0.List.filter.match_1.splitter.u0
 lean-ty-Nat.Internal.Linear.Var
+# Added by hand (#55): lemmas that prove since #28, #44, #45 and #47, which the sample above predates.
+lean-ty-Nat.div.go.eq_1
+lean-ty-Nat.div_eq_ite
+lean-ty-funext.u1_1
+lean-ty-Nat.sub_eq_zero_of_le
