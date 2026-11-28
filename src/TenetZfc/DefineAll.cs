@@ -15,7 +15,7 @@ namespace TenetZfc;
 public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool compress = true)
 {
     /// <summary>What happened to one constant.</summary>
-    public sealed record Outcome(string Name, string Kind, string Status, int EqSteps, string Iota, int IotaSteps, string Reason, double Seconds, string Label = "");
+    public sealed record Outcome(string Name, string Kind, string Status, long EqSteps, string Iota, long IotaSteps, string Reason, double Seconds, string Label = "");
 
     /// <summary>The constants the run targets, in export order: everything but theorems, axioms and unsafe constants.</summary>
     public List<ConstInfo> Targets() => env.All
@@ -78,7 +78,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                 label = Model.LabelOf(n);
                 proved.Add(($"lean-{label}-eq", stmt, proof, distinct, $"The definitional equation of {n}."));
                 string iota = "-", reason = "";
-                int iotaSteps = 0;
+                long iotaSteps = 0;
                 if (c.Kind == ConstKind.Constructor)
                 {
                     try
@@ -86,7 +86,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                         var (istmt, iproof, idistinct) = model.Iota(n);
                         proved.Add(($"lean-{label}-iota", istmt, iproof, idistinct, $"The computation rule of the recursor on {n}."));
                         iota = "ok";
-                        iotaSteps = (int)Math.Min(int.MaxValue, db.Shared.Size(iproof));
+                        iotaSteps = db.Shared.Size(iproof);
                     }
                     catch (Model.Refused e) when (e.Message.Contains("only into Prop"))
                     {
@@ -98,7 +98,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                         reason = Why(e);
                     }
                 }
-                outcomes.Add(new($"{c.Name}", kind, "ok", (int)Math.Min(int.MaxValue, db.Shared.Size(proof)), iota, iotaSteps, reason, sw.Elapsed.TotalSeconds, label));
+                outcomes.Add(new($"{c.Name}", kind, "ok", db.Shared.Size(proof), iota, iotaSteps, reason, sw.Elapsed.TotalSeconds, label));
             }
             catch (Exception e)
             {
