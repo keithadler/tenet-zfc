@@ -290,6 +290,8 @@ public sealed class Deduction(Prover pr)
             case "wral": // A. x e. A ph ($d x ph)
                 return pr.Apply("raleqbidv", S(("ph", h), ("x", L("x")), ("A", L("A")), ("B", R("A")), ("ps", L("ph")), ("ch", R("ph"))),
                     Sub("A") ?? Refl(h, L("A")), Sub("ph") ?? BiRefl(h, L("ph")));
+            case "cab":  // { x | ph } ($d x ph)
+                return pr.Apply("abbidv", S(("ph", h), ("x", L("x")), ("ps", L("ph")), ("ch", R("ph"))), Sub("ph")!.Value);
             case "wal":  // A. x ph ($d x ph)
                 return pr.Apply("albidv", S(("ph", h), ("x", L("x")), ("ps", L("ph")), ("ch", R("ph"))), Sub("ph")!.Value);
             case "wex":  // E. x ph ($d x ph)

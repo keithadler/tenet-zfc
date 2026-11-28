@@ -1302,6 +1302,11 @@ public sealed partial class Model
         {
             holds = HoldsRecursiveCtor(d, ind, j, cond, need.Select(m => m.P).ToList());
         }
+        else if (IntLeastCond(cond) is not null)
+        {
+            // A least fixed point taken as an intersection (Acc): LeastTyping.cs.
+            holds = HoldsLeastCtor(d, ind, j, cond, need.Select(m => m.P).ToList());
+        }
         else
         {
             try
