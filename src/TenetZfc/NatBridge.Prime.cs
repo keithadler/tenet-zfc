@@ -120,7 +120,7 @@ public sealed partial class NatBridge
             mToS = Use("ralrimiva", Use("mpd", ex, Use("rexlimdva", Use("ex", wit))));
         }
         Thm("lean-infpn-iff", "The restated statement of infinitude_of_primes is equivalent to set.mm's infpn, for every N.", Use("impbii", sToM, mToS));
-        Proof m = Use("rgen", UseS("infpn", [("N", "x")]));
+        Proof m = Use("rgen", UseS("infpn", [("N", "x"), ("j", "j"), ("k", "k")]));
         Thm("lean-infpn-s", "Cross-check: set.mm's own infpn proves the restated statement of infinitude_of_primes, through lean-infpn-iff.",
             Use("mpbir", m, Ax("lean-infpn-iff")));
     }
