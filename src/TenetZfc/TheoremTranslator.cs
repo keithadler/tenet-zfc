@@ -1672,6 +1672,11 @@ public sealed partial class Model
         {
             return ConstTyLemmaCore(n);
         }
+        catch (Refused)
+        {
+            Debug($"typing {n} was refused");   // innermost first: the constant a theorem's refusal comes from
+            throw;
+        }
         finally
         {
             // Done, or refused: either way no longer in progress (a later theorem may try it again).

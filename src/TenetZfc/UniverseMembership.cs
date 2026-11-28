@@ -274,6 +274,12 @@ public sealed partial class Model
                 }
             }
         }
+        // A map applied to its arguments, ( ( ( r e. D |-> ( q e. P |-> T ) ) ` a ) ` b ): the kernel reduces it without
+        // saying so (a matcher's motive at its discriminants), and what it reduces to is a type the cases above know.
+        if (BetaHead(d, x) is (Proof beta, string reduced))
+        {
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", reduced), ("C", g)), beta, UnivMem(d, reduced, g));
+        }
         throw new Refused($"no proof yet that {x} is in the universe {g}");
     }
 
@@ -608,6 +614,10 @@ public sealed partial class Model
             {
                 return hb;
             }
+            if (!level && x == "(/)" && ProofFromMember(d, dom) is Proof held)
+            {
+                return held;
+            }
             return UnivMem(d, x, dom);
         }
         string v = pr.Render(xn.Children[0]), vd = pr.Render(xn.Children[1]), body = pr.Render(xn.Children[2]);
@@ -658,6 +668,13 @@ public sealed partial class Model
     private (Proof Eq, string To)? BetaHead(PCtx d, string t)
     {
         SyntaxTree n = pr.Parse("class", t.Split(' '))!;
+        if (n.Rule.Label == "cfv" && n.Children[1].Rule.Label == "cfv" && BetaHead(d, pr.Render(n.Children[1])) is (Proof inner, string f2))
+        {
+            // The function is itself such an application (a map of several arguments): reduce it, then go on.
+            string a0 = pr.Render(n.Children[0]), applied = $"( {f2} ` {a0} )";
+            Proof e1 = pr.Apply("fveq1d", S(("ph", d.Ph), ("A", a0), ("F", pr.Render(n.Children[1])), ("G", f2)), inner);
+            return BetaHead(d, applied) is (Proof e2, string to2) ? (_d.Trans(e1, e2), to2) : (e1, applied);
+        }
         if (n.Rule.Label != "cfv" || n.Children[1].Rule.Label != "cmpt")
         {
             return null;
@@ -680,6 +697,33 @@ public sealed partial class Model
         }
         Proof eq = BetaShadowed(d.Ph, pr.Apply("eqid", S(("A", f))), w, wd, body, arg, argIn.Value, f);
         return (eq, Rhs(eq));
+    }
+
+    /// <summary>
+    /// ( d.Ph -> (/) e. P ) for a proposition P that some variable of the context is in (a proof bound by a class
+    /// term, y e. P): a proposition with a member holds (lean-pf). A context entered for a Lean binder records this
+    /// itself; one entered for a text's binder (EnterText) doesn't.
+    /// </summary>
+    private Proof? ProofFromMember(PCtx d, string prop)
+    {
+        foreach ((Proof p, string h) in Facts(d))
+        {
+            int at = h.IndexOf(" e. ", StringComparison.Ordinal);
+            if (at <= 0 || h[(at + 4)..] != prop || h[..at].Contains(' '))
+            {
+                continue;
+            }
+            try
+            {
+                Proof isProp = UnivMem(d, prop, "2o");
+                EnsurePf();
+                return _d.Syl(_d.Jca(isProp, p), ApplyId("lean-pf", S(("A", prop), ("B", h[..at]))));
+            }
+            catch (Refused)
+            {
+            }
+        }
+        return null;
     }
 
     /// <summary>( d.Ph -> a e. dom ) from a fact a e. T whose type is a map applied to an argument that reduces to dom.</summary>
