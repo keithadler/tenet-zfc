@@ -205,7 +205,7 @@ if (args.Length >= 4 && args[0] == "define-all")
 }
 if (args.Length >= 4 && args[0] == "theorem-all")
 {
-    return TheoremAllCommand(args[1], args[2], args[3], args[4..], uncompressed, library);
+    return TheoremAllCommand(args[1], args[2], args[3], args[4..], uncompressed, library, lowered);
 }
 if (args.Length >= 5 && args[0] == "theorem")
 {
@@ -213,7 +213,7 @@ if (args.Length >= 5 && args[0] == "theorem")
     var tt = new Terms();
     TenetZfc.Environment tenv = Reader.ReadExport(tt, args[1]);
     var tpr = new TenetZfc.Metamath.Prover(TenetZfc.Metamath.Database.ReadChain(library ?? args[2]));
-    var translator = new TheoremTranslator(tt, tenv, tpr);
+    var translator = new TheoremTranslator(tt, tenv, tpr, lowered);
     var tw = new TenetZfc.Metamath.Writer(Path.GetFileName(library ?? args[2]), "Lean theorems proved through tenet-zfc's model (docs/milestone3.md)", CompressAgainst(tpr.Database));
     var done = new List<(string Label, TenetZfc.Metamath.Expr Statement, List<string> Proof, string Name)>();
     int tstatus = 0;
@@ -257,6 +257,16 @@ if (args.Length >= 5 && args[0] == "theorem")
             tstatus = 1;
         }
     }
+    // Universe elimination (docs/milestone4.md, Task C step 3): each lowered theorem again with no universe hypothesis.
+    var plain = !lowered ? [] : PlainTheorem.DischargeAll(tpr, translator.Model, done.Select(d => (d.Label, d.Name, d.Statement, d.Proof)),
+        (n, zl, msg) =>
+        {
+            Console.WriteLine(zl is null ? $"{n}: not discharged: {msg}" : $"{n}: plain ZFC as {zl}: {msg}");
+            if (zl is null)
+            {
+                tstatus = 1;
+            }
+        });
     tw.Assumptions(translator.Model.Assumptions());
     tw.Raw(translator.Declarations);
     foreach (var d in done)
@@ -264,6 +274,12 @@ if (args.Length >= 5 && args[0] == "theorem")
         var dv = TenetZfc.Metamath.DistinctVars.Required(tpr.Database, d.Proof);
         var proofOut = tw.Compressed ? d.Proof : tpr.Database.Shared.Expand(d.Proof);
         tw.Theorem(d.Label, $"The Lean theorem {d.Name}, proved through the model from its proof term.", d.Statement, proofOut, dv.Select(p => $"{p.Item1} {p.Item2}"));
+    }
+    foreach (var d in plain)
+    {
+        var dv = TenetZfc.Metamath.DistinctVars.Required(tpr.Database, d.Proof);
+        var proofOut = tw.Compressed ? d.Proof : tpr.Database.Shared.Expand(d.Proof);
+        tw.Theorem(d.Label, d.Comment, d.Statement, proofOut, dv.Select(p => $"{p.Item1} {p.Item2}"));
     }
     File.WriteAllText(args[3], tw.ToString());
     if (library is not null)
@@ -606,7 +622,7 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
 }
 
 // Theorems at scale: every theorem (or every Nth) through the model, in chunks that verify independently.
-static int TheoremAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, string? library)
+static int TheoremAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, string? library, bool lowered = false)
 {
     int chunkSize = 50, jobs = 1, budget = 120, every = 1;
     string? only = null;
@@ -640,12 +656,12 @@ static int TheoremAllCommand(string export, string setmm, string outDir, string[
     var terms = new Terms();
     TenetZfc.Environment env = Reader.ReadExport(terms, export);
     Directory.CreateDirectory(outDir);
-    var run = new TheoremAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Library = library };
+    var run = new TheoremAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Library = library, Lowered = lowered };
     List<ConstInfo> targets = run.Targets(every);
     int chunks = (targets.Count + chunkSize - 1) / chunkSize;
     // The run's parameters, so that a resumed run can't silently mix chunks of different shapes.
     string shape = $"export {Path.GetFileName(export)}, every {every}, chunk size {chunkSize}: {targets.Count} theorems in {chunks} chunks"
-        + (library is null ? "" : $", library {Path.GetFileName(library)}");
+        + (library is null ? "" : $", library {Path.GetFileName(library)}") + (lowered ? ", lowered" : "");
     string shapeFile = Path.Combine(outDir, "theorem-all.shape");
     if (File.Exists(shapeFile) && File.ReadAllText(shapeFile).Trim() != shape)
     {

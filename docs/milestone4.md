@@ -127,6 +127,22 @@ Then `list-bridge --lowered`:
 
 All three checkers accept the output, and `scripts/check-axioms` lists for `lean-zfc-ccatlen` the same axioms as for `lean-zfc-Nat.add_zero` below (ZF without choice, and the complex-number axioms); `lean-witx-tw` and `lean-witx-x` rest on ZF alone. CI's demo job runs it, and checks that `check-axioms` still rejects `lean-ccatlen`.
 
+### Theorems in plain ZFC: `theorem --lowered` (built)
+
+`theorem … --lowered` proves each theorem in the lowered tower as usual (`lean-thm-…`, under `U e. lean.-wtower`), then writes it again with no universe hypothesis, as `lean-zfc-thm-…` (`PlainTheorem.cs`). The tower that replaces `U` depends on the theorem's type parameters, the hypotheses `A e. ( U ` (/) )`:
+
+| Type parameters | Tower | Hypothesis becomes | Example |
+|---|---|---|---|
+| none | `lean.-wit` (`lean-wit-tw`) | (none) | `Nat.add_zero`: `( A e. ( lean.Nat ` lean.-wit ) -> … )` |
+| one, `A` | the tower around `A` (`lean-witx-tw`; `A` is in its first level by `lean-witx-x`) | `A e. _V` | `List.length_nil`: `( A e. _V -> … )` |
+| two, `A` and `B` | the tower around `{ A , B }` | `A e. _V`, `B e. _V` | `List.map_cons` |
+
+The other hypotheses stay, with `U` replaced. So a theorem about `List α` holds for every set `α`, not only for those in some fixed level. `theorem-all --lowered` does the same per chunk, and lists each theorem's outcome in `chunk-NNNN.plain`.
+
+These are theorems of ZFC **about the model**: their statements speak of the model's constants (`lean.Eq`, `lean.Nat`, `lean.List`) at a tower ZFC proves exists, not yet of `set.mm`'s own objects. Turning one into `set.mm`'s vocabulary is a bridge's job, as `list-bridge` does for `ccatlen`.
+
+**All 28 theorems of the starter library lower** (CI's `theorem-library` job, run 46189945409): 17 about `Nat` discharged by `lean.-wit`, 8 about `List` by the tower around their type, and 3 about `List.map` (two types) by the tower around both. The output passes metamath-exe, mmverify.py and mmj2's `definitionCheck`, and `scripts/check-axioms` accepts every `lean-zfc-thm-…`. CI's `emit-and-verify` job runs three of them on every push, and checks that `check-axioms` still rejects the tower version.
+
 ### Checking for `ax-groth`
 
 `scripts/check-axioms <metamath> <out.mm> <label>…` runs metamath-exe's `show trace_back <label> /axioms`, which lists every axiom a theorem rests on through every theorem it uses, so a use of `ax-groth` anywhere below (through `grothtsk`, `inaex`, …) shows as `ax-groth`. It fails if `ax-groth` is listed, or if the statement still mentions `U`, `lean.-tower`, `lean.-wtower`, `Univ` or `WUni`. CI runs it on `lean-zfc-Nat.add_zero`, and with `--axioms-only` on `lean-wit-tw` (which names the tower by design). It also checks the check: it must fail on `lean-nn0-Nat.add_zero` (the restatement before the discharge, which has the hypothesis) and on `set.mm`'s `inaex` (proved from `ax-groth`). For `lean-zfc-Nat.add_zero` the list is
@@ -187,7 +203,7 @@ Lowering costs nothing measurable: the closure lemmas swap one for one, and the 
 
 1. **Done:** the lowered tower, weak-universe closure, the two bounded unions, the ZFC witness, `Discharge`, `check-axioms` in CI, the header; `Nat.add_zero` and `Nat.zero_add` in plain ZFC.
 2. **Done:** recursive types with one parameter (`lean-wu-r` at `{ α }`), and `list-bridge --lowered`: `List.length_append` as `ccatlen` in plain ZFC, with the tower around the alphabets (case 3 above).
-3. `--lowered` for `theorem`, `define` and `define-all`, and a survey: how many of `Init`'s definitions and of the 28 library theorems lower, and the first reasons for the rest.
+3. **Done for theorems:** `theorem --lowered` and `theorem-all --lowered`, and all 28 library theorems lower. Left: `define` and `define-all`, and a lowered sample of `Init`'s theorems on the runners, with the first reasons for what doesn't lower.
 4. The reflection theorem schema, proved once in `set.mm`, and per-theorem witnesses for unions over type families (case 2).
 5. Make lowering the default once it covers what the tower covers, with the tower as the fallback for declarations that need it, reported per declaration.
 

@@ -175,6 +175,19 @@ jobs:
           if scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/natzfc.mm" lean-nn0-Nat.add_zero; then exit 1; fi
           # ...and a use of ax-groth: set.mm's inaex (inaccessibles exist) is proved from it.
           if scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/natzfc.mm" --axioms-only inaex; then exit 1; fi
+      # Task C step 3: theorem --lowered on three quick theorems, one with no type parameter (discharged by lean.-wit)
+      # and two with one (by the tower around it); each plain theorem checked by check-axioms, and the tower version must fail it.
+      - name: Prove theorems in plain ZFC with theorem --lowered, verify, and check them with check-axioms
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/thmzfc.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" Nat.add_zero List.length_nil List.nil_append --lowered
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read thmzfc.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" thmzfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-zfc-thm-Nat.add_zero lean-zfc-thm-List.length_nil lean-zfc-thm-List.nil_append
+          if scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-thm-Nat.add_zero; then exit 1; fi
       # The multiplication bridge (docs/bridges.md): the model's Nat.mul is x. through F, its rules proved from its
       # definition; Nat.mul_zero, Nat.zero_mul and Nat.mul_succ restated in NN0, and 2 * 2 = 4 by set.mm's 2t2e4.
       - name: Prove the Nat.mul bridge, restate Lean's mul theorems in NN0, and verify
@@ -402,6 +415,33 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" library.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/library.mm"
+      # Task C step 3 (docs/milestone4.md): the same 28 in the lowered tower, each proved one discharged to a theorem
+      # with no universe hypothesis. A measurement: theorems that don't lower are reported in the log, not failed;
+      # the output must pass all three checkers, and every lean-zfc-thm-… check-axioms.
+      - name: The starter library in plain ZFC (theorem --lowered), measured and checked
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/library-zfc.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" --lowered \
+            Nat.add_zero Nat.zero_add Nat.succ_add Nat.add_succ Nat.add_one Nat.succ_eq_add_one Nat.add_comm Nat.add_assoc Nat.add_left_comm Nat.add_right_comm \
+            Nat.pred_succ Nat.pred_zero Nat.sub_zero Nat.succ_sub_succ Nat.mul_zero Nat.mul_succ Nat.zero_mul \
+            List.length_nil List.length_cons List.length_append List.nil_append List.cons_append List.append_nil List.append_assoc \
+            List.map_nil List.map_cons List.length_map List.reverse_nil > "$RUNNER_TEMP/library-zfc.log" 2>&1 || true
+          grep -E ': (refused|failed|not discharged|plain ZFC as)' "$RUNNER_TEMP/library-zfc.log" | cut -c1-300
+          echo "plain ZFC: $(grep -c ': plain ZFC as' "$RUNNER_TEMP/library-zfc.log") of 28"
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read library-zfc.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" library-zfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
+          labels=$(grep -o 'lean-zfc-thm-[^ ]* \$p' "$out" | sed 's/ \$p//')
+          [ -n "$labels" ] || { echo "no theorem was discharged"; exit 1; }
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" $labels
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-zfc
+          path: |
+            ${{ runner.temp }}/library-zfc.log
 
   # The headline demo (docs/demo.md): Lean's List.length_append through the model and the List/Word bridge, restated
   # as set.mm's ccatlen next to set.mm's own proof, checked by all three checkers; then the sabotage checks (a corrupted

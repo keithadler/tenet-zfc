@@ -40,6 +40,12 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
     /// <summary>The file a chunk's output includes: the library when there is one, set.mm otherwise.</summary>
     private string Base => Library ?? setmmPath;
 
+    /// <summary>
+    /// Universe elimination (docs/milestone4.md): prove in the lowered tower, and write each proved theorem again with
+    /// no universe hypothesis (<see cref="PlainTheorem"/>), listed in chunk-NNNN.plain.
+    /// </summary>
+    public bool Lowered { get; init; }
+
     /// <summary>The time budget for one theorem, with the lemmas it is the first to need.</summary>
     public double BudgetSeconds { get; init; } = 120;
 
@@ -75,7 +81,7 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
         var db = new Database();
         _setmm.ForEach(db.Extend);
         var pr = new Prover(db);
-        var translator = new TheoremTranslator(t, env, pr);
+        var translator = new TheoremTranslator(t, env, pr, Lowered);
         var w = new Writer(Path.GetFileName(Base),
             $"tenet-zfc theorem-all, {name}: {theorems.Count} Lean theorems proved through the model of docs/milestone3.md",
             compress ? db : null);
@@ -121,12 +127,24 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
             pr.Deadline = null;
             pr.BudgetLeft = null;
         }
+        var plainLog = new StringBuilder("name\tplain\tdetail\n");
+        var plain = !Lowered ? [] : PlainTheorem.DischargeAll(pr, translator.Model, proved.Select(p => (p.Label, p.Name, p.Statement, p.Proof)),
+            (n, zl, msg) => plainLog.Append($"{n}\t{zl ?? "no"}\t{msg.Replace('\t', ' ').Replace('\n', ' ')}\n"));
         w.Assumptions(translator.Model.Assumptions());
         w.Raw(translator.Declarations);
         foreach (var p in proved)
         {
             var proofOut = w.Compressed ? p.Proof : db.Shared.Expand(p.Proof);
             w.Theorem(p.Label, $"The Lean theorem {p.Name}, proved through the model from its proof term.", p.Statement, proofOut, p.Distinct);
+        }
+        foreach (var p in plain)
+        {
+            var proofOut = w.Compressed ? p.Proof : db.Shared.Expand(p.Proof);
+            w.Theorem(p.Label, p.Comment, p.Statement, proofOut, DistinctVars.Required(db, p.Proof).Select(d => $"{d.Item1} {d.Item2}"));
+        }
+        if (Lowered)
+        {
+            File.WriteAllText(Path.Combine(outDir, name + ".plain"), plainLog.ToString());
         }
         File.WriteAllText(Path.Combine(outDir, name + ".mm"), w.ToString());
         var tsv = new StringBuilder("name\tstatus\tsteps\tlemmas\tlemma_steps\tseconds\tcpu_seconds\treason\n");
