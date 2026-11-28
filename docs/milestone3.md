@@ -731,7 +731,7 @@ Constants that take W: Classical.choice.{1}, Classical.propDecidable.
 
 **Checked:** CI translates `axioms.ndjson` in the tower (`propext`, `Quot.{1}`, `Quot.mk.{1}`, `Quot.ind.{1}`, `Quot.lift.{1,1}` with its computation rule, `Quot.{0}`, `Quot.lift.{0,1}`, `Classical.choice.{1}` with its spec, `Classical.choose.{1}`, `Classical.propDecidable`), and the one-universe version beside it for comparison. Both outputs, and the quotient theorems, pass metamath-exe, mmverify.py and `scripts/check-definitions`.
 
-**Not yet:** a theorem whose proof uses choice. The translator would need a well-ordering hypothesis in the theorem's statement.
+**Theorems through choice** were refused until [Choice in theorems](#choice-in-theorems-built) below: they now carry `W` and `W We U. ran U` as hypotheses.
 
 **`model-survey` in the tower, after this change:** on Lean 4.36's `Init`, **14,091 of 17,590 definitions** translate with everything they use. No definition stops at a quotient or at `Classical.choice` any more; before, 95 were counted first under those two reasons. The earlier figure, 14,105, was measured before the refusal of definitions too large for mmj2's definition check (from the Init-wide run), which now stops at least 105 among the 25 most common reasons. So the two runs aren't on the same code, and the difference isn't attributed to this change. The first reasons now:
 
@@ -1268,3 +1268,23 @@ Proved chunk by chunk, the same lemmas were proved 46,083 times in the sample. `
 
 **To reproduce:** on a fresh Ubuntu 22.04 machine with enough memory for about 160 processes (`m7a.48xlarge`: 192 vCPUs, 768 GB), run `scripts/cloud/setup.sh <commit>`, then `scripts/cloud/run.sh 160 10 120 <first chunk> <last chunk>`. Each machine writes `/workspace/results.tgz`, and `scripts/summarize-all` totals the chunks. Watch memory: chunks of 50 grew to 10 GB per process. With 160 processes of chunks of 10, a machine went as low as 22 GB available, and a guard that paused new chunks below 40 GB kept it from swapping.
 
+## Choice in theorems (built)
+
+tasks2.md, Task A step 4. In the library sample (run 46156144290), 251 of 4,439 theorems stopped first at "… depends on Classical.choice; theorems through choice aren't in the translator yet": `Classical.propDecidable` 81, then `Std.Slice.toList` and the range types. The model has had choice since [step 5](#quotients-and-choice-in-the-tower-built): `Classical.choice.{k}` is the least element in a well-ordering `W` of the tower's union, a parameter, and a constant that depends on it is `( ( lean.c ` U ) ` W )`. Only the theorem translator refused it.
+
+**What changed** (`TheoremTranslator.cs`, `UniverseMembership.cs`):
+
+- **The hypotheses.** A typing lemma, or a theorem, whose proof goes through choice has two more hypotheses after the universe's, as definitions have the layer:
+  ```
+  ( ( U e. lean.-tower /\ W e. ~P ( U. ran U X. U. ran U ) ) /\ W We U. ran U )
+  ```
+  The first is the domain of the well-ordering's layer (the delta step of a choice-dependent constant goes through it at `W`), the second is what choice needs to pick an element. Every other lemma keeps `U e. lean.-tower` alone, so the library and the outputs of theorems that avoid choice don't change: `Classical.propComplete` (Diaconescu, but proved without choice's data) comes out exactly as on `main`.
+- **Which lemmas get them** is decided by the proof, not guessed: a lemma is proved under `U e. lean.-tower`, and if a step needs one of the two (a choice-dependent constant's delta step or typing lemma, or choice's spec), it is proved again under all three. The signal (`ChoiceNeeded`) is not a refusal, so no fallback can swallow it. A theorem is handled the same way.
+- **`Classical.choice.{k}` is typed** (`lean-ty-Classical.choice.u1`): at `α` and `h` it is the least element of `α` in `W`, which is in `α` by choice's spec, written into the output once as `lean-Classical.choice.u1-spec` (the theorem `define` already writes).
+- **Citing a lemma** uses the lemma's own hypothesis, and a constant that depends on choice, applied, is read as `( ( lean.c ` U ) ` W )` followed by its arguments.
+
+**Checked:** `tests/fixtures/choice.ndjson` (from `Choice.lean`) and CI's step "Prove theorems through choice, and verify": `choice_pick` (through `Classical.choice`), `nonempty_decidable`, `Classical.byContradiction` and `Classical.not_not` (through `Classical.propDecidable`), each refused on `main`, each proved with the two hypotheses; metamath-exe (no `?Error`), mmverify.py and `scripts/check-definitions` accept the output. On a probe run (46192339467), `Classical.byCases` and `Classical.not_forall` proved and passed all three checkers too, and each of the six took under 7 s on a runner. `Classical.choose_spec` and `Classical.epsilon_spec` get past choice and stop at `Subtype.{0}`'s typing: "no proof yet that ( y ` (/) ) is in the universe ( U ` (/) )", tasks2.md's item 3.
+
+**Not measured yet:** how many of the 251 now prove. As with #33, a theorem that gets past choice may stop at its next obstacle (the two above do). That count belongs to the next sample, taken on a library rebuilt from current `main` (tasks2.md item 8).
+
+**The trust story doesn't change:** no new axiom. A theorem through choice holds for every well-ordering `W` of the tower's union, and ZFC proves one exists (`weth`), as the output's header says.
