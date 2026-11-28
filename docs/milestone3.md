@@ -1069,7 +1069,7 @@ The whole run again, on `main` at `6203d88`, on GitHub's runners (`.github/workf
 | | Count |
 |---|---|
 | Chunks translated and checked | 40 of 40 |
-| Chunks passing all three checkers | 39 at the run; 40 with the fix below |
+| Chunks passing all three checkers | 39 at the run; 40 with the fix below (run 46191428905, below) |
 | Definitions translated with verified equations | **17,329 of 17,590 (98.5%)** |
 | Constructors, recursors, inductive types, opaque constants | 824 of 828, 607 of 608, 605 of 606, 253 of 253 |
 | Equations emitted and verified | 19,618 |
@@ -1086,11 +1086,25 @@ The whole run again, on `main` at `6203d88`, on GitHub's runners (`.github/workf
 | Depends on `Classical.choice` in a computation rule or a packed helper | 5 |
 | Out of memory (`Lean.Grind.Semiring.mk` and two others) | 3 |
 | `Acc.rec`'s and `Acc.below.rec`'s computation rules | 2 |
-| `simproc` macro rules (`Lean.Parser._aux_Init_Simproc…`), one each | 10 |
+| `simproc` macro rules (`Lean.Parser._aux_Init_Simproc…`), one each: too large for mmj2 too, miscounted (see the re-total below) | 10 |
 
 **Chunk 31's mmj2 error, found and fixed.** metamath-exe and mmverify.py accepted chunk 31; mmj2's `definitionCheck` stopped with "A-PR-0016 Programmer Error! … convertRPNToFormula() failed … proof incomplete". The macro was checking `df-lean.Lean.Grind.Config.noConfusionType.u0`, whose definiens uses 149 distinct set variables. To show a dummy variable is bound, the macro builds a justification theorem with every dummy renamed to an unused set variable (`getUnusedDummyVar`). The file declared 150 set variables (set.mm's 26 and 124 of its own), so the renaming ran out and passed mmj2 an incomplete formula. Now the output declares spares: when it first uses `xxN`, it declares up to `xx(2N+26)`, each a `$v` and a `$f`, which add no axiom. Chunk 31, translated again on this machine, passes all three checkers: 516 theorems; mmj2 took 67 s.
 
-**Follow-up:** the 256 definitions too large for mmj2, by splitting long steps into lemmas; the witness `$d` refusals; `Acc.rec`'s computation rule.
+**Re-totalled with the fixed script, and chunk 31 checked in a run (28 November, Task B, #54).** The counts above were totalled before #17 fixed `scripts/summarize-all`, which could count a theorem in a failed chunk as verified. Totalled again by the fixed script, the run above (46067008499, whose artifacts are still downloadable) gives 16,865 definitions with verified equations, 19,119 equations and 655 computation rules: chunk 31 failed mmj2 in that run, so none of its theorems count. The whole run again on `main` at `29d5b5f` ([run 46191428905](https://github.com/keithadler/tenet-zfc/actions/runs/46191428905), same settings, 31 minutes of wall time) settles it: **all 40 chunks pass all three checkers, chunk 31 included** (mmj2's `definitionCheck` 172 s on it), and the fixed script counts:
+
+| | Count |
+|---|---|
+| Definitions translated with verified equations | **17,329 of 17,590 (98.5%)** |
+| Constructors, recursors, inductive types, opaque constants | 824 of 828, 607 of 608, 605 of 606, 253 of 253 |
+| Equations emitted and verified | 19,618 of 19,618 |
+| Computation rules verified | 670 of 670; 134 need none (into Prop); 17 refused; 3 errors |
+| Proofs too long for mmj2's proof verifier (checked by the other two) | 13 (`Lean.ParserDescr`'s computation rules) |
+| Theorems a checker rejected | 0 |
+| Output | 169.3 MiB; metamath-exe 118 s, mmverify.py 587 s, mmj2 7,170 s summed over chunks; translation 4,561 s summed over constants |
+
+The reasons, counted again: the "simproc macro rules" in the table above are refusals for size too. Their names contain `(_):=`, and `summarize-all` stripped everything from the first parenthesis as a detail, so each counted as a reason of its own; it now strips only a trailing ` (…)`. So **266 constants are too large for mmj2's definition check** (260 definitions, 4 constructors, a recursor and an inductive type), and the 261 definitions not translated are those 260 and `Lean.Order.Example.find` (choice inside a packed helper). Of the 266, **89 are over the limit themselves**; the other 177 only use one of those 89 (43 use `String.Slice.PosIterator.instIteratorSubtypePosNeEndPosOfPure`, 24 `ForwardSliceSearcher.buildTable.go._unary`). The 89 have 15,649 to 3,941,831 symbols, median 27,601; 45 are under 30,000. The computation rules not proved are the 11 witness refusals, the 3 out of memory, the 2 of `Acc`, and 5 that depend on choice (17 refused and 3 errors in the table).
+
+**Follow-up:** the 266 constants too large for mmj2 (89 of them over the limit themselves); the witness `$d` refusals; the out-of-memory computation rules; `Acc.rec`'s computation rule.
 ## Theorems across Init (built: `theorem-all`; measured on a sample)
 
 Until now 28 hand-picked theorems went through the model. This section measures how many of `Init`'s 45,588 theorems do, ranks what stops the others, and fixes the cheapest blockers.
