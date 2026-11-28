@@ -177,6 +177,157 @@ public sealed class TowerWitness(Prover pr, ProofKit k, Action<string, string, P
         }
     }
 
+    // ---------------------------------------------------------------- a witness around a given set
+
+    /// <summary>The ordinal the witness around X starts from at level n: ( ( rank ` X ) +o n ).</summary>
+    public static string Gn(string x, string n) => $"( ( rank ` {x} ) +o {n} )";
+
+    /// <summary>
+    /// The lowered tower around a set X: ( m e. _om |-> ( R1 ` ( _om .o ( _om .o suc ( ( rank ` X ) +o m ) ) ) ) ),
+    /// bound by m so that its levels can be named at n (lean.-wtower's condition quantifies over n).
+    /// Its first level contains X (lean-witx-x), so a theorem whose parameters are types of the first universe, such
+    /// as ccatlen's alphabets, can be discharged for any sets, not only for those in lean.-wit's fixed first level.
+    /// </summary>
+    public static string Tx(string x) => $"( m e. _om |-> ( R1 ` {Lam(Gn(x, "m"))} ) )";
+
+    /// <summary>
+    /// Prove lean-witx-tw, |- ( n e. _om |-> … ) e. lean.-wtower for the tower around a class X, and lean-witx-x,
+    /// |- ( X e. V -> X e. ( ( n e. _om |-> … ) ` (/) ) ), with the lemmas before them, once. The proofs are
+    /// lean-wit-*'s, at the ordinal ( ( rank ` X ) +o n ) instead of n: they used only that n is an ordinal.
+    /// </summary>
+    public void EnsureAround(string condF)
+    {
+        if (Db.Statements.ContainsKey("lean-witx-x"))
+        {
+            return;
+        }
+        Ensure(condF);
+        Proof omOnC = Use("omelon");
+        string tx = Tx("X");
+
+        // lean-witx-lim1: ( G e. On -> Lim ( _om .o suc G ) ).
+        {
+            const string h = "G e. On";
+            Proof gOn = Hyp(h, h);
+            Proof omOn = Lift(h, omOnC);
+            Proof eq = Imp(h, "omsuc", [omOn, gOn]);
+            Proof wn = Imp(h, "omcl", [omOn, gOn]);
+            Proof lim = Imp(h, "oalimcl", [wn, Jca(Lift(h, Use("omex")), Lift(h, Use("limom")))]);
+            Proof iff = Imp(h, "limeq", [eq]);
+            thm("lean-witx-lim1", "omega times the successor of an ordinal is a limit ordinal.", Use("mpbird", lim, iff));
+        }
+        // lean-witx-lim: ( G e. On -> Lim ( _om .o ( _om .o suc G ) ) ).
+        {
+            const string h = "G e. On";
+            Proof omOn = Lift(h, omOnC);
+            Proof cV = Lift(h, UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", "suc G")]));
+            Proof lim1 = Imp(h, "lean-witx-lim1", [Hyp(h, h)]);
+            thm("lean-witx-lim", "omega squared times the successor of an ordinal is a limit ordinal.",
+                Imp(h, "omlimcl", [Jca(omOn, Jca(cV, lim1)), Lift(h, Use("peano1"))]));
+        }
+        // lean-witx-wu: ( G e. On -> ( R1 ` ( _om .o ( _om .o suc G ) ) ) e. lean.-wuni ).
+        {
+            const string h = "G e. On";
+            string r1 = $"( R1 ` {Lam("G")} )";
+            Proof lamV = Lift(h, UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", "( _om .o suc G )")]));
+            Proof wun = Imp(h, "r1limwun", [lamV, Imp(h, "lean-witx-lim", [Hyp(h, h)])]);
+            string h2 = $"( {h} /\\ x e. {r1} )";
+            Proof rk = Imp(h2, "rankr1ai", [Hyp(h2, $"x e. {r1}")]);
+            Proof cV = Lift(h2, UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", "suc G")]));
+            Proof add = Imp(h2, "lean-wit-add", [Jca(cV, Imp(h2, "lean-witx-lim1", [Hyp(h2, h)])), rk]);
+            Proof lamOn = Imp(h2, "limelon", [Lift(h2, UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", "( _om .o suc G )")])), Imp(h2, "lean-witx-lim", [Hyp(h2, h)])]);
+            Proof r1In = Use("mpd", add, Imp(h2, "r1ord", [lamOn], [("A", "( ( rank ` x ) +o _om )")]));
+            Proof ral = Use("ralrimiva", r1In);
+            const string inner = "A. x e. w ( R1 ` ( ( rank ` x ) +o _om ) ) e. w";
+            Proof el = UseS("elrab", [("x", "w"), ("A", r1), ("B", "WUni"), ("ph", inner)], SubBi("w", r1, inner));
+            Proof inRab = Use("mpbir2and", wun, ral, Lift(h, el));
+            thm("lean-witx-wu", "R1 at omega squared times a successor is a reflecting weak universe.", Use("eleqtrrd", inRab, Lift(h, Ax($"df-{Model.WuniToken}"))));
+        }
+        // lean-witx-g: ( N e. _om -> ( ( rank ` X ) +o N ) e. On ).
+        {
+            const string h = "N e. _om";
+            thm("lean-witx-g", "The ordinals the tower around X is built at.",
+                Imp(h, "oacl", [Lift(h, UseS("rankon", [("A", "X")])), Imp(h, "nnon", [Hyp(h, h)])]));
+        }
+        // lean-witx-fv: ( N e. _om -> ( T ` N ) = ( R1 ` ( _om .o ( _om .o suc ( ( rank ` X ) +o N ) ) ) ) ).
+        {
+            Proof sub = SubEq("m", "N", $"( R1 ` {Lam(Gn("X", "m"))} )");
+            thm("lean-witx-fv", "The levels of the tower around X.",
+                UseS("fvmpt", [("D", "_om")], sub, UseS("eqid", [("A", tx)]), UseS("fvex", [("F", "R1"), ("A", Lam(Gn("X", "N")))])));
+        }
+        // lean-witx-f: T : _om --> lean.-wuni.
+        {
+            Proof one = Use("syl", UseS("lean-witx-g", [("N", "m")]), UseS("lean-witx-wu", [("G", Gn("X", "m"))]));
+            Proof f = UseS("fmpt", [("x", "m"), ("A", "_om"), ("C", $"( R1 ` {Lam(Gn("X", "m"))} )"), ("B", Model.WuniToken), ("F", tx)], UseS("eqid", [("A", tx)]));
+            thm("lean-witx-f", "The tower around X is an omega-sequence of reflecting weak universes.", Use("mpbi", Use("rgen", one), f));
+        }
+        // lean-witx-om: _om e. ( T ` (/) ).
+        string g0 = Gn("X", "(/)"), l0 = Lam(g0);
+        Proof p1 = Use("peano1");
+        Proof g0On = Use("ax-mp", p1, UseS("lean-witx-g", [("N", "(/)")]));
+        Proof lim0 = Use("ax-mp", g0On, UseS("lean-witx-lim", [("G", g0)]));
+        Proof lamOn0 = Use("ax-mp", Use("pm3.2i", UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", $"( _om .o suc {g0} )")]), lim0), UseS("limelon", [("A", l0), ("B", "_V")]));
+        Proof fv0 = Use("ax-mp", p1, UseS("lean-witx-fv", [("N", "(/)")]));
+        {
+            Proof lim1 = Use("ax-mp", g0On, UseS("lean-witx-lim1", [("G", g0)]));
+            Proof cV = UseS("ovex", [("A", "_om"), ("F", ".o"), ("B", $"suc {g0}")]);
+            Proof zero = Use("ax-mp", lim0, UseS("0ellim", [("A", l0)]));
+            Proof add = Use("ax-mp", Use("pm3.2i", Use("pm3.2i", cV, lim1), zero), UseS("lean-wit-add", [("C", $"( _om .o suc {g0} )"), ("B", "(/)"), ("V", "_V")]));
+            Proof omIn = Use("eqeltrri", Use("ax-mp", Use("omelon"), UseS("oa0r", [("A", "_om")])), add);
+            Proof dom = Use("ax-mp", Use("r1fnon"), UseS("fndm", [("F", "R1"), ("A", "On")]));
+            Proof ss = Use("ax-mp", Use("eleqtrri", lamOn0, dom), UseS("onssr1", [("A", l0)]));
+            Proof inR1 = Use("ax-mp", omIn, UseS("sseli", [("C", "_om")], ss));
+            thm("lean-witx-om", "The first level of the tower around X contains omega.", Use("eleqtrri", inR1, fv0));
+        }
+        // lean-witx-s: A. n e. _om ( T ` n ) e. ( T ` suc n ).
+        {
+            const string h = "n e. _om";
+            string g = Gn("X", "n");
+            Proof hn = Hyp(h, h);
+            Proof omOn = Lift(h, omOnC);
+            Proof gOn = Imp(h, "lean-witx-g", [hn], s: [("N", "n")]);
+            Proof sgOn = Imp(h, "onsuc", [gOn]);
+            Proof ssgOn = Imp(h, "onsuc", [sgOn]);
+            Proof sgIn = Imp(h, "sucidg", [Imp(h, "elex", [sgOn])], s: [("V", "_V")]);
+            Proof c1 = Use("mpd", sgIn, Imp(h, "omordi", [Jca(ssgOn, omOn), Lift(h, Use("peano1"))], s: [("A", $"suc {g}")]));
+            Proof cOn = Imp(h, "omcl", [omOn, ssgOn]);
+            Proof c2 = Use("mpd", c1, Imp(h, "omordi", [Jca(cOn, omOn), Lift(h, Use("peano1"))], s: [("A", $"( _om .o suc {g} )")]));
+            Proof r1In = Use("mpd", c2, Imp(h, "r1ord", [Imp(h, "omcl", [omOn, cOn])], s: [("A", Lam(g))]));
+            // ( rank ` X ) +o suc n = suc ( ( rank ` X ) +o n ) (oasuc), under R1 and the products.
+            Proof sucEq = Imp(h, "oasuc", [Lift(h, UseS("rankon", [("A", "X")])), Imp(h, "nnon", [hn])]);
+            Proof fvs = Use("eqtrd", Imp(h, "lean-witx-fv", [Imp(h, "peano2", [hn])]), k.CongEq("( R1 ` ( _om .o ( _om .o suc Y ) ) )", "Y", sucEq));
+            Proof a = Use("eqeltrd", Use("syl", hn, UseS("lean-witx-fv", [("N", "n")])), Use("eleqtrrd", r1In, fvs));
+            thm("lean-witx-s", "Each level of the tower around X is a member of the next.", Use("rgen", a));
+        }
+        // lean-witx-tw: T e. lean.-wtower.
+        {
+            Proof cond = Use("pm3.2i", Use("pm3.2i", Use("lean-witx-f"), Use("lean-witx-om")), Use("lean-witx-s"));
+            Proof isSet = UseS("mptex", [("x", "m"), ("A", "_om"), ("B", $"( R1 ` {Lam(Gn("X", "m"))} )")], Use("omex"));
+            Proof el = Use("ax-mp", isSet, UseS("elabg", [("x", "f"), ("ph", condF), ("A", tx), ("V", "_V")], SubBi("f", tx, condF)));
+            thm("lean-witx-tw", "ZFC proves that a lowered tower exists around any class X: this one.", Use("eleqtrri", Use("mpbir", cond, el), Ax($"df-{Model.LoweredTowerToken}")));
+        }
+        // lean-witx-x: ( X e. V -> X e. ( T ` (/) ) ): rank X is below omega^2 ( rank X + 1 ) (omword2, twice).
+        {
+            const string h = "X e. V";
+            Proof rkOn = Lift(h, UseS("rankon", [("A", "X")]));
+            Proof omOn = Lift(h, omOnC);
+            Proof zeroOm = Lift(h, Use("peano1"));
+            Proof srkOn = Imp(h, "onsuc", [rkOn]);
+            Proof inSuc = Imp(h, "sucidg", [Imp(h, "elex", [rkOn])], s: [("V", "_V")]);
+            Proof ss1 = Imp(h, "omword2", [Jca(srkOn, omOn), zeroOm]);
+            Proof c1On = Imp(h, "omcl", [omOn, srkOn]);
+            Proof ss2 = Imp(h, "omword2", [Jca(c1On, omOn), zeroOm]);
+            Proof inLam = Use("sseldd", Use("sstrd", ss1, ss2), inSuc);   // rank X e. ( _om .o ( _om .o suc rank X ) )
+            Proof oa0 = Imp(h, "oa0", [rkOn]);   // ( rank X +o (/) ) = rank X
+            Proof inL0 = Use("eleqtrrd", inLam, k.CongEq("( _om .o ( _om .o suc Y ) )", "Y", oa0));
+            Proof wf = Use("eleqtrrd", Imp(h, "elex", [Hyp(h, h)]), Lift(h, Use("unir1")));
+            Proof dom = Use("ax-mp", Use("r1fnon"), UseS("fndm", [("F", "R1"), ("A", "On")]));
+            Proof lamDom = Lift(h, Use("eleqtrri", lamOn0, dom));
+            Proof inR1 = Use("mpbird", inL0, Imp(h, "rankr1ag", [wf, lamDom]));
+            thm("lean-witx-x", "The first level of the tower around X contains X.", Use("eleqtrrd", inR1, Lift(h, fv0)));
+        }
+    }
+
     /// <summary>
     /// From |- ( ( U e. lean.-wtower /\ ph ) -> ps ) with U in neither ph nor ps: |- ( ph -> ps ), with U the witness;
     /// from |- ( U e. lean.-wtower -> ps ): |- ps.

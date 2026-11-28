@@ -23,6 +23,21 @@ The demo also checks the trust story the other way. Three sabotaged versions, a 
 
 `U e. lean.-tower` says that `U` is a tower of Grothendieck universes, one for each of Lean's universe levels. Every theorem tenet-zfc proves through the model has this hypothesis. Lean's logic is stronger than ZFC: ZFC can't prove that such a tower exists, because that needs inaccessible cardinals. So `lean-ccatlen` holds in every model of ZFC that has a tower, and no axiom is added. `A e. ( U ` (/) )` and `B e. ( U ` (/) )` say that the alphabets are types of Lean's `Type`, members of the tower's first universe. See [milestone3.md](milestone3.md#tower-mode-universescs-monomorphcs) and the README's Limits.
 
+## In plain ZFC
+
+With `--lowered`, the hypotheses go away. The same proof runs in a tower of weak universes, which ZFC proves exist, and the tower built around the words' ranges discharges them:
+
+```
+tenet-zfc list-bridge tests/fixtures/library.ndjson set.mm demo-zfc.mm List.length_append --lowered
+```
+
+```
+lean-zfc-ccatlen  $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )
+ccatlen           $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )
+```
+
+`lean-zfc-ccatlen` is `ccatlen`'s statement, with no hypothesis left: a theorem of ZFC from Lean's proof. metamath-exe, mmverify.py and mmj2 accept the output, and `scripts/check-axioms` finds no `ax-groth` and no `U`; the axioms it rests on are ZF's, without choice, and the complex-number axioms `set.mm` derives. CI's demo job runs this too. How it works is in [milestone4.md](milestone4.md#the-headline-in-plain-zfc-built).
+
 ## Run it
 
 ```bash

@@ -86,7 +86,7 @@ Tasks are lettered so they don't collide with the first round's numbers. Shares 
 
 ## Task C: plain ZFC (about 15 of the 35, the largest)
 
-**Claimed (28 November, Keith's Mac session, branch `claude/plain-zfc-list`):** steps 1 and 2: lowering `List α`'s union of stages through the reflection step at its parameters, then `lean-ccatlen` in plain ZFC, checked by `scripts/check-axioms`. Small local runs at low priority; checks on GitHub's runners. Steps 3 to 6 are open.
+**Steps 1 and 2 done (28 November, Keith's Mac session, PR #50, branch `claude/plain-zfc-list`):** `List α` lowers (its stages bounded by the weak universe around `{ α }`; one parameter, several still refused with the reason), and `lean-zfc-ccatlen` is `ccatlen` in plain ZFC, accepted by all three checkers and `scripts/check-axioms`. Steps 3 to 6 are open.
 
 **Why:** almost every output assumes `U e. lean.-tower`. Two theorems are in plain ZFC. To a set theorist, a universe hypothesis on facts about natural numbers is the project's weakest point.
 

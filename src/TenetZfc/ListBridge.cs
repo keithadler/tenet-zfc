@@ -28,9 +28,13 @@ public sealed class ListBridge
 
     // ---------------------------------------------------------------- the texts
 
-    public const string Tw = "lean.-tower";
+    /// <summary>The tower the model ranges over: lean.-tower, or lean.-wtower when lowered (docs/milestone4.md).</summary>
+    private readonly string Tw;
+    private readonly bool _lowered;
     /// <summary>The hypotheses of every List theorem: U is a tower, and A a type of its first universe.</summary>
     public const string H0 = "( U e. lean.-tower /\\ A e. ( U ` (/) ) )";
+    /// <summary>H0 in this bridge's tower.</summary>
+    private string H => H0.Replace("lean.-tower", Tw, StringComparison.Ordinal);
     /// <summary>The model's List A.</summary>
     public const string L = "( ( lean.List.{0} ` U ) ` A )";
     public const string Nil = "<. (/) , (/) >.";
@@ -60,8 +64,10 @@ public sealed class ListBridge
     public static string W => $"U_ n e. _om {Rk("n")}";
     public static string Wv(string t) => $"( {W} ` {t} )";
 
-    public ListBridge(Prover pr, NatBridge nat, Model model)
+    public ListBridge(Prover pr, NatBridge nat, Model model, bool lowered = false)
     {
+        _lowered = lowered;
+        Tw = lowered ? Model.LoweredTowerToken : Model.TowerToken;
         _pr = pr;
         _k = new ProofKit(pr);
         _nat = nat;
@@ -75,7 +81,7 @@ public sealed class ListBridge
     /// only the bijection is proved (no Nat bridge, no restatement).
     /// </summary>
     public static (string Text, List<(string Label, string Comment, MmExpr Statement, List<string> Proof, string[] Distinct)> Theorems) Emit(
-        string export, string setmm, IReadOnlyList<string> restate, bool compress = true, bool bridgeOnly = false, Action<string>? log = null)
+        string export, string setmm, IReadOnlyList<string> restate, bool compress = true, bool bridgeOnly = false, Action<string>? log = null, bool lowered = false)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         void Log(string m) => log?.Invoke($"[{sw.Elapsed.TotalSeconds,6:F1}s] {m}");
@@ -83,14 +89,14 @@ public sealed class ListBridge
         Environment env = Reader.ReadExport(t, export);
         var pr = new Prover(Database.Read(setmm));
         Log("read the export and set.mm");
-        var tt = new TheoremTranslator(t, env, pr);
-        var nat = new NatBridge(pr, tower: true);
+        var tt = new TheoremTranslator(t, env, pr, lowered);
+        var nat = new NatBridge(pr, tower: true, lowered: lowered);
         Model model = tt.Model;
         foreach (string c in new[] { "List", "List.nil", "List.cons" })
         {
             model.Define(((Const)tt.Const0(c)).Name);
         }
-        var bridge = new ListBridge(pr, nat, model);
+        var bridge = new ListBridge(pr, nat, model, lowered);
         bridge.ProveAll(tt);
         Log("the bijection W from the model's List onto Word");
         if (!bridgeOnly)
@@ -190,10 +196,10 @@ public sealed class ListBridge
                 throw new InvalidOperationException($"the model's {label} is not the encoding the List bridge proves things about:\n  have {have}\n  want {text}");
             }
         }
-        Expect("df-lean.List.u0", "lean.List.{0} = ( u e. lean.-tower |-> ( x e. ( u ` (/) ) |-> U_ y e. _om ( rec ( ( v e. _V |-> ( lean.List.{0}.-step ` <. <. u , <. x , (/) >. >. , v >. ) ) , (/) ) ` y ) ) )");
+        Expect("df-lean.List.u0", $"lean.List.{{0}} = ( u e. {Tw} |-> ( x e. ( u ` (/) ) |-> U_ y e. _om ( rec ( ( v e. _V |-> ( lean.List.{{0}}.-step ` <. <. u , <. x , (/) >. >. , v >. ) ) , (/) ) ` y ) ) )");
         Expect("df-lean.List.u0.-step", "lean.List.{0}.-step = ( w e. _V |-> ( ( 2nd ` w ) u. ( { <. (/) , (/) >. } u. U_ y e. ( 1st ` ( 2nd ` ( 1st ` w ) ) ) U_ z e. ( 2nd ` w ) { <. 1o , <. (/) , <. y , <. z , (/) >. >. >. >. } ) ) )");
-        Expect("df-lean.List.nil.u0", "lean.List.nil.{0} = ( u e. lean.-tower |-> ( x e. ( u ` (/) ) |-> <. (/) , (/) >. ) )");
-        Expect("df-lean.List.cons.u0", "lean.List.cons.{0} = ( u e. lean.-tower |-> ( x e. ( u ` (/) ) |-> ( y e. x |-> ( z e. ( ( lean.List.{0} ` u ) ` x ) |-> <. 1o , <. (/) , <. y , <. z , (/) >. >. >. >. ) ) ) )");
+        Expect("df-lean.List.nil.u0", $"lean.List.nil.{{0}} = ( u e. {Tw} |-> ( x e. ( u ` (/) ) |-> <. (/) , (/) >. ) )");
+        Expect("df-lean.List.cons.u0", $"lean.List.cons.{{0}} = ( u e. {Tw} |-> ( x e. ( u ` (/) ) |-> ( y e. x |-> ( z e. ( ( lean.List.{{0}} ` u ) ` x ) |-> <. 1o , <. (/) , <. y , <. z , (/) >. >. >. >. ) ) ) )");
     }
 
     /// <summary>The model's definitional equations of List, List.nil and List.cons, with the $d conditions their proofs need.</summary>
@@ -209,7 +215,7 @@ public sealed class ListBridge
             Proof eq = Use("lean-list-eq");
             string iu = Rhs(eq);
             string iuk = $"U_ k e. _om {St("k")}";
-            Thm("lean-list-iun", "The model's List A is the union of its stages.", Trans(eq, Lift(H0, _model.AlphaEq(iu, iuk))));
+            Thm("lean-list-iun", "The model's List A is the union of its stages.", Trans(eq, Lift(H, _model.AlphaEq(iu, iuk))));
         }
     }
 
@@ -551,16 +557,16 @@ public sealed class ListBridge
 
     // ================================================================ W on the model's List
 
-    /// <summary>( ctx -> Hv ) from H0 in the context.</summary>
+    /// <summary>( ctx -> Hv ) from H in the context.</summary>
     private Proof HvOf(string ctx) =>
-        Use("jca", Imp(ctx, "elex", [Hyp(ctx, "U e. lean.-tower")]), Imp(ctx, "elex", [Hyp(ctx, "A e. ( U ` (/) )")]));
+        Use("jca", Imp(ctx, "elex", [Hyp(ctx, $"U e. {Tw}")]), Imp(ctx, "elex", [Hyp(ctx, "A e. ( U ` (/) )")]));
 
-    /// <summary>( ctx -> E. i e. _om C e. stage i ) from ( ctx -> C e. L ), with H0 in the context.</summary>
+    /// <summary>( ctx -> E. i e. _om C e. stage i ) from ( ctx -> C e. L ), with H in the context.</summary>
     private Proof ExSt(string ctx, Proof inL, string i = "i")
     {
         string c = Cons_(inL);
         string t = c[..c.IndexOf(" e. ", StringComparison.Ordinal)];
-        Proof iu = Use("eleqtrd", inL, Imp(ctx, "lean-list-iun", [Hyp(ctx, H0)]));
+        Proof iu = Use("eleqtrd", inL, Imp(ctx, "lean-list-iun", [Hyp(ctx, H)]));
         Proof ex = Use("sylib", iu, UseS("eliun", [("A", t), ("x", "k"), ("B", "_om"), ("C", St("k"))]));
         return Use("sylib", ex, UseS("cbvrexvw", [("A", "_om")], SubBi("k", i, $"{t} e. {St("k")}")));
     }
@@ -579,39 +585,39 @@ public sealed class ListBridge
     {
         // The stages are inside the model's List.
         {
-            const string h = "( ( U e. lean.-tower /\\ A e. ( U ` (/) ) ) /\\ K e. _om )";
+            string h = $"( ( U e. {Tw} /\\ A e. ( U ` (/) ) ) /\\ K e. _om )";
             Proof s = Imp(h, "ssiun2s", [Hyp(h, "K e. _om")], closed: [SubEq("k", "K", St("k"))]);
-            Thm("lean-list-stss", "Each stage of the model's List is inside it.", Use("sseqtrrd", s, Imp(h, "lean-list-iun", [Hyp(h, H0)])));
+            Thm("lean-list-stss", "Each stage of the model's List is inside it.", Use("sseqtrrd", s, Imp(h, "lean-list-iun", [Hyp(h, H)])));
         }
         // nil and cons are in it.
         {
             Proof sn = Use("snid", Opex("(/)", "(/)"));
-            Proof inX = Lift(H0, Imp(null, "elun1", [sn], q: $"{Nil} e. {Xs(St("(/)"))}"));
-            Proof hv0 = Use("jca", HvOf(H0), Lift(H0, Use("peano1")));
+            Proof inX = Lift(H, Imp(null, "elun1", [sn], q: $"{Nil} e. {Xs(St("(/)"))}"));
+            Proof hv0 = Use("jca", HvOf(H), Lift(H, Use("peano1")));
             Proof st1 = Use("syl", hv0, T("lean-list-stagesuc", ("K", "(/)")));
-            Proof in1 = Use("mpd", inX, UseS("sseld", [("C", Nil)], Use("sseqtrrd", Lift(H0, UseS("ssun2", [("A", Xs(St("(/)"))), ("B", St("(/)"))])), st1)));
-            Proof ss = Imp(H0, "lean-list-stss", [Hyp(H0, H0), Lift(H0, Imp(null, "peano2", [Use("peano1")]))]);
+            Proof in1 = Use("mpd", inX, UseS("sseld", [("C", Nil)], Use("sseqtrrd", Lift(H, UseS("ssun2", [("A", Xs(St("(/)"))), ("B", St("(/)"))])), st1)));
+            Proof ss = Imp(H, "lean-list-stss", [Hyp(H, H), Lift(H, Imp(null, "peano2", [Use("peano1")]))]);
             Thm("lean-list-nilel", "nil is in the model's List.", Use("mpd", in1, UseS("sseld", [("C", Nil)], ss)));
         }
         {
-            string c = $"( ( {H0} /\\ B e. A ) /\\ C e. {L} )";
+            string c = $"( ( {H} /\\ B e. A ) /\\ C e. {L} )";
             string d = $"( ( {c} /\\ i e. _om ) /\\ C e. {St("i")} )";
             Proof inX = ConsIn(d, "B", "C", St("i"), Hyp(d, "B e. A"), Hyp(d, $"C e. {St("i")}"));
             Proof sti = Use("syl", Use("jca", HvOf(d), Hyp(d, "i e. _om")), T("lean-list-stagesuc", ("K", "i")));
             Proof ssx = Use("sseqtrrd", Lift(d, UseS("ssun2", [("A", Xs(St("i"))), ("B", St("i"))])), sti);
-            Proof ss = Imp(d, "lean-list-stss", [Hyp(d, H0), Imp(d, "peano2", [Hyp(d, "i e. _om")])]);
+            Proof ss = Imp(d, "lean-list-stss", [Hyp(d, H), Imp(d, "peano2", [Hyp(d, "i e. _om")])]);
             Proof m = Use("mpd", inX, UseS("sseld", [("C", Cons("B", "C"))], Use("sstrd", ssx, ss)));
             Proof r = Use("mpd", ExSt(c, Hyp(c, $"C e. {L}")), Use("rexlimdva", Use("ex", m)));
             Thm("lean-list-consel", "cons stays in the model's List.", r);
         }
         // W is one-to-one from the model's List into Word A.
         {
-            Proof f = Use("syl", HvOf(H0), Ax("lean-list-wf1"));
-            const string c = "( ( U e. lean.-tower /\\ A e. ( U ` (/) ) ) /\\ n e. _om )";
+            Proof f = Use("syl", HvOf(H), Ax("lean-list-wf1"));
+            string c = $"( ( U e. {Tw} /\\ A e. ( U ` (/) ) ) /\\ n e. _om )";
             Proof dn = Use("syl", Use("jca", HvOf(c), Hyp(c, "n e. _om")), T("lean-list-gdm", ("K", "n")));
             Proof iu = UseS("iuneq2dv", [("x", "n"), ("A", "_om")], dn);
-            Proof al = Lift(H0, _model.AlphaEq($"U_ n e. _om {St("n")}", $"U_ k e. _om {St("k")}"));
-            Proof ie = Trans(iu, al, Symm(Imp(H0, "lean-list-iun", [Hyp(H0, H0)])));
+            Proof al = Lift(H, _model.AlphaEq($"U_ n e. _om {St("n")}", $"U_ k e. _om {St("k")}"));
+            Proof ie = Trans(iu, al, Symm(Imp(H, "lean-list-iun", [Hyp(H, H)])));
             Thm("lean-list-wf1l", "W is one-to-one from the model's List A into Word A.", Rw(f, ie));
         }
         // Its values on the step's domain.
@@ -636,11 +642,11 @@ public sealed class ListBridge
             Proof it = Use("ax-mp", UseS("eqid", [("A", Nil)]),
                 UseS("iftrue", [("ph", $"{Nil} = {Nil}"), ("A", "(/)"), ("B", $"( <\" {Hd(Nil)} \"> ++ ( {Rk("(/)")} ` {Tl(Nil)} ) )")]));
             Thm("lean-list-wnil0", "W takes nil to the empty word.", Trans(wv, Lift(Hv, it)));
-            Thm("lean-list-wnil", "Bridge: W takes nil to the empty word.", Use("syl", HvOf(H0), Ax("lean-list-wnil0")));
+            Thm("lean-list-wnil", "Bridge: W takes nil to the empty word.", Use("syl", HvOf(H), Ax("lean-list-wnil0")));
         }
         // W ( cons B C ) = ( <" B "> ++ W ( C ) ).
         {
-            string c = $"( ( {H0} /\\ B e. A ) /\\ C e. {L} )";
+            string c = $"( ( {H} /\\ B e. A ) /\\ C e. {L} )";
             string d = $"( ( {c} /\\ i e. _om ) /\\ C e. {St("i")} )";
             Proof hvi = Use("jca", HvOf(d), Hyp(d, "i e. _om"));
             Proof cdm = Use("eleqtrrd", Hyp(d, $"C e. {St("i")}"), Use("syl", hvi, T("lean-list-gdm", ("K", "i"))));
@@ -667,20 +673,20 @@ public sealed class ListBridge
     private void Onto()
     {
         Proof wf1 = Ax("lean-list-wf1l");
-        Proof FnW(string ctx) => Imp(ctx, "f1fn", [Use("syl", Hyp(ctx, H0), wf1)]);
-        string P(string m) => $"( {H0} -> A. u e. Word A ( ( # ` u ) = {m} -> u e. ran {W} ) )";
+        Proof FnW(string ctx) => Imp(ctx, "f1fn", [Use("syl", Hyp(ctx, H), wf1)]);
+        string P(string m) => $"( {H} -> A. u e. Word A ( ( # ` u ) = {m} -> u e. ran {W} ) )";
 
         Proof b;
         {
-            string c = $"( ( {H0} /\\ u e. Word A ) /\\ ( # ` u ) = 0 )";
+            string c = $"( ( {H} /\\ u e. Word A ) /\\ ( # ` u ) = 0 )";
             Proof u0 = Use("mpbid", Hyp(c, "( # ` u ) = 0"), Imp(c, "hasheq0", [Hyp(c, "u e. Word A")]));
-            Proof wn = Use("syl", Hyp(c, H0), Ax("lean-list-wnil"));
-            Proof rn = Imp(c, "fnfvelrn", [FnW(c), Use("syl", Hyp(c, H0), Ax("lean-list-nilel"))]);
+            Proof wn = Use("syl", Hyp(c, H), Ax("lean-list-wnil"));
+            Proof rn = Imp(c, "fnfvelrn", [FnW(c), Use("syl", Hyp(c, H), Ax("lean-list-nilel"))]);
             b = Use("ralrimiva", Use("ex", Use("eqeltrd", Trans(u0, Symm(wn)), rn)));
         }
         Proof st;
         {
-            string c = $"( ( ( ( i e. NN0 /\\ {P("i")} ) /\\ {H0} ) /\\ w e. Word A ) /\\ ( # ` w ) = ( i + 1 ) )";
+            string c = $"( ( ( ( i e. NN0 /\\ {P("i")} ) /\\ {H} ) /\\ w e. Word A ) /\\ ( # ` w ) = ( i + 1 ) )";
             string w1 = "( w substr <. 1 , ( # ` w ) >. )";
             Proof Wne(string x)
             {
@@ -692,7 +698,7 @@ public sealed class ListBridge
             Proof Hd0(string x) => Imp(x, "fstwrdne", [Hyp(x, "w e. Word A"), Wne(x)]);
             Proof Dec(string x) => Symm(Rw(Imp(x, "pfxcctswrd", [Hyp(x, "w e. Word A"), One(x)]), Imp(x, "pfx1", [Hyp(x, "w e. Word A"), Wne(x)])));
             Proof hw = Hyp(c, "w e. Word A"), hl = Hyp(c, "( # ` w ) = ( i + 1 )"), hi = Hyp(c, "i e. NN0");
-            Proof ih = Use("mpd", Hyp(c, H0), Hyp(c, P("i")));
+            Proof ih = Use("mpd", Hyp(c, H), Hyp(c, P("i")));
             Proof w1w = Imp(c, "swrdcl", [hw], q: $"{w1} e. Word A");
             Proof lin = Use("sylib", Imp(c, "lencl", [hw]), UseS("nn0fz0", [("N", "( # ` w )")]));
             Proof len1 = Imp(c, "swrdlen", [hw, One(c), lin]);
@@ -700,7 +706,7 @@ public sealed class ListBridge
             Proof inRn = Use("mpd", lenEq, Spec("u", $"( ( # ` u ) = i -> u e. ran {W} )", ih, w1w));
             Proof ex = Use("mpbid", inRn, Imp(c, "fvelrnb", [FnW(c)], s: [("x", "l"), ("B", w1)]));
             string d = $"( ( {c} /\\ l e. {L} ) /\\ ( {W} ` l ) = {w1} )";
-            Proof prem = Use("jca", Use("jca", Hyp(d, H0), Hd0(d)), Hyp(d, $"l e. {L}"));
+            Proof prem = Use("jca", Use("jca", Hyp(d, H), Hd0(d)), Hyp(d, $"l e. {L}"));
             Proof consEl = Imp(d, "lean-list-consel", [prem]);
             Proof wc = Imp(d, "lean-list-wcons", [prem]);
             Proof e = Trans(wc, Ce("( <\" ( w ` 0 ) \"> ++ Y )", Hyp(d, $"( {W} ` l ) = {w1}")), Symm(Dec(d)));
@@ -712,21 +718,21 @@ public sealed class ListBridge
         }
         Proof ind = UseS("nn0ind", [("x", "m"), ("y", "i")], SubBi("m", "0", P("m")), SubBi("m", "i", P("m")), SubBi("m", "( i + 1 )", P("m")),
             SubBi("m", "( # ` w )", P("m")), b, st);
-        const string sub = "( ( U e. lean.-tower /\\ A e. ( U ` (/) ) ) /\\ w e. Word A )";
-        Proof pw = Use("mpd", Hyp(sub, H0), Use("syl", Imp(sub, "lencl", [Hyp(sub, "w e. Word A")]), ind));
+        string sub = $"( ( U e. {Tw} /\\ A e. ( U ` (/) ) ) /\\ w e. Word A )";
+        Proof pw = Use("mpd", Hyp(sub, H), Use("syl", Imp(sub, "lencl", [Hyp(sub, "w e. Word A")]), ind));
         Proof wr = Use("mpd", _k.Refl(sub, "( # ` w )"), Spec("u", $"( ( # ` u ) = ( # ` w ) -> u e. ran {W} )", pw, Hyp(sub, "w e. Word A")));
         Proof ssr = Use("ssrdv", Use("ex", wr));
-        Proof f1 = Use("syl", Hyp(H0, H0), wf1);
-        Proof frn = Imp(H0, "frn", [Imp(H0, "f1f", [f1])]);
+        Proof f1 = Use("syl", Hyp(H, H), wf1);
+        Proof frn = Imp(H, "frn", [Imp(H, "f1f", [f1])]);
         Thm("lean-list-wrn", "Every word over A is W of an element of the model's List A.", Use("eqssd", frn, ssr));
         Thm("lean-list-wf1o", "Bridge: W is a bijection from the model's List A onto Word A.",
-            Use("mpbid", Imp(H0, "f1f1orn", [f1]), Imp(H0, "f1oeq3", [Imp(H0, "lean-list-wrn", [Hyp(H0, H0)])], s: [("F", W), ("C", L)])));
+            Use("mpbid", Imp(H, "f1f1orn", [f1]), Imp(H, "f1oeq3", [Imp(H, "lean-list-wrn", [Hyp(H, H)])], s: [("F", W), ("C", L)])));
     }
 
     // ================================================================ induction over the model's List
 
     /// <summary>
-    /// ( ( ph /\ B e. L ) -> P ( B ) ) by induction over the stages of the model's List: the context ph contains H0, and
+    /// ( ( ph /\ B e. L ) -> P ( B ) ) by induction over the stages of the model's List: the context ph contains H, and
     /// P is written with the free variable p. From ( ph -> P ( nil ) ) and, for the context
     /// cs = ( ( ( ph /\ y e. A ) /\ z e. L ) /\ P ( z ) ), a proof of ( cs -> P ( cons y z ) ).
     /// </summary>
@@ -757,7 +763,7 @@ public sealed class ListBridge
         {
             string k3 = $"( ( ( {cP} /\\ y e. A ) /\\ z e. {St("j")} ) /\\ e e. {{ {Cons("y", "z")} }} )";
             Proof pe = Imp(k3, "elsni", [Hyp(k3, $"e e. {{ {Cons("y", "z")} }}")]);
-            Proof ss = Imp(k3, "lean-list-stss", [Hyp(k3, H0), Hyp(k3, "j e. _om")]);
+            Proof ss = Imp(k3, "lean-list-stss", [Hyp(k3, H), Hyp(k3, "j e. _om")]);
             Proof zL = Use("mpd", Hyp(k3, $"z e. {St("j")}"), UseS("sseld", [("C", "z")], ss));
             Proof pz = Spec("p", P, Hyp(k3, Q("j")), Hyp(k3, $"z e. {St("j")}"));
             string cs = $"( ( ( {ph} /\\ y e. A ) /\\ z e. {L} ) /\\ {Pof("z")} )";
@@ -811,14 +817,14 @@ public sealed class ListBridge
                 throw new InvalidOperationException($"{label} came out as {st}, not |- {want}");
             }
         }
-        string h1 = $"( {H0} /\\ B e. A )", h2 = $"( {h1} /\\ C e. {L} )";
+        string h1 = $"( {H} /\\ B e. A )", h2 = $"( {h1} /\\ C e. {L} )";
         Rule("lean-list-len-nilm", "List.length's first computation rule, proved from its definition.", [Ty], v => (LenOf(v[0], NilOf(v[0])), zeroC),
-            $"( {H0} -> {Len(NilM)} = {NatBridge.Zero} )");
+            $"( {H} -> {Len(NilM)} = {NatBridge.Zero} )");
         Rule("lean-list-len-consm", "List.length's second computation rule, proved from its definition.", [Ty, El, Ls],
             v => (LenOf(v[0], ConsOf(v[0], v[1], v[2])), t.App(succC, LenOf(v[0], v[2]))),
             $"( {h2} -> {Len(ConsM("B", "C"))} = {NatBridge.Succ(Len("C"))} )");
         Rule("lean-list-app-nilm", "List.append's first computation rule, proved from its definition.", [Ty, Ls],
-            v => (AppOf(v[0], NilOf(v[0]), v[1]), v[1]), $"( ( {H0} /\\ B e. {L} ) -> {App(NilM, "B")} = B )");
+            v => (AppOf(v[0], NilOf(v[0]), v[1]), v[1]), $"( ( {H} /\\ B e. {L} ) -> {App(NilM, "B")} = B )");
         Rule("lean-list-app-consm", "List.append's second computation rule, proved from its definition.", [Ty, El, Ls, Ls],
             v => (AppOf(v[0], ConsOf(v[0], v[1], v[2]), v[3]), ConsOf(v[0], v[1], AppOf(v[0], v[2], v[3]))),
             $"( ( {h2} /\\ D e. {L} ) -> {App(ConsM("B", "C"), "D")} = {ConsM("B", App("C", "D"))} )");
@@ -828,30 +834,30 @@ public sealed class ListBridge
         Thm("lean-list-len-nil", "List.length nil = 0, on the tuple nil.", Rw(Use("lean-list-len-nilm"), nileq));
         Thm("lean-list-len-cons", "List.length ( cons B C ) = succ ( List.length C ), on the tuple cons.", Rw(Use("lean-list-len-consm"), Use("lean-list-conseq")));
         {
-            string h = $"( {H0} /\\ B e. {L} )";
-            Thm("lean-list-app-nil", "List.append nil B = B, on the tuple nil.", Rw(Use("lean-list-app-nilm"), Imp(h, "lean-list-nileq", [Hyp(h, H0)])));
+            string h = $"( {H} /\\ B e. {L} )";
+            Thm("lean-list-app-nil", "List.append nil B = B, on the tuple nil.", Rw(Use("lean-list-app-nilm"), Imp(h, "lean-list-nileq", [Hyp(h, H)])));
             string h3 = $"( {h2} /\\ D e. {L} )";
             Thm("lean-list-app-cons", "List.append ( cons B C ) D = cons B ( List.append C D ), on the tuple cons (left side).",
                 Rw(Use("lean-list-app-consm"), Imp(h3, "lean-list-conseq", [Hyp(h3, h2)])));
         }
 
-        Proof WF(string ctx) => Imp(ctx, "f1f", [Use("syl", Hyp(ctx, H0), Ax("lean-list-wf1l"))]);
+        Proof WF(string ctx) => Imp(ctx, "f1f", [Use("syl", Hyp(ctx, H), Ax("lean-list-wf1l"))]);
         Proof WinWord(string ctx, string x, Proof inL) => Imp(ctx, "ffvelcdm", [WF(ctx), inL]);
 
         // Length: F ( List.length l ) = # ( W ( l ) ), carrying List.length l e. N.
         {
             string P = $"( {Len("p")} e. {N} /\\ {NatBridge.Fv(Len("p"))} = ( # ` {Wv("p")} ) )";
-            Proof hu = Hyp(H0, "U e. lean.-tower");
+            Proof hu = Hyp(H, $"U e. {Tw}");
             Proof ln = Use("lean-list-len-nil");
-            Proof mem0 = Use("eqeltrd", ln, Imp(H0, "lean-nat-zeroel", [hu]));
-            Proof f0 = Trans(Ce(NatBridge.Fv("Y"), ln), Imp(H0, "lean-nat-fzero", [hu]));
-            Proof h0 = Trans(Ce("( # ` Y )", Use("lean-list-wnil")), Lift(H0, Use("hash0")));
+            Proof mem0 = Use("eqeltrd", ln, Imp(H, "lean-nat-zeroel", [hu]));
+            Proof f0 = Trans(Ce(NatBridge.Fv("Y"), ln), Imp(H, "lean-nat-fzero", [hu]));
+            Proof h0 = Trans(Ce("( # ` Y )", Use("lean-list-wnil")), Lift(H, Use("hash0")));
             Proof nilP = Use("jca", mem0, Trans(f0, Symm(h0)));
             Proof ConsP(string cs)
             {
                 string pz = ProofKit.Replace(P, "p", "z");
-                Proof hu2 = Hyp(cs, "U e. lean.-tower");
-                Proof prem = Use("jca", Use("jca", Hyp(cs, H0), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}"));
+                Proof hu2 = Hyp(cs, $"U e. {Tw}");
+                Proof prem = Use("jca", Use("jca", Hyp(cs, H), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}"));
                 Proof lc = Imp(cs, "lean-list-len-cons", [prem]);
                 Proof lzN = Use("simpld", Hyp(cs, pz));
                 Proof fz = Use("simprd", Hyp(cs, pz));
@@ -866,26 +872,26 @@ public sealed class ListBridge
                 Proof right = Trans(Ce("( # ` Y )", wc), Imp(cs, "ccatlen", [s1, wz]), Ce($"( Y + ( # ` {Wv("z")} ) )", Lift(cs, UseS("s1len", [("A", "y")]))));
                 return Use("jca", mem, Trans(left, Symm(right)));
             }
-            Proof r = ListInd(H0, P, nilP, ConsP, "B");
+            Proof r = ListInd(H, P, nilP, ConsP, "B");
             Thm("lean-list-len", "List.length through W, by induction over the model's List.", r);
             Thm("lean-list-lenel", "List.length stays in the model's Nat.", Use("simpld", Use("lean-list-len")));
             Thm("lean-list-flen", "Bridge: F ( List.length B ) = # ( W ( B ) ): List.length is #.", Use("simprd", Use("lean-list-len")));
         }
         // Append: W ( List.append l C ) = ( W ( l ) ++ W ( C ) ), carrying List.append l C e. L.
         {
-            string ph = $"( {H0} /\\ C e. {L} )";
+            string ph = $"( {H} /\\ C e. {L} )";
             string P = $"( {App("p", "C")} e. {L} /\\ {Wv(App("p", "C"))} = ( {Wv("p")} ++ {Wv("C")} ) )";
-            Proof an = Imp(ph, "lean-list-app-nil", [Use("jca", Hyp(ph, H0), Hyp(ph, $"C e. {L}"))]);
+            Proof an = Imp(ph, "lean-list-app-nil", [Use("jca", Hyp(ph, H), Hyp(ph, $"C e. {L}"))]);
             Proof wc0 = WinWord(ph, "C", Hyp(ph, $"C e. {L}"));
-            Proof e0 = Trans(Ce(Wv("Y"), an), Symm(Imp(ph, "ccatlid", [wc0])), Ce($"( Y ++ {Wv("C")} )", Symm(Imp(ph, "lean-list-wnil", [Hyp(ph, H0)]))));
+            Proof e0 = Trans(Ce(Wv("Y"), an), Symm(Imp(ph, "ccatlid", [wc0])), Ce($"( Y ++ {Wv("C")} )", Symm(Imp(ph, "lean-list-wnil", [Hyp(ph, H)]))));
             Proof nilP = Use("jca", Use("eqeltrd", an, Hyp(ph, $"C e. {L}")), e0);
             Proof ConsP(string cs)
             {
                 string pz = ProofKit.Replace(P, "p", "z");
                 Proof xL = Use("simpld", Hyp(cs, pz));
                 Proof wx = Use("simprd", Hyp(cs, pz));
-                Proof ac = Imp(cs, "lean-list-app-cons", [Use("jca", Use("jca", Use("jca", Hyp(cs, H0), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}")), Hyp(cs, $"C e. {L}"))]);
-                Proof prem = Use("jca", Use("jca", Hyp(cs, H0), Hyp(cs, "y e. A")), xL);
+                Proof ac = Imp(cs, "lean-list-app-cons", [Use("jca", Use("jca", Use("jca", Hyp(cs, H), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}")), Hyp(cs, $"C e. {L}"))]);
+                Proof prem = Use("jca", Use("jca", Hyp(cs, H), Hyp(cs, "y e. A")), xL);
                 Proof ce = Imp(cs, "lean-list-conseq", [prem]);
                 Proof ac2 = Trans(ac, ce);
                 Proof mem = Use("eqeltrd", ac2, Imp(cs, "lean-list-consel", [prem]));
@@ -894,13 +900,13 @@ public sealed class ListBridge
                 Proof wz = WinWord(cs, "z", Hyp(cs, $"z e. {L}"));
                 Proof wc = WinWord(cs, "C", Hyp(cs, $"C e. {L}"));
                 Proof ass = Symm(Imp(cs, "ccatass", [s1, wz, wc]));
-                Proof wcz = Imp(cs, "lean-list-wcons", [Use("jca", Use("jca", Hyp(cs, H0), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}"))]);
+                Proof wcz = Imp(cs, "lean-list-wcons", [Use("jca", Use("jca", Hyp(cs, H), Hyp(cs, "y e. A")), Hyp(cs, $"z e. {L}"))]);
                 Proof back = Ce($"( Y ++ {Wv("C")} )", Symm(wcz));
                 return Use("jca", mem, Trans(w1, ass, back));
             }
             Proof r0 = ListInd(ph, P, nilP, ConsP, "B");
-            string hn = $"( ( {H0} /\\ B e. {L} ) /\\ C e. {L} )";
-            Proof r = Use("syl", Use("jca", Use("jca", Hyp(hn, H0), Hyp(hn, $"C e. {L}")), Hyp(hn, $"B e. {L}")), r0);
+            string hn = $"( ( {H} /\\ B e. {L} ) /\\ C e. {L} )";
+            Proof r = Use("syl", Use("jca", Use("jca", Hyp(hn, H), Hyp(hn, $"C e. {L}")), Hyp(hn, $"B e. {L}")), r0);
             Thm("lean-list-app", "List.append through W, by induction over the model's List.", r);
             Thm("lean-list-appel", "List.append stays in the model's List.", Use("simpld", Use("lean-list-app")));
             Thm("lean-list-wapp", "Bridge: W ( List.append B C ) = ( W ( B ) ++ W ( C ) ): List.append is ++.", Use("simprd", Use("lean-list-app")));
@@ -918,7 +924,7 @@ public sealed class ListBridge
             _nat.Add("lean-list-happ", "HAppend.hAppend at List's instances is List.append (its instances unfolded).", st, pf, Required(pf));
             Proof ha = Use("lean-list-happ");
             string h = Ante(ha);
-            Proof wa = Imp(h, "lean-list-wapp", [Hyp(h, $"( ( {H0} /\\ B e. {L} ) /\\ C e. {L} )")]);
+            Proof wa = Imp(h, "lean-list-wapp", [Hyp(h, $"( ( {H} /\\ B e. {L} ) /\\ C e. {L} )")]);
             Thm("lean-list-whapp", "Bridge: W takes HAppend.hAppend on lists (Lean's ++) to set.mm's ++.", Trans(Ce(Wv("Y"), ha), wa));
         }
     }
@@ -979,15 +985,15 @@ public sealed class ListBridge
         Proof thm = Use($"lean-thm-{lp}");
         Proof dl = Use($"lean-list-{lp}-lhs"), dr = Use($"lean-list-{lp}-rhs");
         string ph = Ante(thm);
-        string want = $"( ( {H0} /\\ B e. {L} ) /\\ C e. {L} )";
+        string want = $"( ( {H} /\\ B e. {L} ) /\\ C e. {L} )";
         if (ph != want || Ante(dl) != want || Ante(dr) != want)
         {
             throw new Model.Refused($"{name}: hypotheses {ph}, not {want}");
         }
-        Proof hu = Hyp(ph, "U e. lean.-tower");
-        Proof hb = Use("jca", Hyp(ph, H0), Hyp(ph, $"B e. {L}")), hc = Use("jca", Hyp(ph, H0), Hyp(ph, $"C e. {L}"));
+        Proof hu = Hyp(ph, $"U e. {Tw}");
+        Proof hb = Use("jca", Hyp(ph, H), Hyp(ph, $"B e. {L}")), hc = Use("jca", Hyp(ph, H), Hyp(ph, $"C e. {L}"));
         Proof appL = Imp(ph, "lean-list-appel", [Hyp(ph, ph)]);
-        Proof hx = Use("jca", Hyp(ph, H0), appL);
+        Proof hx = Use("jca", Hyp(ph, H), appL);
         Proof lenB = Imp(ph, "lean-list-lenel", [hb]), lenC2 = Imp(ph, "lean-list-lenel", [hc]);
         Proof lm = Use("eqeltrd", dl, Imp(ph, "lean-list-lenel", [hx]));
         Proof rm = Use("eqeltrd", dr, Imp(ph, "lean-nat-natadd-el", [hu, Use("jca", lenB, lenC2)]));
@@ -1013,24 +1019,28 @@ public sealed class ListBridge
         Thm($"lean-list-{lp}", $"The Lean theorem {name} through the bridges W and F, for elements of the model's List.", Trans(Symm(left), fEq, right));
 
         // For words S and T: substitute W's inverse.
-        const string q = "( ( U e. lean.-tower /\\ A e. ( U ` (/) ) ) /\\ ( S e. Word A /\\ T e. Word A ) )";
+        string q = $"( ( U e. {Tw} /\\ A e. ( U ` (/) ) ) /\\ ( S e. Word A /\\ T e. Word A ) )";
         string Inv(string v) => $"( `' {W} ` {v} )";
-        Proof f1o = Imp(q, "lean-list-wf1o", [Hyp(q, H0)]);
+        Proof f1o = Imp(q, "lean-list-wf1o", [Hyp(q, H)]);
         Proof cnvf = Imp(q, "f1of", [Imp(q, "f1ocnv", [f1o])]);
         Proof iS = Imp(q, "ffvelcdm", [cnvf, Hyp(q, "S e. Word A")]), iT = Imp(q, "ffvelcdm", [cnvf, Hyp(q, "T e. Word A")]);
-        Proof inst = Use("syl", Use("jca", Use("jca", Hyp(q, H0), iS), iT), T($"lean-list-{lp}", ("U", "U"), ("A", "A"), ("B", Inv("S")), ("C", Inv("T"))));
+        Proof inst = Use("syl", Use("jca", Use("jca", Hyp(q, H), iS), iT), T($"lean-list-{lp}", ("U", "U"), ("A", "A"), ("B", Inv("S")), ("C", Inv("T"))));
         Proof r = Rw(inst, Imp(q, "f1ocnvfv2", [f1o, Hyp(q, "S e. Word A")]));
         r = Rw(r, Imp(q, "f1ocnvfv2", [f1o, Hyp(q, "T e. Word A")]));
         Thm($"lean-word-{lp}", $"The Lean theorem {name} for words over A: derived from Lean's proof through the model and the bridges.", Use("ex", r));
 
         // set.mm's ccatlen allows two alphabets: take their union, a member of the same universe.
         const string ccat = "( ( S e. Word A /\\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )";
-        const string h2 = "( U e. lean.-tower /\\ ( A e. ( U ` (/) ) /\\ B e. ( U ` (/) ) ) )";
-        const string k2 = "( " + h2 + " /\\ ( S e. Word A /\\ T e. Word B ) )";
-        Proof un = Imp(k2, "gruun", [Imp(k2, "lean-tw-u", [Hyp(k2, "U e. lean.-tower"), Lift(k2, Use("peano1"))]), Hyp(k2, "A e. ( U ` (/) )"), Hyp(k2, "B e. ( U ` (/) )")]);
+        string h2 = $"( U e. {Tw} /\\ ( A e. ( U ` (/) ) /\\ B e. ( U ` (/) ) ) )";
+        string k2 = "( " + h2 + " /\\ ( S e. Word A /\\ T e. Word B ) )";
+        Proof lvl = Imp(k2, "lean-tw-u", [Hyp(k2, $"U e. {Tw}"), Lift(k2, Use("peano1"))]);
+        // A level is a Grothendieck universe, or in the lowered tower a weak one (lean-wu-w): closed under u. either way.
+        Proof un = _lowered
+            ? Use("wunun", Imp(k2, "lean-wu-w", [lvl]), Hyp(k2, "A e. ( U ` (/) )"), Hyp(k2, "B e. ( U ` (/) )"))
+            : Imp(k2, "gruun", [lvl, Hyp(k2, "A e. ( U ` (/) )"), Hyp(k2, "B e. ( U ` (/) )")]);
         Proof sA = Use("mpd", Hyp(k2, "S e. Word A"), Lift(k2, Imp(null, "ssel", [Imp(null, "sswrd", [UseS("ssun1", [("A", "A"), ("B", "B")])])], s: [("C", "S")])));
         Proof sB = Use("mpd", Hyp(k2, "T e. Word B"), Lift(k2, Imp(null, "ssel", [Imp(null, "sswrd", [UseS("ssun2", [("A", "B"), ("B", "A")])])], s: [("C", "T")])));
-        Proof w = Use("mpd", Use("jca", sA, sB), Use("syl", Use("jca", Hyp(k2, "U e. lean.-tower"), un), T($"lean-word-{lp}", ("U", "U"), ("A", "( A u. B )"), ("S", "S"), ("T", "T"))));
+        Proof w = Use("mpd", Use("jca", sA, sB), Use("syl", Use("jca", Hyp(k2, $"U e. {Tw}"), un), T($"lean-word-{lp}", ("U", "U"), ("A", "( A u. B )"), ("S", "S"), ("T", "T"))));
         Proof headline = Use("ex", w);
         if (Cons_(headline) != ccat)
         {
@@ -1039,5 +1049,49 @@ public sealed class ListBridge
         Thm("lean-ccatlen", $"HEADLINE: set.mm's ccatlen, derived from Lean's proof of {name} through the model and the bridges W and F (its consequent is ccatlen's statement, token for token).", headline);
         Thm("lean-ccatlen-setmm", "The same statement as lean-ccatlen, from set.mm's own hand-written ccatlen: two independent proofs of one ZFC statement.",
             UseS("a1i", [("ps", h2)], Ax("ccatlen")));
+        if (_lowered)
+        {
+            PlainCcatlen(tt, name, ccat);
+        }
+    }
+
+    /// <summary>
+    /// Universe elimination for the headline (docs/milestone4.md, tasks2.md Task C step 2): lean-ccatlen with no
+    /// universe hypothesis and no ax-groth. The alphabets are arbitrary, so lean.-wit's fixed first level won't do:
+    /// the tower around { A , B } (lean-witx-tw) has them in its first level (lean-witx-x). That needs A and B to be
+    /// sets; ran S and ran T are, and words over A are words over their range, so the final statement is ccatlen's.
+    /// </summary>
+    private void PlainCcatlen(TheoremTranslator tt, string name, string ccat)
+    {
+        tt.Model.EnsureWitness();
+        var tw = new TowerWitness(_pr, _k, (l, c, p) => Thm(l, c, p));
+        tw.EnsureAround(tt.Model.TowerCondition("f"));
+
+        const string ha = "( A e. V /\\ B e. W )";
+        const string x = "{ A , B }";
+        string tx = TowerWitness.Tx(x), l0 = $"( {tx} ` (/) )";
+        Proof twP = Lift(ha, T("lean-witx-tw", ("X", x)));
+        Proof xIn = Lift(ha, Use("ax-mp", UseS("prex", [("A", "A"), ("B", "B")]), T("lean-witx-x", ("X", x), ("V", "_V"))));
+        Proof l0Wu = Lift(ha, Imp(null, "lean-wu-w", [Imp(null, "ffvelcdm", [T("lean-witx-f", ("X", x)), Use("peano1")])]));
+        Proof ss = UseS("wunelss", [("ph", ha), ("U", l0), ("A", x)], l0Wu, xIn);
+        Proof aIn = Use("sseldd", ss, Imp(ha, "prid1g", [Hyp(ha, "A e. V")], s: [("B", "B")]));
+        Proof bIn = Use("sseldd", ss, Imp(ha, "prid2g", [Hyp(ha, "B e. W")], s: [("A", "A"), ("V", "W")]));
+        Proof inst = T("lean-ccatlen", ("U", tx), ("A", "A"), ("B", "B"), ("S", "S"), ("T", "T"));
+        Thm("lean-zfc-ccatlen0", "lean-ccatlen for alphabets that are sets, with the universe hypothesis discharged by the tower around them (lean-witx-tw, lean-witx-x). No universe axiom.",
+            Use("syl", Use("jca", twP, Use("jca", aIn, bIn)), inst));
+
+        const string hw = "( S e. Word A /\\ T e. Word B )";
+        Proof sV = Imp(hw, "rnexg", [Imp(hw, "elex", [Hyp(hw, "S e. Word A")])]);
+        Proof tV = Imp(hw, "rnexg", [Imp(hw, "elex", [Hyp(hw, "T e. Word B")])]);
+        Proof sW = Imp(hw, "iswrdi", [Imp(hw, "ffrn", [Imp(hw, "wrdf", [Hyp(hw, "S e. Word A")])])]);
+        Proof tW = Imp(hw, "iswrdi", [Imp(hw, "ffrn", [Imp(hw, "wrdf", [Hyp(hw, "T e. Word B")])])]);
+        Proof inst2 = T("lean-zfc-ccatlen0", ("A", "ran S"), ("B", "ran T"), ("V", "_V"), ("W", "_V"), ("S", "S"), ("T", "T"));
+        Proof fin = Use("mpd", Use("jca", sW, tW), Use("syl", Use("jca", sV, tV), inst2));
+        if (Of(fin) != ccat)
+        {
+            throw new InvalidOperationException($"the plain-ZFC restatement came out as {Of(fin)}");
+        }
+        tt.Model.PlainZfc.Add($"lean-zfc-ccatlen ({name})");
+        Thm("lean-zfc-ccatlen", $"HEADLINE, IN PLAIN ZFC: set.mm's ccatlen, token for token, derived from Lean's proof of {name} through the model and the bridges, with no universe hypothesis and no ax-groth (the alphabets are replaced by the words' ranges, which are sets, and the tower around them discharges the hypothesis).", fin);
     }
 }

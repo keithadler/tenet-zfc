@@ -412,6 +412,23 @@ jobs:
           TENET_ZFC_JAVA: java
           TENET_ZFC_MMJ2: ${{ runner.temp }}/mm/mmj2
         run: set -o pipefail; scripts/demo "$RUNNER_TEMP/demo" | tee "$RUNNER_TEMP/demo.log"
+      # Milestone 4 (docs/milestone4.md, tasks2.md Task C step 2): the same proof of List.length_append in a tower of
+      # weak universes, discharged by the tower around the words' ranges, so ccatlen comes out with no universe
+      # hypothesis. All three checkers, then check-axioms: no ax-groth, no U, and the check must catch the tower version.
+      - name: The headline in plain ZFC (lean-zfc-ccatlen), verified, with no ax-groth
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/mm/setmm/demo-zfc.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- list-bridge tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" List.length_append --lowered | tee "$RUNNER_TEMP/demo-zfc.log"
+          grep -q 'lean-zfc-ccatlen \$p |- ( ( S e. Word A /\\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) )' "$out"
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read demo-zfc.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" demo-zfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-zfc-ccatlen
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" --axioms-only lean-witx-tw lean-witx-x
+          if scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-ccatlen; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -419,6 +436,8 @@ jobs:
           path: |
             ${{ runner.temp }}/demo.log
             ${{ runner.temp }}/demo/demo.mm
+            ${{ runner.temp }}/demo-zfc.log
+            ${{ runner.temp }}/mm/setmm/demo-zfc.mm
 
   # The README's worked example, end to end: Lean compiles tests/fixtures/Example.lean, leanout exports it, Tenet traces
   # its theorem, tenet-zfc translates every declaration, and all three checkers check the outputs.

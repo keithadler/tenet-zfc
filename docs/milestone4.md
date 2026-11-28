@@ -9,7 +9,13 @@ lean-zfc-Nat.add_zero $p |- ( A e. NN0 -> ( A + 0 ) = A ) $= … $.
 lean-zfc-Nat.zero_add $p |- ( A e. NN0 -> ( 0 + A ) = A ) $= … $.
 ```
 
-proved from Lean's proof term through the model, with no universe hypothesis and no `ax-groth`, accepted by metamath-exe, mmverify.py and mmj2's `definitionCheck` (`nat-bridge --lowered`, below).
+proved from Lean's proof term through the model, with no universe hypothesis and no `ax-groth`, accepted by metamath-exe, mmverify.py and mmj2's `definitionCheck` (`nat-bridge --lowered`, below). **So is the headline**, `List.length_append` as `set.mm`'s `ccatlen`, token for token:
+
+```
+lean-zfc-ccatlen $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) = ( ( # ` S ) + ( # ` T ) ) ) $= … $.
+```
+
+(`list-bridge --lowered`, [below](#the-headline-in-plain-zfc-built)), which needed a recursive type with a parameter (`List α`) and a witness tower built around the alphabets.
 
 ## What the outputs use
 
@@ -58,7 +64,7 @@ df-lean.-wtower $a |- lean.-wtower = { f | ( ( f : _om --> lean.-wuni /\ _om e. 
 - **A union of tuples**, `U_ z e. A U_ w e. B { <. c , <. z , w >. >. }`, as structures and the constructor steps of inductive types are built. Each tuple lies in the product of its components' sets, so the union is a subset of `( { c } X. ( A X. B ) )` (`opelxpd`, `snssd`, `iunssd`). That product is a member of the level (`wunxp`, `wunsn`), and so is every subset of a member (`wunss`). No replacement: the bound is computed from the term.
 - **A recursive type's union of stages**, `U_ k e. _om ( rec ( F , (/) ) ` k )`. The stages grow with `k`, and no fixed product bounds them; this is where reflection comes in. Each stage is a member of the small weak universe `( R1 ` ( ( rank ` (/) ) +o _om ) )`, by the same induction over ω as before (`finds2`), with that weak universe for the level. So the union is a subset of it (`wunelss`, `iunssd`), and it is a member of every level (`lean-wu-r` at `(/)`). So the union is a member of the level (`wunss`).
 
-The second case is built for types without parameters, such as `Nat`. A type with parameters (`List α`) needs a weak universe containing them: `lean-wu-r` at `{ α }` (or at the tuple of the parameters) gives `( R1 ` ( ( rank ` { α } ) +o _om ) )`, which contains `α` (`wunex3`), and the same induction works inside it. That is the next step; until then such a union is refused with the reason.
+For a type without parameters, such as `Nat`, the stages are bounded by the weak universe around `(/)`. **A type with one parameter** (`List α`) is bounded by the weak universe around `{ α }`, `( R1 ` ( ( rank ` { α } ) +o _om ) )` (built): it contains `α` (`wunex3`: `{ α }` is a subset, `snidg`), so `List`'s step, `S u. ( { nil } u. U_ y e. α U_ z e. S { cons y z } )`, stays inside it by the same induction over ω, with `α`'s elements in it by transitivity (`wunelss`). It is a member of every level that has `α`, by `lean-wu-r` at `{ α }` (`wunsn`). The parameter is the one variable of the context the stage function mentions, other than the tower (`StageCore`); a type with two or more parameters is still refused, with the reason, until they are tupled the same way.
 
 ### ZFC proves a lowered tower exists (built)
 
@@ -103,6 +109,24 @@ lean-zfc-Nat.add_zero: |- ( A e. NN0 -> ( A + 0 ) = A )
 
 When `U` does occur in the statement (`A e. ( lean.Nat ` U )`), discharging still gives a theorem of ZFC, about the model at `lean.-wit`; the bridges are what turn it into a statement in `set.mm`'s vocabulary. The plain theorem doesn't depend on which witness is used: any lowered tower gives the same statement.
 
+### The headline in plain ZFC (built)
+
+`lean-ccatlen` quantifies over a universe: its hypotheses are `A e. ( U ` (/) )` and `B e. ( U ` (/) )`, the alphabets as types of Lean's `Type`. `lean.-wit`'s first level is a fixed set, `R1 ( ω² )`, which doesn't contain arbitrary `A` and `B`, so discharging needs a tower built around them. `TowerWitness.EnsureAround` proves, for a class variable `X`, that
+
+```
+( m e. _om |-> ( R1 ` ( _om .o ( _om .o suc ( ( rank ` X ) +o m ) ) ) ) )
+```
+
+is a lowered tower (`lean-witx-tw`) whose first level contains `X` when `X` is a set (`lean-witx-x`). The proofs are `lean-wit-*`'s at the ordinal `( rank ` X ) +o m` instead of `m` (they only used that it is an ordinal: `lean-witx-lim1`, `lean-witx-lim`, `lean-witx-wu`, `lean-witx-s`, with `oasuc` for the successor), plus one new step: `rank X` is below `ω·( ω·suc rank X )` (`omword2` twice), so `X e. ( R1 ` … )` (`rankr1ag`, with `unir1`: every set is well-founded). It is the reflection argument in its simplest form, and no definition is added: the tower is written out.
+
+Then `list-bridge --lowered`:
+
+1. `lean-ccatlen`, from Lean's proof in the lowered tower (the same steps as the tower version; `wunun` for `gruun`);
+2. `lean-zfc-ccatlen0`: `|- ( ( A e. V /\ B e. W ) -> ( ( S e. Word A /\ T e. Word B ) -> … ) )`, with `U` the tower around `{ A , B }` (`prex`, `prid1g`, `prid2g`, `wunelss`);
+3. `lean-zfc-ccatlen`, at `A := ran S` and `B := ran T`: these are sets (`rnexg`), and a word over `A` is a word over its own range (`wrdf`, `ffrn`, `iswrdi`). So the alphabets need no hypothesis at all, and the statement is `ccatlen`'s.
+
+All three checkers accept the output, and `scripts/check-axioms` lists for `lean-zfc-ccatlen` the same axioms as for `lean-zfc-Nat.add_zero` below (ZF without choice, and the complex-number axioms); `lean-witx-tw` and `lean-witx-x` rest on ZF alone. CI's demo job runs it, and checks that `check-axioms` still rejects `lean-ccatlen`.
+
 ### Checking for `ax-groth`
 
 `scripts/check-axioms <metamath> <out.mm> <label>…` runs metamath-exe's `show trace_back <label> /axioms`, which lists every axiom a theorem rests on through every theorem it uses, so a use of `ax-groth` anywhere below (through `grothtsk`, `inaex`, …) shows as `ax-groth`. It fails if `ax-groth` is listed, or if the statement still mentions `U`, `lean.-tower`, `lean.-wtower`, `Univ` or `WUni`. CI runs it on `lean-zfc-Nat.add_zero`, and with `--axioms-only` on `lean-wit-tw` (which names the tower by design). It also checks the check: it must fail on `lean-nn0-Nat.add_zero` (the restatement before the discharge, which has the hypothesis) and on `set.mm`'s `inaex` (proved from `ax-groth`). For `lean-zfc-Nat.add_zero` the list is
@@ -119,9 +143,9 @@ Note that the tower outputs never used `ax-groth` either: the tower was a hypoth
 
 The two bounded shapes cover structures and parameter-free recursive types. Three kinds of indexed union remain, and each needs more of the reflection principle.
 
-1. **Recursive types with parameters** (`List α`, `Option α` nested in a recursive type): as above, `lean-wu-r` at the parameters. No new principle; next to build.
+1. **Recursive types with parameters** (`List α`, `Option α` nested in a recursive type): as above, `lean-wu-r` at the parameters. Built for one parameter; several are the same with the parameters tupled.
 2. **Unions over a type family**, as Σ-types and dependent Π-types are built: `U_ a e. A ( B ` a )` with `B : A → Type u`. Each `( B ` a )` is in the level, but nothing bounds them uniformly: in `R1 ( ω² )` the family `n ↦ R1 ( ω·n )` over `ω` has no bound below ω². This is a genuine use of replacement. ZF proves the reflection principle for any one class function `F`: there are arbitrarily large limit ordinals `λ` with `F ( x ) ∈ R1 ( λ )` for every `x ∈ R1 ( λ )` (iterate `x ↦ sup { rank F ( y ) + 1 : y ∈ R1 ( x ) }` ω times). In `set.mm` this is one schematic theorem, with `F` a class variable in which `x` may occur free, proved once by hand: ZF proves each instance, and `set.mm`'s class variables make the instance a substitution. Per theorem, the translator then collects the finitely many families its proof unions over (each `x ↦ U_ a e. x ( B ` a )` with its parameters tupled into `x`), and chooses the levels bottom-up, `λ_0` closed under the level-0 families, `λ_1 > λ_0` under the level-1 families, and so on. A level-k family mentions only levels below k, so the choice is not circular. Then `lean-wit` becomes a per-theorem witness, still proved in ZF.
-3. **Statements that quantify over a universe**, such as `List.length_append` for every `α : Type` (`lean-ccatlen` has the hypothesis `A e. ( U ` (/) )`). In a lowered tower this says "for every `α` in the first level". To state it for every set, the witness must start above a given set: `R1` at `ω·( ω·suc n +o rank A )`-style levels, so that `A e. ( lean.-wit ` (/) )`, and `Discharge` then gives `|- ( ( A e. V /\ … ) -> … )`. This is the reflection argument in its simplest form, and the route to `lean-ccatlen` in plain ZFC.
+3. **Statements that quantify over a universe**, such as `List.length_append` for every `α : Type` (`lean-ccatlen` has the hypothesis `A e. ( U ` (/) )`). In a lowered tower this says "for every `α` in the first level". To state it for every set, the witness must start above a given set: `R1` at `ω·( ω·suc n +o rank A )`-style levels, so that `A e. ( lean.-wit ` (/) )`, and `Discharge` then gives `|- ( ( A e. V /\ … ) -> … )`. This is the reflection argument in its simplest form, and the route to `lean-ccatlen` in plain ZFC. **Built** ([above](#the-headline-in-plain-zfc-built)), as `( R1 ` ( _om .o ( _om .o suc ( ( rank ` X ) +o n ) ) ) )`.
 
 What reflection can't lower is a proof that uses a universe as a set closed under replacement *for every function on it*, not just for the ones the proof names: a proof that `Type` is a model of something (a category of all small sets with all its limits, or the consistency of ZFC itself). Those stay ZFC plus universes, and the report names them.
 
@@ -155,12 +179,14 @@ On an Apple-silicon Mac shared with other long jobs (so wall times are inflated;
 | `nat-bridge … 2 Nat.add_zero --lowered` | 111 | 0.80 MB | 17 s |
 | `nat-bridge … 2 4 256 Nat.add_zero Nat.zero_add --lowered` | 135 | 1.30 MB | 37 s (0.39 GB peak) |
 
+| `list-bridge library.ndjson … List.length_append --lowered` | 262 | 6.9 MB | 1 to 4 minutes wall at the lowest priority, on a Mac with load averages from 14 to over 400 (not a CPU measurement) |
+
 Lowering costs nothing measurable: the closure lemmas swap one for one, and the two bounded unions are a few steps each. The witness lemmas are proved once per output, nine theorems of 1 to 31 steps each before sharing. `Nat.zero_add` (induction through `Nat.brecOn` into `Prop`) lowered with no further change, as `lean-zfc-Nat.zero_add`: `|- ( A e. NN0 -> ( 0 + A ) = A )`. All three outputs pass metamath-exe, mmverify.py and mmj2's `definitionCheck`.
 
 ## Order of work
 
 1. **Done:** the lowered tower, weak-universe closure, the two bounded unions, the ZFC witness, `Discharge`, `check-axioms` in CI, the header; `Nat.add_zero` and `Nat.zero_add` in plain ZFC.
-2. Recursive types with parameters (`lean-wu-r` at the parameters), then `list-bridge --lowered`: `List.length_append` as `ccatlen`, with a witness above the alphabet (case 3 above).
+2. **Done:** recursive types with one parameter (`lean-wu-r` at `{ α }`), and `list-bridge --lowered`: `List.length_append` as `ccatlen` in plain ZFC, with the tower around the alphabets (case 3 above).
 3. `--lowered` for `theorem`, `define` and `define-all`, and a survey: how many of `Init`'s definitions and of the 28 library theorems lower, and the first reasons for the rest.
 4. The reflection theorem schema, proved once in `set.mm`, and per-theorem witnesses for unions over type families (case 2).
 5. Make lowering the default once it covers what the tower covers, with the tower as the fallback for declarations that need it, reported per declaration.
