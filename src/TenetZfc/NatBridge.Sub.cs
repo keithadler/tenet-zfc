@@ -51,7 +51,7 @@ public sealed partial class NatBridge
     {
         if (!Db.Statements.ContainsKey("lean-Eq.u1-eq"))
         {
-            var (es, ep, _) = tt.Model.Equation(tt.Terms.Of("Eq.{1}"));
+            var (es, ep, _) = tt.Model.Equation(((Const)tt.ConstAt("Eq", tt.Terms.Succ(tt.Terms.Zero))).Name);
             Add("lean-Eq.u1-eq", "The definitional equation of Eq.{1}.", es, ep, Required(ep));
         }
     }

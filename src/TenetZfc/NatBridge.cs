@@ -104,6 +104,11 @@ public sealed partial class NatBridge
                 // Multiplication too, when the export has it (tasks2.md, task 4).
                 model.Define(((Const)tt.Const0("Nat.mul")).Name);
                 bridge.NatMulRules(tt);
+                if (env.Find(t.Of("Nat.instDvd")) is not null)
+                {
+                    // Divisibility (tasks2.md, task D item 3): Lean's ∣ is set.mm's ||.
+                    bridge.NatDvdBridge(tt);
+                }
             }
             if (env.Find(t.Of("Nat.le.intro")) is not null && env.Find(t.Of("Nat.sub_add_cancel")) is not null)
             {
@@ -114,6 +119,11 @@ public sealed partial class NatBridge
                     // Truncated subtraction (tasks2.md, task D item 2), from Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.
                     bridge.NatSubBridge(tt);
                 }
+                if (env.Find(t.Of("Headline.Prime")) is not null && env.Find(t.Of("Nat.instDvd")) is not null)
+                {
+                    // Prime (tasks2.md, task D item 4), and the statement of infinitude_of_primes next to set.mm's infpn.
+                    bridge.PrimeBridge(tt, env.Find(t.Of("Headline.infinitude_of_primes")) is not null);
+                }
             }
             foreach (string name in restate ?? [])
             {
@@ -122,6 +132,10 @@ public sealed partial class NatBridge
             if ((restate ?? []).Contains("Nat.le_add_right"))
             {
                 bridge.CrossCheckLeAddRight();
+            }
+            if ((restate ?? []).Contains("Nat.dvd_mul_right"))
+            {
+                bridge.CrossCheckDvdMulRight();
             }
             if ((restate ?? []).Contains("Nat.add_sub_cancel"))
             {
@@ -196,9 +210,9 @@ public sealed partial class NatBridge
     /// <summary>( x = t -> ( P(x) <-> P(t) ) ) for a formula P written with x.</summary>
     private Proof SubBi(string x, string t, string body) => _k.Cong("wff", ProofKit.Replace(body, x, "Y"), "Y", Id($"{x} = {t}"));
 
-    private static readonly bool Debug = System.Environment.GetEnvironmentVariable("TENET_DEBUG") == "1";
+    private static readonly bool Debug = System.Environment.GetEnvironmentVariable("TENET_BRIDGE_DEBUG") == "1";
 
-    /// <summary>With TENET_DEBUG=1, each theorem's label on stderr as it is proved, with the time so far.</summary>
+    /// <summary>With TENET_BRIDGE_DEBUG=1, each theorem's label on stderr as it is proved, with the time so far.</summary>
     private static void Progress(string label)
     {
         if (Debug)
@@ -1103,54 +1117,70 @@ public sealed partial class NatBridge
             }
             if (head is not Const { } eq || !$"{eq.Name}".StartsWith("Eq.{", StringComparison.Ordinal) || a.Count != 3)
             {
-                throw new Model.Refused($"{name}: restating needs an equation or an inequality, not {e}");
+                // Any other proposition (∣, ∧, ∃, …): through PropIff, when its lemmas are in (NatDvdBridge).
+                if (!Db.Statements.ContainsKey("lean-ex-iff"))
+                {
+                    throw new Model.Refused($"{name}: restating needs an equation or an inequality, not {e}");
+                }
+                kind = "prop";
+                return (e, e, natT);
             }
             return (a[1], a[2], a[0]);
         }
-        var (nfls, nflp) = tt.ProveDefEq(binderTypes, v => { var (l, _, _) = Sides(v); return (l, Nf(tt, l)); });
-        var (nfrs, nfrp) = tt.ProveDefEq(binderTypes, v => { var (_, r, _) = Sides(v); return (r, Nf(tt, r)); });
-        Add($"lean-nat-{lp}-lhs", $"The left side of {name}, unfolded to Nat.add, Nat.zero and Nat.succ.", nfls, nflp, Required(nflp));
-        Add($"lean-nat-{lp}-rhs", $"The right side of {name}, unfolded to Nat.add, Nat.zero and Nat.succ.", nfrs, nfrp, Required(nfrp));
-        Proof thm = Use($"lean-thm-{lp}");
-        Proof dl = Use($"lean-nat-{lp}-lhs"), dr = Use($"lean-nat-{lp}-rhs");
-        string ph = _k.Split(ProofKit.Of(thm)).H;
-        Proof hu = Hyp(ph, $"U e. {D}");
-        string nfl = _k.Sides(_k.Split(ProofKit.Of(dl)).X).R, nfr = _k.Sides(_k.Split(ProofKit.Of(dr)).X).R;
-
+        var probe = binderTypes.Select(_ => Placeholder(t)).ToList();
+        Expr probeBody = Sides(probe).L;
         Proof model;
-        if (kind != "eq")
+        if (kind == "prop")
         {
-            // <= and <: the bridge at the two sides, then each side's value under F computed (breq12d).
-            string bridge = kind == "le" ? "lean-nat-le" : "lean-nat-lt", rel = kind == "le" ? "<_" : "<";
-            Proof lmI = Use("eqeltrd", dl, Mem(ph, nfl, hu));
-            Proof rmI = Use("eqeltrd", dr, Mem(ph, nfr, hu));
-            Proof iff = Imp(ph, bridge, [hu, Use("jca", lmI, rmI)]);
-            Proof holdsF = Use("mpbid", thm, iff);
-            Proof eqL = Trans(Ce(Fv("Y"), dl), FVal(ph, nfl, hu)), eqR = Trans(Ce(Fv("Y"), dr), FVal(ph, nfr, hu));
-            model = Use("mpbid", holdsF, UseS("breq12d", [("R", rel)], eqL, eqR));
+            var pvars = probe.Select((fv, i) => (fv, ((char)('A' + i)).ToString(), natT)).ToList();
+            model = Use("mpbid", Use($"lean-thm-{lp}"), PropIff(tt, pvars, probeBody));
         }
         else
         {
-            // Eq is =: lean.Eq.{1} at ( N , L , R ) is if ( R = L , 1o , (/) ).
-            Name eqInst = t.Of("Eq.{1}");
-            if (!Db.Statements.ContainsKey("lean-Eq.u1-eq"))
+            var (nfls, nflp) = tt.ProveDefEq(binderTypes, v => { var (l, _, _) = Sides(v); return (l, Nf(tt, l)); });
+            var (nfrs, nfrp) = tt.ProveDefEq(binderTypes, v => { var (_, r, _) = Sides(v); return (r, Nf(tt, r)); });
+            Add($"lean-nat-{lp}-lhs", $"The left side of {name}, unfolded to Nat.add, Nat.zero and Nat.succ.", nfls, nflp, Required(nflp));
+            Add($"lean-nat-{lp}-rhs", $"The right side of {name}, unfolded to Nat.add, Nat.zero and Nat.succ.", nfrs, nfrp, Required(nfrp));
+            Proof thm = Use($"lean-thm-{lp}");
+            Proof dl = Use($"lean-nat-{lp}-lhs"), dr = Use($"lean-nat-{lp}-rhs");
+            string ph = _k.Split(ProofKit.Of(thm)).H;
+            Proof hu = Hyp(ph, $"U e. {D}");
+            string nfl = _k.Sides(_k.Split(ProofKit.Of(dl)).X).R, nfr = _k.Sides(_k.Split(ProofKit.Of(dr)).X).R;
+
+                if (kind != "eq")
             {
-                // With exactly the $d conditions its proof needs: the model's blanket list would keep the class variables
-                // apart, and the restatement substitutes terms that share U.
-                var (es, ep, _) = tt.Model.Equation(eqInst);
-                Add("lean-Eq.u1-eq", "The definitional equation of Eq.{1}.", es, ep, Required(ep));
+                // <= and <: the bridge at the two sides, then each side's value under F computed (breq12d).
+                string bridge = kind == "le" ? "lean-nat-le" : "lean-nat-lt", rel = kind == "le" ? "<_" : "<";
+                Proof lmI = Use("eqeltrd", dl, Mem(ph, nfl, hu));
+                Proof rmI = Use("eqeltrd", dr, Mem(ph, nfr, hu));
+                Proof iff = Imp(ph, bridge, [hu, Use("jca", lmI, rmI)]);
+                Proof holdsF = Use("mpbid", thm, iff);
+                Proof eqL = Trans(Ce(Fv("Y"), dl), FVal(ph, nfl, hu)), eqR = Trans(Ce(Fv("Y"), dr), FVal(ph, nfr, hu));
+                model = Use("mpbid", holdsF, UseS("breq12d", [("R", rel)], eqL, eqR));
             }
-            Proof lm = Use("eqeltrd", dl, Mem(ph, nfl, hu));
-            Proof rm = Use("eqeltrd", dr, Mem(ph, nfr, hu));
-            Proof tyNat = Imp(ph, "lean-ty-Nat", [hu]);
-            Proof eqv = Imp(ph, "lean-Eq.u1-eq", [Use("jca", Use("jca", Use("jca", hu, tyNat), lm), rm)]);
-            Proof holds = Rw(thm, eqv);
-            string cond = _k.Split(ProofKit.Of(holds)).X;   // (/) e. if ( R = L , 1o , (/) )
-            string rEqL = _pr.Render(ProofKit.Child(ProofKit.Child(_k.Wff(cond), "B"), "ph"));
-            Proof rl = Use("sylib", holds, UseS("lean-prop", [("ph", rEqL)]));
-            Proof nfEq = Trans(Symm(dl), Symm(rl), dr);   // ( ph -> NfL = NfR )
-            Proof fEq = Ce(Fv("Y"), nfEq);
-            model = Trans(Symm(FVal(ph, nfl, hu)), fEq, FVal(ph, nfr, hu));
+            else
+            {
+                // Eq is =: lean.Eq.{1} at ( N , L , R ) is if ( R = L , 1o , (/) ).
+                Name eqInst = t.Of("Eq.{1}");
+                if (!Db.Statements.ContainsKey("lean-Eq.u1-eq"))
+                {
+                    // With exactly the $d conditions its proof needs: the model's blanket list would keep the class variables
+                    // apart, and the restatement substitutes terms that share U.
+                    var (es, ep, _) = tt.Model.Equation(eqInst);
+                    Add("lean-Eq.u1-eq", "The definitional equation of Eq.{1}.", es, ep, Required(ep));
+                }
+                Proof lm = Use("eqeltrd", dl, Mem(ph, nfl, hu));
+                Proof rm = Use("eqeltrd", dr, Mem(ph, nfr, hu));
+                Proof tyNat = Imp(ph, "lean-ty-Nat", [hu]);
+                Proof eqv = Imp(ph, "lean-Eq.u1-eq", [Use("jca", Use("jca", Use("jca", hu, tyNat), lm), rm)]);
+                Proof holds = Rw(thm, eqv);
+                string cond = _k.Split(ProofKit.Of(holds)).X;   // (/) e. if ( R = L , 1o , (/) )
+                string rEqL = _pr.Render(ProofKit.Child(ProofKit.Child(_k.Wff(cond), "B"), "ph"));
+                Proof rl = Use("sylib", holds, UseS("lean-prop", [("ph", rEqL)]));
+                Proof nfEq = Trans(Symm(dl), Symm(rl), dr);   // ( ph -> NfL = NfR )
+                Proof fEq = Ce(Fv("Y"), nfEq);
+                model = Trans(Symm(FVal(ph, nfl, hu)), fEq, FVal(ph, nfr, hu));
+            }
         }
         Thm($"lean-nat-{lp}", $"The Lean theorem {name} in NN0, for elements of the model's Nat: through the bridge F, from its proof through the model.", model);
 
@@ -1262,7 +1292,14 @@ public sealed partial class NatBridge
             if (f == "( lean.Nat.succ ` U )")
             {
                 Proof inner = FVal(ph, arg, hu);
-                return Trans(Imp(ph, "lean-nat-fsucc", [hu, Mem(ph, arg, hu)]), Ce("( Y + 1 )", inner));
+                Proof s = Trans(Imp(ph, "lean-nat-fsucc", [hu, Mem(ph, arg, hu)]), Ce("( Y + 1 )", inner));
+                string v = _k.Sides(_k.Split(ProofKit.Of(inner)).X).R;
+                if (_fold && v.Length == 1 && v[0] is >= '0' and <= '8')
+                {
+                    // A numeral: ( d + 1 ) is d+1 (0p1e1, 1p1e2, …).
+                    s = Trans(s, Lift(ph, Use($"{v}p1e{(char)(v[0] + 1)}")));
+                }
+                return s;
             }
             SyntaxTree g = n.Children[1];
             if (g.Rule.Label == "cfv" && _pr.Render(g.Children[1]) == "( lean.Nat.add ` U )")

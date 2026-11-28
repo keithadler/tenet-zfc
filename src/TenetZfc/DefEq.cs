@@ -75,6 +75,19 @@ public sealed partial class TheoremTranslator
         return _t.Const(_mono.Instance(c.Name, c.LevelParams.Select(_ => _t.Zero).ToArray()), []);
     }
 
+    /// <summary>The instance of a constant at the given universe levels, as a term (monomorphized on demand).</summary>
+    public Expr ConstAt(string name, params Level[] us)
+    {
+        ConstInfo c = _mono.Env.Find(_t.Of(name)) ?? throw new Model.Refused($"{name} is not in the export");
+        return _t.Const(_mono.Instance(c.Name, us), []);
+    }
+
+    /// <summary>The value of a definition in the monomorphized environment, if it has one.</summary>
+    public Expr? ValueOf(Name name) => _mono.Env.Find(name)?.Value;
+
+    /// <summary>The number of parameters of a constructor in the monomorphized environment, or -1.</summary>
+    public int CtorParams(Name name) => _mono.Env.Find(name) is { Kind: ConstKind.Constructor } c ? c.NumParams : -1;
+
     /// <summary>The type of a constant's instance with every universe parameter at level 0.</summary>
     public Expr Type0(string name) => _mono.Env.Find(((Const)Const0(name)).Name)!.Type;
 
@@ -91,4 +104,75 @@ public sealed partial class Model
 {
     /// <summary>|- a = b for two class texts that differ only in the names of their bound variables (Alpha.cs).</summary>
     public Proof AlphaEq(string a, string b) => AlphaClosed(a, b);
+
+    /// <summary>
+    /// A context over the given free variables (placeholders a caller substitutes into its terms), each with its text: a
+    /// class variable, or a set variable that the caller binds (an enclosing ∀ or ∃). The hypotheses are
+    /// ( ( U e. lean.-tower /\ X1 e. ⟦T1⟧ ) /\ … ), left-nested, in order. A set variable is kept out of new binders.
+    /// </summary>
+    private PCtx NamedContext(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars)
+    {
+        if (!tower)
+        {
+            throw new Refused("contexts over named variables are tower mode only");
+        }
+        _typing.Reduce = LeanWhnf;
+        EnsureTowerLemmas();
+        var c = new PCtx { Ph = UHyp };
+        var hyps = new List<string> { UHyp };
+        var pending = new List<(ulong Id, string Hyp)>();
+        foreach (var (fv, name, ty) in vars)
+        {
+            ulong id = ((FVar)fv).Id;
+            string dom = TrIn(c, ty);
+            c.Types[id] = ty;
+            c.Vars[id] = name;
+            if (SetVarSet.Contains(name))
+            {
+                c.Binders.Add(name);
+            }
+            hyps.Add($"{name} e. {dom}");
+            pending.Add((id, $"{name} e. {dom}"));
+            c.Ph = Conj(hyps);
+        }
+        foreach (var (id, h) in pending)
+        {
+            c.Mems[id] = (Hyp(c.Ph, h)!.Value, h[(h.IndexOf(" e. ", StringComparison.Ordinal) + 4)..]);
+        }
+        return c;
+    }
+
+    /// <summary>The hypotheses of <see cref="NamedContext"/>: ( ( U e. lean.-tower /\ X1 e. ⟦T1⟧ ) /\ … ).</summary>
+    public string ContextText(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars) => NamedContext(vars).Ph;
+
+    /// <summary>⟦e⟧ in a context of named variables (<see cref="NamedContext"/>), with <paramref name="avoid"/> kept out of new binders too.</summary>
+    public string Translate(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars, Expr e, IEnumerable<string>? avoid = null)
+    {
+        PCtx c = NamedContext(vars);
+        c.Binders.AddRange(avoid ?? []);
+        return TrIn(c, e);
+    }
+
+    /// <summary>( hypotheses -> ⟦l⟧ = ⟦r⟧ ) for definitionally equal l and r, in a context of named variables.</summary>
+    public Proof ProveDefEqIn(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars, Expr l, Expr r, IEnumerable<string>? avoid = null)
+    {
+        PCtx c = NamedContext(vars);
+        c.Binders.AddRange(avoid ?? []);
+        return Conv(c, l, r);
+    }
+
+    /// <summary>( hypotheses -> ⟦p⟧ e. 2o ) for a proposition p, in a context of named variables.</summary>
+    public Proof ProveIsPropIn(IReadOnlyList<(Expr Fv, string Name, Expr Type)> vars, Expr p, IEnumerable<string>? avoid = null)
+    {
+        PCtx c = NamedContext(vars);
+        c.Binders.AddRange(avoid ?? []);
+        return Check(c, p, InferIn(c, p), "2o");
+    }
+
+    /// <summary>The weak head normal form of a Lean term, by the kernel's reductions (delta, beta, iota, projections).</summary>
+    public Expr WhnfLean(Expr e)
+    {
+        _typing.Reduce = LeanWhnf;
+        return _typing.Whnf(e);
+    }
 }
