@@ -39,7 +39,7 @@ public sealed partial class NatBridge
         {
             return preferred;
         }
-        return Letters.Reverse().First(l => !used.Contains(l));
+        return Enumerable.Reverse(Letters).First(l => !used.Contains(l));
     }
 
     private Proof Bi(params Proof[] chain)
