@@ -150,6 +150,11 @@ public sealed partial class NatBridge
             {
                 bridge.CrossCheckDvdMulRight();
             }
+            if ((restate ?? []).Contains("Headline.infinitude_of_primes"))
+            {
+                // Task E step 2: the headline theorem as set.mm's infpn.
+                bridge.Infpn(tt);
+            }
             if ((restate ?? []).Contains("Nat.add_sub_cancel"))
             {
                 bridge.CrossCheckAddSubCancel();
