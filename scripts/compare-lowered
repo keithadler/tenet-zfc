@@ -58,7 +58,6 @@ def label(name):
 def category(reason):
     r = re.sub(r"lean\.\S+", "lean.X", reason)
     r = re.sub(r"\(in [^)]*\)$", "", r)
-    r = re.sub(r"\b[A-Z]\b", "A", r)
     return r.strip()[:140]
 
 
