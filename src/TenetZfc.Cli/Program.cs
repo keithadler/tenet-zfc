@@ -222,7 +222,7 @@ if (args.Length >= 5 && args[0] == "define")
             {
                 status = 1;
             }
-        }, what: n => n);
+        }, what: n => n, distinct: l => proved.First(p => p.Label == l).Distinct);
     theorems.Assumptions(model.Assumptions());
     theorems.Raw(model.Declarations);
     foreach (var p in proved)

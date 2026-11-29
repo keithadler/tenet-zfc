@@ -27,18 +27,20 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
     /// </summary>
     public static List<(string Label, string Comment, Metamath.Expr Statement, List<string> Proof)> DischargeAll(Prover pr, Model model,
         IEnumerable<(string Label, string Name, Metamath.Expr Statement, List<string> Proof)> proved, Action<string, string?, string> report,
-        Func<string, string>? what = null)
+        Func<string, string>? what = null, Func<string, IEnumerable<string>>? distinct = null)
     {
         what ??= n => $"The Lean theorem {n}";
         var plain = new List<(string, string, Metamath.Expr, List<string>)>();
-        void Teach(string l, Metamath.Expr stmt, List<string> proof)
+        // A theorem's $d conditions as its output states them: what its proof needs, and (distinct) any written by
+        // hand beyond that, as define's equations have. A citation must meet all of them, so the plain theorem has them.
+        void Teach(string l, Metamath.Expr stmt, List<string> proof, IEnumerable<string>? extra = null)
         {
             if (pr.Database.Statements.ContainsKey(l))
             {
                 return;
             }
-            var dvs = DistinctVars.Required(pr.Database, proof);
-            pr.Database.Extend("${ " + string.Join(' ', dvs.Select(d => $"$d {d.Item1} {d.Item2} $.")) + $" {l} $p {stmt} $= {string.Join(' ', proof)} $. $}}");
+            var dvs = DistinctVars.Required(pr.Database, proof).Select(d => $"{d.Item1} {d.Item2}").Concat(extra ?? []).Distinct();
+            pr.Database.Extend("${ " + string.Join(' ', dvs.Select(d => $"$d {d} $.")) + $" {l} $p {stmt} $= {string.Join(' ', proof)} $. $}}");
         }
         void Thm(string l, string c, Proof p)
         {
@@ -48,7 +50,7 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
         var pt = new PlainTheorem(pr, new ProofKit(pr), model, Thm);
         foreach (var d in proved)
         {
-            Teach(d.Label, d.Statement, d.Proof);
+            Teach(d.Label, d.Statement, d.Proof, distinct?.Invoke(d.Label));
             string zl = "lean-zfc-" + d.Label["lean-".Length..];
             try
             {

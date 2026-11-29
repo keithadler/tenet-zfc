@@ -206,7 +206,7 @@ jobs:
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- define tests/fixtures/recursive.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" Nat Nat.zero Nat.succ List List.nil List.cons Nat.rec List.rec --lowered | tee "$RUNNER_TEMP/defzfc.log"
           res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read defzfc.mm" "verify proof *" "exit")
           echo "$res" | tail -2
-          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          if echo "$res" | grep -q '?Error'; then echo "$res" | grep -A8 '?Error' | head -60; exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" defzfc.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
           zfc=$(grep -o 'lean-zfc-[^ ]* \$p' "$out" | awk '{print $1}')

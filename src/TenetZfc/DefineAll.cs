@@ -132,7 +132,8 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
                         plainLog.Append($"{l}\t{zl ?? "no"}\t{msg.Replace('\t', ' ').Replace('\n', ' ')}\n");
                         byEq[l] = (zl is not null, zl is null ? msg : "");
                     },
-                    what: l => proved.First(p => p.Label == l).Comment.TrimEnd('.'));
+                    what: l => proved.First(p => p.Label == l).Comment.TrimEnd('.'),
+                    distinct: l => proved.First(p => p.Label == l).Distinct);
             }
             catch (TimeoutException)
             {
