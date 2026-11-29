@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Check every plain-ZFC theorem of a lowered run folder with scripts/check-axioms' rules, one metamath-exe session per
+chunk (docs/milestone4.md, Task C step 3).
+
+usage: scripts/check-axioms-all <metamath> <outdir>
+
+A lowered define-all or theorem-all run (--lowered) writes chunk-NNNN.plain beside chunk-NNNN.mm: one line per
+theorem written again with no universe hypothesis, its lean-zfc-... label in the second column ("no" when it wasn't).
+For each chunk this reads chunk-NNNN.mm once (set.mm, and a library if the chunk includes one, must be in <outdir>, as
+scripts/verify-all leaves them), runs `show statement` and `show trace_back ... /axioms` for each label, and applies
+scripts/check-axioms' rules: every axiom listed is one of set.mm's axioms of ZFC (so no ax-groth, through any theorem
+used), and the statement mentions no universe (lean.-tower, lean.-wtower, Univ, WUni, or the class variable U).
+
+Writes chunk-NNNN.axioms (label, ok or FAIL, the axioms or the reason) and prints a total. Exit status 1 if any label
+fails, 2 if the checker couldn't run.
+"""
+import glob
+import os
+import re
+import subprocess
+import sys
+
+# The same allowlist as scripts/check-axioms.
+ZFC = re.compile(r"^ax-(mp|gen|[0-9]+|ext|rep|sep|nul|pow|pr|un|reg|inf|inf2|ac|ac2|cc|dc|resscn|1cn|icn|addcl|addrcl|"
+                 r"mulcl|mulrcl|mulcom|addass|mulass|distr|i2m1|1ne0|1rid|rnegex|rrecex|cnre|cnex|pre-lttri|pre-lttrn|"
+                 r"pre-ltadd|pre-mulgt0|pre-sup|addf|mulf)$")
+UNIVERSE = re.compile(r"(^| )(lean\.-tower|lean\.-wtower|Univ|WUni|U)( |$)")
+
+
+def sections(out):
+    """metamath-exe's output split at each echoed command ("MM> ..."): {command: text after it}."""
+    res = {}
+    cur = None
+    for line in out.splitlines():
+        if line.startswith("MM> "):
+            cur = line[4:].strip()
+            res[cur] = []
+        elif cur is not None:
+            res[cur].append(line)
+    return {k: "\n".join(v) for k, v in res.items()}
+
+
+def check(label, stmt_out, trace_out):
+    if "?Error" in stmt_out or "?There is no statement" in stmt_out or "?Error" in trace_out:
+        return False, "metamath-exe reported an error"
+    words = " ".join(stmt_out.split()).split(" ")
+    try:
+        i = next(i for i in range(len(words) - 1) if words[i] == label and words[i + 1] == "$p")
+    except StopIteration:
+        return False, "not a $p"
+    end = words.index("$=", i) if "$=" in words[i:] else len(words)
+    stmt = " ".join(words[i + 2:end])
+    axioms = sorted({w for w in trace_out.split() if w.startswith("ax-")})
+    if not axioms:
+        return False, "no axiom list from metamath-exe"
+    if "ax-groth" in axioms:
+        return False, "uses ax-groth"
+    other = [a for a in axioms if not ZFC.match(a)]
+    if other:
+        return False, "uses axioms outside ZFC: " + " ".join(other)
+    if UNIVERSE.search(stmt):
+        return False, "still has a universe hypothesis: " + stmt
+    return True, " ".join(axioms)
+
+
+def main(mm, out):
+    total = failed = 0
+    for plain in sorted(glob.glob(os.path.join(out, "chunk-*.plain"))):
+        chunk = os.path.basename(plain)[:-len(".plain")]
+        labels = []
+        with open(plain) as fh:
+            next(fh, None)
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) >= 2 and cols[1] not in ("no", "-", ""):
+                    labels.append(cols[1])
+        lines = []
+        if labels:
+            cmds = ["set scroll continuous", "set width 9999", f"read {chunk}.mm"]
+            for l in labels:
+                cmds += [f"show statement {l}", f"show trace_back {l} /axioms"]
+            cmds.append("exit")
+            try:
+                res = subprocess.run([mm] + cmds, cwd=out, capture_output=True, text=True, timeout=3600)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                print(f"check-axioms-all: {chunk}: metamath-exe didn't run: {e}")
+                return 2
+            sec = sections(res.stdout)
+            if "?Error" in sec.get(f"read {chunk}.mm", "?Error: no read"):
+                for l in labels:
+                    lines.append(f"{l}\tFAIL\t{chunk}.mm didn't read")
+            else:
+                for l in labels:
+                    ok, why = check(l, sec.get(f"show statement {l}", ""), sec.get(f"show trace_back {l} /axioms", ""))
+                    lines.append(f"{l}\t{'ok' if ok else 'FAIL'}\t{why}")
+        with open(os.path.join(out, chunk + ".axioms"), "w") as fh:
+            fh.write("label\tresult\tdetail\n" + "".join(x + "\n" for x in lines))
+        total += len(lines)
+        bad = [x for x in lines if "\tFAIL\t" in x]
+        failed += len(bad)
+        for x in bad[:5]:
+            print(f"check-axioms-all: {chunk}: {x}")
+    print(f"check-axioms-all: {total - failed} of {total} plain-ZFC theorems pass check-axioms' rules")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    sys.exit(main(sys.argv[1], sys.argv[2]))

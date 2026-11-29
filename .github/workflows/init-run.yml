@@ -35,6 +35,10 @@ on:
       every:
         description: For theorems, every Nth theorem (1 for all)
         default: '1'
+      lowered:
+        description: Lowered tower (plain ZFC, docs/milestone4.md); a library_run must be a lowered library too
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/init-run.yml
@@ -171,11 +175,13 @@ jobs:
           CHUNK_SIZE: ${{ needs.plan.outputs.chunk_size }}
           BUDGET: ${{ inputs.budget || '600' }}
           SINGLE: ${{ inputs.single_universe }}
+          LOWERED: ${{ inputs.lowered }}
           MODE: ${{ inputs.mode || 'definitions' }}
           EVERY: ${{ inputs.every || '1' }}
         run: |
           gunzip "$RUNNER_TEMP/init.ndjson.gz"
           flags=""; [ "$SINGLE" = true ] && flags="--single-universe"
+          [ "$LOWERED" = true ] && flags="$flags --lowered"
           [ -f "$RUNNER_TEMP/mm/setmm/init-library.mm" ] && [ "$MODE" = theorems ] && flags="$flags --library $RUNNER_TEMP/mm/setmm/init-library.mm"
           if [ "$MODE" = theorems ]; then
             # One process per chunk, two at a time: in one process the chunk threads share a GC that stops them all,
@@ -210,6 +216,12 @@ jobs:
           cd "$RUNNER_TEMP/out"
           mv verify-all.tsv "verify-all-$SHARD.tsv"
           [ -f verify-all.txt ] && mv verify-all.txt "verify-all-$SHARD.txt"
+          # A lowered run: every theorem written with no universe hypothesis, checked by check-axioms' rules (no
+          # ax-groth through anything it uses, no universe in the statement). Failures are recorded in
+          # chunk-NNNN.axioms and totalled below.
+          if ls chunk-*.plain > /dev/null 2>&1; then
+            python3 -I "$GITHUB_WORKSPACE/scripts/check-axioms-all" "$RUNNER_TEMP/mm/metamath" . | tee "check-axioms-$SHARD.txt" || true
+          fi
           [ -f define-all.txt ] && mv define-all.txt "define-all-$SHARD.txt"
           rm -f set.mm macros init-library.mm
       - uses: actions/upload-artifact@v4
@@ -240,6 +252,7 @@ jobs:
           translated=$(ls chunk-*.tsv 2>/dev/null | wc -l | tr -d ' ')
           verified=$(ls chunk-*.verify 2>/dev/null | wc -l | tr -d ' ')
           failed=$(cat verify-all-*.tsv 2>/dev/null | grep -c 'FAIL' || true)
+          axfail=$(cat chunk-*.axioms 2>/dev/null | grep -c $'\tFAIL\t' || true)
           {
             echo "## Init-wide run"
             echo
@@ -254,6 +267,7 @@ jobs:
           [ "$translated" = "$EXPECTED" ] || { echo "::error::$translated of $EXPECTED chunks were translated"; ok=false; }
           [ "$verified" = "$EXPECTED" ] || { echo "::error::$verified of $EXPECTED chunks were verified"; ok=false; }
           [ "$failed" = 0 ] || { echo "::error::$failed chunks have a checker failure"; ok=false; }
+          [ "$axfail" = 0 ] || { echo "::error::$axfail plain-ZFC theorems fail check-axioms' rules"; ok=false; }
           [ "$RUN_RESULT" = success ] || { echo "::error::a job did not succeed ($RUN_RESULT)"; ok=false; }
           $ok
       - uses: actions/upload-artifact@v4
@@ -265,3 +279,5 @@ jobs:
             ${{ runner.temp }}/all/*.tsv
             ${{ runner.temp }}/all/*.verify
             ${{ runner.temp }}/all/*.txt
+            ${{ runner.temp }}/all/*.plain
+            ${{ runner.temp }}/all/*.axioms

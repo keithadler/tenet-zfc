@@ -19,12 +19,15 @@ const string Usage = """
       tenet-zfc define <export.ndjson> <set.mm> <out.mm> <name>...
                                                          milestone 3: translate definitions by the generic model,
                                                          each with its definitional equation as a theorem; universe
-                                                         parameters at 0 unless the name gives levels (Eq.{1})
+                                                         parameters at 0 unless the name gives levels (Eq.{1});
+                                                         with --lowered, each also with no universe hypothesis
       tenet-zfc define-all <export.ndjson> <set.mm> <outdir> [--chunk-size N] [--chunks a,b-c,…] [--jobs N] [--budget seconds]
                                                          milestone 3 at scale: every constant the model handles, with
                                                          equations and computation rules, as chunk-NNNN.mm files that
                                                          verify independently (scripts/verify-all); refusals are listed
-                                                         per constant in chunk-NNNN.tsv
+                                                         per constant in chunk-NNNN.tsv; with --lowered, in the tower
+                                                         of weak universes, each equation also with no universe
+                                                         hypothesis (chunk-NNNN.plain, docs/milestone4.md)
       tenet-zfc theorem-all <export.ndjson> <set.mm> <outdir> [--every N] [--chunk-size N] [--chunks a,b-c,…] [--jobs N] [--budget seconds] [--redo]
                                                          every theorem (or every Nth) proved through the model, as
                                                          chunk-NNNN.mm files that share lemmas within a chunk and verify
@@ -33,7 +36,8 @@ const string Usage = """
       tenet-zfc library <export.ndjson> <set.mm> <out.mm> <name | lean-ty-label | @file>... [--budget seconds]
                                                          a library of typing lemmas, each proved once, for theorem and
                                                          theorem-all to cite with --library instead of proving them in
-                                                         every run; with --library itself, a layer on another library
+                                                         every run; with --library itself, a layer on another library;
+                                                         with --lowered, for lowered runs (docs/milestone4.md)
       tenet-zfc bridge <set.mm> <out.mm>                 milestone 3: the bridge lemmas recursive types rest on
       tenet-zfc theorem <export.ndjson> <set.mm> <out.mm> <name>...
                                                          milestone 3: prove Lean theorems through the generic model
@@ -112,6 +116,14 @@ if (Array.IndexOf(args, "--library") is int li and >= 0 && li + 1 < args.Length)
 {
     library = args[li + 1];
     args = args.Where((_, i) => i != li && i != li + 1).ToArray();
+    // A library's lemmas assume the tower it was built in: a lowered run can't cite a Grothendieck-tower library's
+    // lemmas, nor the other way round (the hypotheses would differ). Its definition of the tower says which it is.
+    if (File.Exists(library) && File.ReadLines(library).FirstOrDefault(l => l.Contains("df-lean.-wtower ") || l.Contains("df-lean.-tower ")) is string towerLine
+        && towerLine.Contains("df-lean.-wtower ") != lowered)
+    {
+        Console.Error.WriteLine($"tenet-zfc: {library} was built {(lowered ? "in the Grothendieck tower" : "lowered (--lowered)")}; this run is {(lowered ? "lowered" : "not lowered")}. Build a library to match.");
+        return 2;
+    }
 }
 if (args.Length >= 5 && args[0] == "define")
 {
@@ -131,7 +143,14 @@ if (args.Length >= 5 && args[0] == "define")
     // fields and ran out of memory at 21 to 48 fields (Lean.Grind.Semiring.mk, docs/milestone3.md). The compressed
     // output is written from the shared proof; --uncompressed keeps flat proofs.
     dpr.Sharing = !uncompressed;
-    var model = new Model(dt, denv, dpr, tower: !singleUniverse);
+    if (lowered && singleUniverse)
+    {
+        Console.Error.WriteLine("define: --lowered needs the tower model, not --single-universe");
+        return 2;
+    }
+    // Universe elimination (docs/milestone4.md, Task C step 3): with --lowered, the tower of weak universes, and each
+    // equation and computation rule written again with no universe hypothesis (PlainTheorem).
+    var model = new Model(dt, denv, dpr, tower: !singleUniverse, lowered: lowered);
     var theorems = new TenetZfc.Metamath.Writer(Path.GetFileName(args[2]), "Lean definitions translated by tenet-zfc's model (docs/milestone3.md)", CompressAgainst(dpr.Database));
     var proved = new List<(string Label, TenetZfc.Metamath.Expr Statement, List<string> Proof, string[] Distinct, string Name)>();
     int status = 0;
@@ -195,18 +214,33 @@ if (args.Length >= 5 && args[0] == "define")
             status = 1;
         }
     }
+    var dplain = !lowered ? [] : PlainTheorem.DischargeAll(dpr, model, proved.Select(p => (p.Label, p.Name.TrimEnd('.'), p.Statement, p.Proof)),
+        (n, zl, msg) =>
+        {
+            Console.WriteLine(zl is null ? $"{n}: not discharged: {msg}" : $"{n}: plain ZFC as {zl}: {msg}");
+            if (zl is null)
+            {
+                status = 1;
+            }
+        }, what: n => n);
     theorems.Assumptions(model.Assumptions());
     theorems.Raw(model.Declarations);
     foreach (var p in proved)
     {
         theorems.Theorem(p.Label, p.Name, p.Statement, p.Proof, p.Distinct);
     }
+    foreach (var d in dplain)
+    {
+        var dv = TenetZfc.Metamath.DistinctVars.Required(dpr.Database, d.Proof);
+        var proofOut = theorems.Compressed ? d.Proof : dpr.Database.Shared.Expand(d.Proof);
+        theorems.Theorem(d.Label, d.Comment, d.Statement, proofOut, dv.Select(p => $"{p.Item1} {p.Item2}"));
+    }
     File.WriteAllText(args[3], theorems.ToString());
     return status;
 }
 if (args.Length >= 4 && args[0] == "define-all")
 {
-    return DefineAllCommand(args[1], args[2], args[3], args[4..], uncompressed, singleUniverse);
+    return DefineAllCommand(args[1], args[2], args[3], args[4..], uncompressed, singleUniverse, lowered);
 }
 if (args.Length >= 4 && args[0] == "theorem-all")
 {
@@ -308,7 +342,8 @@ if (args.Length >= 5 && args[0] == "library")
     var lt = new Terms();
     TenetZfc.Environment lenv = Reader.ReadExport(lt, args[1]);
     var lpr = new TenetZfc.Metamath.Prover(TenetZfc.Metamath.Database.ReadChain(library ?? args[2]));
-    var ltr = new TheoremTranslator(lt, lenv, lpr);
+    // With --lowered, a library for lowered runs: its lemmas assume U e. lean.-wtower (docs/milestone4.md).
+    var ltr = new TheoremTranslator(lt, lenv, lpr, lowered);
     // What the library below already has, so that a lemma found there is reported as such whether this run asked for
     // it first or met it while proving another.
     var below = lpr.Database.Statements.Keys.Where(k => k.StartsWith("lean-ty-", StringComparison.Ordinal)).ToHashSet();
@@ -542,8 +577,13 @@ catch (Exception e) when (e is IOException or TenetZfc.FormatException or System
 }
 
 // Milestone 3 at scale: every constant the model handles, in chunks that verify independently (scripts/verify-all).
-static int DefineAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, bool singleUniverse)
+static int DefineAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, bool singleUniverse, bool lowered = false)
 {
+    if (lowered && singleUniverse)
+    {
+        Console.Error.WriteLine("tenet-zfc define-all: --lowered needs the tower model, not --single-universe");
+        return 2;
+    }
     int chunkSize = 100, jobs = 1, budget = 600;
     string? only = null;
     for (int i = 0; i < opts.Length; i++)
@@ -570,7 +610,7 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
     var terms = new Terms();
     TenetZfc.Environment env = Reader.ReadExport(terms, export);
     Directory.CreateDirectory(outDir);
-    var run = new DefineAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Tower = !singleUniverse };
+    var run = new DefineAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Tower = !singleUniverse, Lowered = lowered };
     List<ConstInfo> targets = run.Targets();
     int chunks = (targets.Count + chunkSize - 1) / chunkSize;
     Console.WriteLine($"read {export} in {sw.Elapsed.TotalSeconds:F0}s: {targets.Count} constants to translate, in {chunks} chunks of {chunkSize}");
@@ -597,7 +637,9 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
         results[i] = outcomes;
         long size = new FileInfo(Path.Combine(outDir, $"chunk-{k:D4}.mm")).Length;
         Console.WriteLine($"chunk-{k:D4}: {outcomes.Count(o => o.Status == "ok")} of {outcomes.Count} translated, "
-            + $"{outcomes.Count(o => o.Iota == "ok")} computation rules, {size / 1024} KiB, {csw.Elapsed.TotalSeconds:F0}s");
+            + $"{outcomes.Count(o => o.Iota == "ok")} computation rules, "
+            + (lowered ? $"{outcomes.Count(o => o.Plain == "ok")} equations in plain ZFC, " : "")
+            + $"{size / 1024} KiB, {csw.Elapsed.TotalSeconds:F0}s");
     }
     List<DefineAll.Outcome> all = results.SelectMany(r => r).ToList();
     // The summary of this invocation: counts by kind and status, and the reasons for refusals.
@@ -611,6 +653,15 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
     s.AppendLine($"computation rules: {all.Count(o => o.Iota == "ok")} proved, {all.Count(o => o.Iota == "none-needed")} none needed (into Prop), "
         + $"{all.Count(o => o.Iota == "refused")} refused, {all.Count(o => o.Iota == "error")} errors");
     s.AppendLine($"proof steps: {all.Sum(o => (long)o.EqSteps)} in equations, {all.Sum(o => (long)o.IotaSteps)} in computation rules");
+    if (lowered)
+    {
+        // Universe elimination: the equations written again with no universe hypothesis (chunk-NNNN.plain has each).
+        s.AppendLine($"plain ZFC (lowered): {all.Count(o => o.Plain == "ok")} of {all.Count(o => o.Status == "ok")} equations discharged");
+        foreach (var g in all.Where(o => o.Status == "ok" && o.Plain != "ok").GroupBy(o => DefineAll.Category(o.PlainWhy)).OrderByDescending(g => g.Count()).Take(10))
+        {
+            s.AppendLine($"  {g.Count(),7}  not discharged: {g.Key}  (e.g. {g.First().Name})");
+        }
+    }
     s.AppendLine("why the others aren't translated (refusals, errors, and refused computation rules):");
     foreach (var g in all.Where(o => o.Reason != "").GroupBy(o => DefineAll.Category(o.Reason)).OrderByDescending(g => g.Count()).Take(40))
     {

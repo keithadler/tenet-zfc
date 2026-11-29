@@ -22,11 +22,14 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
     /// For a run's proved theorems (label, Lean name, statement, proof), each again with no universe hypothesis:
     /// lean-zfc-thm-… beside lean-thm-…, after the witness lemmas they cite, in the order to write them. The theorems
     /// are taught to the prover first, so they can be cited. Each one discharged, or not and why, goes to
-    /// <paramref name="report"/>.
+    /// <paramref name="report"/>. <paramref name="what"/> names what was proved, for the comment ("The Lean theorem
+    /// Nat.add_zero"; define says "The definitional equation of Nat.add").
     /// </summary>
     public static List<(string Label, string Comment, Metamath.Expr Statement, List<string> Proof)> DischargeAll(Prover pr, Model model,
-        IEnumerable<(string Label, string Name, Metamath.Expr Statement, List<string> Proof)> proved, Action<string, string?, string> report)
+        IEnumerable<(string Label, string Name, Metamath.Expr Statement, List<string> Proof)> proved, Action<string, string?, string> report,
+        Func<string, string>? what = null)
     {
+        what ??= n => $"The Lean theorem {n}";
         var plain = new List<(string, string, Metamath.Expr, List<string>)>();
         void Teach(string l, Metamath.Expr stmt, List<string> proof)
         {
@@ -51,7 +54,7 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
             {
                 if (pt.Discharge(d.Label) is (Proof zp, string towerUsed))
                 {
-                    Thm(zl, $"The Lean theorem {d.Name} with no universe hypothesis: {d.Label} at {towerUsed}, a tower ZFC proves exists. No universe axiom.", zp);
+                    Thm(zl, $"{what(d.Name)} with no universe hypothesis: {d.Label} at {towerUsed}, a tower ZFC proves exists. No universe axiom.", zp);
                     model.PlainZfc.Add($"{zl} ({d.Name})");
                     report(d.Name, zl, $"{zp.Proves}");
                 }
