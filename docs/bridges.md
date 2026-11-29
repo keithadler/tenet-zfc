@@ -265,7 +265,11 @@ So `ofNat n` is `F n` and `negSucc n` is `-u ( F n + 1 )`. Its inverse is given 
 
 | Lean | Restated (`lean-zz-…`) | `set.mm` |
 |---|---|---|
-RESTATED_ROWS
+| `Int.add_zero` | `( A + 0 ) = A` | `addrid` |
+| `Int.neg_neg` | `-u -u A = A` | `negneg` |
+| `Int.add_comm` | `( A + B ) = ( B + A )` | `addcom` |
+
+Refused: `Int.mul_one` and `Int.le_refl`. The bridge proves completely first; the run then ran out of memory (a 12 GB heap) while proving the Lean theorem itself through the model (`lean-thm-…`). The restatement code handles `x.` and `<_` (`lean-int-gmul`, `lean-int-le`), so a theorem that proves through the model within the budget restates. Measured on a runner, 29 November 2026.
 
 CI proves all of this from `tests/fixtures/int.ndjson` and checks the output with all three checkers.
 
