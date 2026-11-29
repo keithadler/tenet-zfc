@@ -7,7 +7,8 @@
 # must be rejected by a checker's or the translator's verdict; a crash is not a rejection.
 #
 # usage: scripts/headline-demo <primes export.ndjson> [<workdir>] [--lowered]
-#   the export: leanout Primes -- Headline.infinitude_of_primes (examples/Primes.lean, Lean 4.36.0)
+#   the export: leanout Primes -- Headline.infinitude_of_primes Headline.Prime Nat.lt_succ_self Nat.le.intro
+#   Nat.sub_add_cancel Nat.sub_eq_zero_of_le (examples/Primes.lean, Lean 4.36.0; the last four for the order bridge)
 #
 # Needs TENET_ZFC_SETMM, TENET_ZFC_METAMATH, TENET_ZFC_MMVERIFY, TENET_ZFC_JAVA and TENET_ZFC_MMJ2, as scripts/demo does,
 # and optionally TENET_ZFC (the tenet-zfc command). The translation needs a full 16 GB machine (docs/milestone5.md):

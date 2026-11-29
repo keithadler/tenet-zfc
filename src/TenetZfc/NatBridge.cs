@@ -130,6 +130,11 @@ public sealed partial class NatBridge
                     bridge.PrimeBridge(tt, env.Find(t.Of("Headline.infinitude_of_primes")) is not null);
                 }
             }
+            if ((restate ?? []).Contains("Headline.infinitude_of_primes") && !pr.Database.Statements.ContainsKey("lean-nat-infprimes-stmt"))
+            {
+                // Before the long proof: infpn needs the order and Prime bridges, from Nat.le.intro and Nat.sub_add_cancel.
+                throw new Model.Refused("restating infinitude_of_primes as infpn needs Nat.le.intro, Nat.sub_add_cancel and Headline.Prime in the export");
+            }
             foreach (string name in restate ?? [])
             {
                 if (name.StartsWith("Int.", StringComparison.Ordinal))

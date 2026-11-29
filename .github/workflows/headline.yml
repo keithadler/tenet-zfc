@@ -110,7 +110,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/primes-src" && cp examples/Primes.lean "$RUNNER_TEMP/primes-src/"
           (cd "$RUNNER_TEMP/primes-src" && lean -o Primes.olean Primes.lean)
           LP=$(cd "$RUNNER_TEMP/leanout" && lake env printenv LEAN_PATH)
-          LEAN_PATH="$RUNNER_TEMP/primes-src:$LP" "$RUNNER_TEMP/leanout/.lake/build/bin/leanout" Primes -o "$RUNNER_TEMP/primes.ndjson" -- Headline.infinitude_of_primes
+          LEAN_PATH="$RUNNER_TEMP/primes-src:$LP" "$RUNNER_TEMP/leanout/.lake/build/bin/leanout" Primes -o "$RUNNER_TEMP/primes.ndjson" -- Headline.infinitude_of_primes Headline.Prime Nat.lt_succ_self Nat.le.intro Nat.sub_add_cancel Nat.sub_eq_zero_of_le
       - name: infinitude_of_primes as set.mm's infpn (Task E step 2)
         if: always()
         env:
