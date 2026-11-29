@@ -1831,8 +1831,14 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                     if (ph.Split(' ').Contains(x))
                     {
                         // rspcedvd needs x disjoint from ph; a field's hypothesis (found up to renaming) may bind it
-                        // (Std.TransCmp.mk, found by the Init-wide run: all three checkers rejected it).
-                        throw new Refused($"the witness's variable {x} occurs in the hypotheses; not in the model yet");
+                        // (Std.TransCmp.mk, found by the Init-wide run: all three checkers rejected it). Rename the
+                        // witness's variable apart (cbvrexvw), prove the renamed formula, and come back along the
+                        // equivalence (LawfulApplicative.mk, Equivalence.mk, LawfulFunctor.mk).
+                        var used = new HashSet<string>(ph.Split(' ').Concat(w.Split(' ')));
+                        string y = FirstVar(v => !used.Contains(v));
+                        string w2 = RenameBinder(n, 1, y);
+                        Proof bi = pr.Apply("mptru", S(("ph", $"( {w} <-> {w2} )")), RenameProof("wff", n, 1, y));
+                        return _d.Syl(ProveWff(ph, w2), pr.Apply("biimpri", S(("ph", w), ("ps", w2)), bi));
                     }
                     string inst = Subst(body, x, "(/)");
                     Proof sub = body.Split(' ').Contains(x)

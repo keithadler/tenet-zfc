@@ -21,7 +21,8 @@ def category(reason):
     r = re.sub(r"^\S+ is (not|a|an) ", r"X is \1 ", reason)
     r = re.sub(r"^\S+: the name has", "X: the name has", r)
     r = re.sub(r"^\S+ (is a mutual|is a recursive|is an indexed|has a field|has a premise)", r"X \1", r)
-    r = re.sub(r"\(.*\)$", "", r)
+    # A trailing " (…)" detail; not a parenthesis inside a name (Lean.Parser._aux_…_(_):=__1, a simproc macro rule).
+    r = re.sub(r" \(.*\)$", "", r)
     r = re.sub(r"lean\.\S+", "lean.X", r)
     r = re.sub(r"\bno hypothesis .*", "no hypothesis …", r)
     r = re.sub(r"came out as .*", "came out as …", r)
