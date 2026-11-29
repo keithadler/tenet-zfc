@@ -54,9 +54,21 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
             string zl = "lean-zfc-" + d.Label["lean-".Length..];
             try
             {
-                if (pt.Discharge(d.Label) is (Proof zp, string towerUsed))
+                if (pt.Discharge(d.Label) is (Proof zp0, string tower0))
                 {
-                    Thm(zl, $"{what(d.Name)} with no universe hypothesis: {d.Label} at {towerUsed}, a tower ZFC proves exists. No universe axiom.", zp);
+                    var (zp, towerUsed) = (zp0, tower0);
+                    try
+                    {
+                        Thm(zl, $"{what(d.Name)} with no universe hypothesis: {d.Label} at {towerUsed}, a tower ZFC proves exists. No universe axiom.", zp);
+                    }
+                    catch (InvalidOperationException) when (towerUsed != "lean.-wit")
+                    {
+                        // The theorem's $d conditions keep a type parameter apart from U (define's equations state
+                        // them by hand), so the tower around the parameter can't stand for U; lean.-wit can, with the
+                        // parameters in its first level.
+                        (zp, towerUsed) = pt.Discharge(d.Label, fixedWitness: true)!.Value;
+                        Thm(zl, $"{what(d.Name)} with no universe hypothesis: {d.Label} at {towerUsed}, a tower ZFC proves exists. No universe axiom.", zp);
+                    }
                     model.PlainZfc.Add($"{zl} ({d.Name})");
                     report(d.Name, zl, $"{zp.Proves}");
                 }
@@ -101,7 +113,7 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
     /// |- ( h' -> c' ) from the theorem <paramref name="label"/>, as described above, or null when its statement
     /// doesn't start with the lowered tower's hypothesis. The result says which tower was used.
     /// </summary>
-    public (Proof Proof, string Tower)? Discharge(string label)
+    public (Proof Proof, string Tower)? Discharge(string label, bool fixedWitness = false)
     {
         string stmt = string.Join(' ', pr.Database[label].Expr.Symbols);
         (string h, string c) = k.Split(stmt);
@@ -114,6 +126,10 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
         // Type parameters: a hypothesis X e. ( U ` (/) ) with X a class variable.
         var ps = cs.Skip(1).Where(x => x.EndsWith(" e. ( U ` (/) )", StringComparison.Ordinal) && x.Split(' ').Length == 7
             && pr.Database.FloatOf(x.Split(' ')[0]) is { Expr.Type: "class" }).Select(x => x.Split(' ')[0]).ToList();
+        if (fixedWitness)
+        {
+            return (At(label, cs, c, TowerWitness.Wit, "lean-wit-tw", null, []), "lean.-wit");
+        }
         try
         {
             return ps.Count switch
@@ -124,10 +140,11 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
                 _ => (At(label, cs, c, TowerWitness.Wit, "lean-wit-tw", null, []), "lean.-wit"),
             };
         }
-        catch (InvalidOperationException) when (ps.Count > 0)
+        catch (Exception e) when (ps.Count > 0 && e is InvalidOperationException or Model.Refused)
         {
-            // A $d condition the tower's bound variable can't meet: the fixed witness still discharges, with the
-            // parameters in its first level.
+            // A $d condition the tower around the parameters can't meet (its bound variable, or a parameter that must be
+            // distinct from U, as define's equations state): the fixed witness still discharges, with the parameters
+            // in its first level.
             return (At(label, cs, c, TowerWitness.Wit, "lean-wit-tw", null, []), "lean.-wit");
         }
     }
