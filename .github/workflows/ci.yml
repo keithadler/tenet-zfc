@@ -228,6 +228,22 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bridges.mm)
+      # Task D item 5 (docs/bridges.md): the model's Int is ZZ through G, with -u, +, x., <_ and <; Lean's Int theorems
+      # restated in ZZ next to set.mm's own lemmas.
+      - name: Prove the Int bridge, restate Lean's Int theorems in ZZ, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/int.ndjson "$mm/set.mm" "$mm/intbridge.mm" 2 Int.add_zero Int.neg_neg Int.add_comm
+          grep -q 'lean-zz-Int.add_zero \$p |- ( ( U e. lean.-tower /\\ A e. ZZ ) -> ( A + 0 ) = A )' "$mm/intbridge.mm"
+          grep -q 'lean-zz-Int.neg_neg \$p |- ( ( U e. lean.-tower /\\ A e. ZZ ) -> -u -u A = A )' "$mm/intbridge.mm"
+          grep -q 'lean-zz-Int.add_comm \$p |- ( ( ( U e. lean.-tower /\\ A e. ZZ ) /\\ B e. ZZ ) -> ( A + B ) = ( B + A ) )' "$mm/intbridge.mm"
+          for l in lean-int-gcl lean-int-ginj lean-int-dinv lean-int-gneg lean-int-gadd lean-int-gmul lean-int-le lean-int-lt lean-zz-Int.add_zero-setmm lean-zz-Int.neg_neg-setmm lean-zz-Int.add_comm-setmm; do
+            grep -q "^ *$l \\\$p" "$mm/intbridge.mm" || { echo "missing $l"; exit 1; }
+          done
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read intbridge.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" intbridge.mm)
       - name: Prove the List/Word bridge and verify
         run: |
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- list-bridge tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/listbridge.mm" --bridge-only
@@ -312,7 +328,7 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 libthm funext diveq; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # The Init-wide run (docs/milestone3.md) in miniature: define-all on a small export, in two chunks, and
       # scripts/verify-all with all three checkers. The full run on Init is too big for CI.
       - name: define-all and verify-all on a small export (milestone 3 at scale)
