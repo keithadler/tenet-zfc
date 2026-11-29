@@ -360,4 +360,10 @@ docs/                  spec, design and status
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+tenet-zfc is Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+**What it writes.** Every `.mm` file tenet-zfc writes is a translation of Lean declarations, statements and proof terms, into Metamath, and each says so in a "Source and license" comment at its top. Lean core and Mathlib are Apache-2.0, which allows translating and redistributing them; doing so keeps their license: keep the attribution, ship the license with the outputs, and say they are changed (Apache-2.0, section 4). The authors of each declaration are named in its Lean file's header.
+
+**set.mm.** The outputs include `set.mm`, which is public domain (CC0). Because their content comes from Apache-licensed sources, a translated declaration can't be contributed to `set.mm` as public domain without its authors' agreement. The bridge lemmas written by hand in this repository, which aren't translations, are Keith Adler's and could be.
+
+Mathematical facts aren't copyrightable; whether a machine translation of a formal proof into another formal language is still the original's expression hasn't been tested in law. Following Apache-2.0's conditions makes it a non-issue either way. This section isn't legal advice.
