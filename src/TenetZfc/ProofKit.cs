@@ -350,6 +350,8 @@ public sealed class ProofKit(Prover pr)
                 return Use("sneqd", Sub("A"));
             case "csuc":
                 return Use("suceqd", Sub("A"));
+            case "cneg":
+                return Use("negeqd", Sub("A"));
             case "ccnv":
                 return Use("cnveqd", Sub("A"));
             case "crn":

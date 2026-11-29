@@ -125,7 +125,7 @@ When the export has `Nat.mul`, `nat-bridge` also proves the multiplication bridg
 | `Nat.zero_mul` | `( 0 x. A ) = 0` |
 | `Nat.mul_succ` | `( A x. ( B + 1 ) ) = ( ( A x. B ) + A )` |
 
-CI proves these with the bridge, from `tests/fixtures/library.ndjson`, and checks the output with all three checkers. Still missing: `Int` as `ZZ` (tasks2.md, task D item 5).
+CI proves these with the bridge, from `tests/fixtures/library.ndjson`, and checks the output with all three checkers. `Int` as `ZZ` is below.
 
 ## Order: `<=` and `<` (tower mode)
 
@@ -220,6 +220,58 @@ with `S` = `A. n e. NN0 E. p e. NN0 ( n < p /\ ( 2 <_ p /\ A. m e. NN0 ( m || p 
 So the theorem `infinitude_of_primes` is `set.mm`'s `infpn` once it proves through the model: from `lean-thm-Headline.infinitude_of_primes`, `(/) e. ⟦∀ n, …⟧` by `ralrimiva` and `lean-prop`, then `lean-nat-infprimes-stmt` and `lean-infpn-iff` (Task E, step 2). Its proof through the model is still refused (`docs/milestone5.md`; Task E, step 1).
 
 CI proves all of this, with the subtraction and divisibility bridges and their restatements, from `tests/fixtures/bridges.ndjson` (the primes example's export), and checks the output with all three checkers.
+
+## `Int` and `ZZ` (tower mode)
+
+When the export has `Int.mul` and `Int.subNatNat_of_le`, `nat-bridge` proves that the model's `Int` is `set.mm`'s `ZZ`, with its operations and order (`src/TenetZfc/NatBridge.Int.cs`).
+
+### The bridge map
+
+The model's `Int` at `U` is `( U_ x e. N { <. (/) , <. x , (/) >. >. } u. U_ y e. N { <. 1o , <. (/) , <. y , (/) >. >. >. } )`: `ofNat n` and `negSucc n`. The bridge reads `n` off the tuple as the model's `Int.rec` does:
+
+```
+G = ( x e. ( lean.Int ` U ) |-> if ( ( 1st ` x ) = (/) , ( F ` ( 1st ` ( 2nd ` x ) ) ) , -u ( ( F ` ( 1st ` ( 2nd ` ( 2nd ` x ) ) ) ) + 1 ) ) )
+```
+
+So `ofNat n` is `F n` and `negSucc n` is `-u ( F n + 1 )`. Its inverse is given explicitly: `D(A) = if ( 0 <_ A , ofNat F⁻¹ A , negSucc F⁻¹ ( -u A - 1 ) )`.
+
+### What is proved
+
+`H` is `U e. lean.-tower`, `I` is `( lean.Int ` U )`.
+
+| Label | Statement |
+|---|---|
+| `lean-int-cases` | every element of `I` is `ofNat` or `negSucc` of the number read off it |
+| `lean-int-gofnat`, `lean-int-gnegsucc` | `G ( ofNat A ) = F A`, `G ( negSucc A ) = -u ( F A + 1 )` |
+| `lean-int-gcl` | `( ( H /\ A e. I ) -> ( G ` A ) e. ZZ )` |
+| `lean-int-ginj` | `( ( ( H /\ A e. I ) /\ B e. I ) -> ( ( G ` A ) = ( G ` B ) <-> A = B ) )` |
+| `lean-int-dinv` | `( ( H /\ A e. ZZ ) -> ( D(A) e. I /\ ( G ` D(A) ) = A ) )`: `G` is onto |
+| `lean-int-gneg` | `G ( - A ) = -u ( G A )` |
+| `lean-int-gadd` | `G ( A + B ) = ( ( G A ) + ( G B ) )` |
+| `lean-int-gmul` | `G ( A * B ) = ( ( G A ) x. ( G B ) )` |
+| `lean-int-le`, `lean-int-lt` | `( (/) e. ⟦A ≤ B⟧ <-> ( G A ) <_ ( G B ) )`, and the same for `<` |
+
+### How it is proved
+
+- **Cases.** `Int`'s definitional equation, `elun`, `eliun`, `elsni`, and the tuple's projections (`op1stg`, `op2ndg`).
+- **One-to-one.** Four cases. Two `ofNat`s with equal values have equal numbers (`lean-nat-eq`). So do two `negSucc`s (`neg11`, `addcan2`). An `ofNat` is never a `negSucc`, since `0 <_ F n` and `-u ( F m + 1 ) < 0`.
+- **The operations at the constructors.** `Int.neg`, `Int.add`, `Int.mul` and `Int.negOfNat` are computed at `ofNat` and `negSucc` from their definitions (`ProveDefEq`), as Lean proves them by `rfl`, for example `negSucc m + negSucc n = negSucc (succ (m + n))`. Then `G` of each side is computed with the `Nat` bridge and `set.mm`'s algebra (`negsub`, `negdi`, `mulneg1`, `mulneg2`, `mul2neg`).
+- **`Int.subNatNat`.** It sits under the mixed cases of `+` and computes by cases on `n - m`, so it comes from Lean's own `Int.subNatNat_of_le` and `Int.subNatNat_of_lt`, proved through the model. With truncated subtraction (`lean-nat-sub`) and `Nat.succ_pred_eq_of_pos`, `G ( subNatNat m n ) = F m - F n` (`lean-int-gsubnn`).
+- **Order.** `a ≤ b` is `Int.NonNeg (b + -a)`, and `NonNeg x` holds exactly when `0 <_ G x` (`lean-int-nonneg`); then `subge0`. `a < b` is `a + 1 ≤ b`; then `zltp1le`.
+
+### Lean's theorems, restated in `ZZ`
+
+`nat-bridge … Int.add_zero` proves the theorem through the model, writes it through `G` (`lean-int-…`), then for `A`, `B` in `ZZ` substitutes `D(A)` (`lean-zz-…`). Each is next to the same statement from `set.mm`'s own lemma (`lean-zz-…-setmm`):
+
+| Lean | Restated (`lean-zz-…`) | `set.mm` |
+|---|---|---|
+| `Int.add_zero` | `( A + 0 ) = A` | `addrid` |
+| `Int.neg_neg` | `-u -u A = A` | `negneg` |
+| `Int.add_comm` | `( A + B ) = ( B + A )` | `addcom` |
+
+Refused: `Int.mul_one` and `Int.le_refl`. The bridge proves completely first; the run then ran out of memory (a 12 GB heap) while proving the Lean theorem itself through the model (`lean-thm-…`). The restatement code handles `x.` and `<_` (`lean-int-gmul`, `lean-int-le`), so a theorem that proves through the model within the budget restates. Measured on a runner, 29 November 2026.
+
+CI proves all of this from `tests/fixtures/int.ndjson` and checks the output with all three checkers.
 
 ## In the one-universe model, the rules are false
 

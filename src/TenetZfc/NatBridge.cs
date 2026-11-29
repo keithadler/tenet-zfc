@@ -118,6 +118,11 @@ public sealed partial class NatBridge
                 {
                     // Truncated subtraction (tasks2.md, task D item 2), from Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.
                     bridge.NatSubBridge(tt);
+                    if (env.Find(t.Of("Int.subNatNat_of_le")) is not null && env.Find(t.Of("Int.mul")) is not null)
+                    {
+                        // The integers (tasks2.md, task D item 5): Int is ZZ, with +, x., -u, <_ and <.
+                        bridge.IntBridge(tt);
+                    }
                 }
                 if (env.Find(t.Of("Headline.Prime")) is not null && env.Find(t.Of("Nat.instDvd")) is not null)
                 {
@@ -127,7 +132,15 @@ public sealed partial class NatBridge
             }
             foreach (string name in restate ?? [])
             {
-                bridge.Restate(tt, name);
+                if (name.StartsWith("Int.", StringComparison.Ordinal))
+                {
+                    bridge.IntRestate(tt, name);
+                    bridge.CrossCheckZZ(name);
+                }
+                else
+                {
+                    bridge.Restate(tt, name);
+                }
             }
             if ((restate ?? []).Contains("Nat.le_add_right"))
             {
