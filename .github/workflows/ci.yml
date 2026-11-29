@@ -325,9 +325,23 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
+      # Choice in theorems (tasks2.md, Task A step 4): Classical.choice is the least element in a well-ordering W of the
+      # tower's union, a parameter, so a theorem whose proof goes through it has W e. ~P ( U. ran U X. U. ran U ) and
+      # W We U. ran U among its hypotheses. All four were refused on main ("… depends on Classical.choice"): choice_pick
+      # uses Classical.choice, the others Classical.propDecidable. The export is tests/fixtures/Choice.lean's (README).
+      - name: Prove theorems through choice, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/choice.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/choice.mm" \
+            choice_pick nonempty_decidable Classical.byContradiction Classical.not_not | tee "$RUNNER_TEMP/choice.log"
+          if grep -q 'refused' "$RUNNER_TEMP/choice.log"; then exit 1; fi
+          grep -q '^ *lean-ty-Classical.choice.u1 \$p |- ( ( ( U e. lean.-tower /\\ W e. ~P ( U. ran U X. U. ran U ) ) /\\ W We U. ran U ) -> ' "$RUNNER_TEMP/mm/setmm/choice.mm"
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read choice.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" choice.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.

@@ -225,9 +225,10 @@ public sealed partial class Model
         if (ConstApp(x) is (Name head, List<string> cargs))
         {
             (string label, string cty) = ConstTyLemma(head);
-            Proof cur = _d.Syl(Hyp(d.Ph, UHyp) ?? throw new Refused("no universe hypothesis"), ApplyId(label, S(("U", "U"))));
-            string f = $"( {Token(head)} ` U )", ty = cty;
-            foreach (string a in cargs)
+            Proof cur = CiteTy(d.Ph, label);
+            (string f, List<string> rest) = HeadText(head, cargs);
+            string ty = cty;
+            foreach (string a in rest)
             {
                 SyntaxTree tn = pr.Parse("class", ty.Split(' '))!;
                 string dom = pr.Render(tn.Children[1]);
@@ -314,9 +315,10 @@ public sealed partial class Model
     private Proof ConstAppMem(PCtx d, Name head, List<string> cargs, string dom)
     {
         (string label, string cty) = ConstTyLemma(head);
-        Proof cur = _d.Syl(Hyp(d.Ph, UHyp) ?? throw new Refused("no universe hypothesis"), ApplyId(label, S(("U", "U"))));
-        string f = $"( {Token(head)} ` U )", ty = cty;
-        foreach (string a in cargs)
+        Proof cur = CiteTy(d.Ph, label);
+        (string f, List<string> rest) = HeadText(head, cargs);
+        string ty = cty;
+        foreach (string a in rest)
         {
             SyntaxTree tn = pr.Parse("class", ty.Split(' '))!;
             if (tn.Rule.Label is not ("co" or "cixp"))
