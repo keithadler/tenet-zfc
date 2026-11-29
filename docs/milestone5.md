@@ -29,6 +29,25 @@ The five theorems of `Primes.lean` itself:
 | `exists_prime_factor` | refused | the same, and the lemma above |
 | `infinitude_of_primes` | refused | the same, and the lemmas above |
 
+### All eight, 29 November (Task E step 1)
+
+On `main` (after #61 and #64), `headline.yml` run 46278591581 proves every theorem of `Primes.lean` through the model, from its own proof term, and each output passes metamath-exe, mmverify.py and mmj2's `definitionCheck`. It ran on one GitHub runner: 16 GB, 3000 s budget per theorem, no lemma library.
+
+| Theorem | Translated in | metamath-exe, mmverify.py, mmj2 |
+|---|---|---|
+| `fact_succ` | 11 s | 2 s, 7 s, 39 s |
+| `not_forall` | 3 s | 2 s, 6 s, 38 s |
+| `not_imp` | 48 s | 2 s, 6 s, 40 s |
+| `fact_pos` | 55 s | 3 s, 12 s, 38 s |
+| `dvd_fact` | 3 min 15 s | 6 s, 22 s, 43 s |
+| `exists_prime_factor_le` | 7 min 3 s | 7 s, 28 s, 43 s |
+| `exists_prime_factor` | 7 min 5 s | 6 s, 28 s, 45 s |
+| **`infinitude_of_primes`** | **11 min 44 s** | **10 s, 41 s, 54 s** |
+
+The times are wall clock between the run's own log lines (each theorem's run includes proving what its cone needs). The blockers in the tables below, from earlier builds, no longer stop these theorems; this run doesn't say which change removed each. With the 12 GB heap limit of a probe run (46279179713), `infinitude_of_primes` runs out of memory instead, in conversions on `Nat.below`'s motive: a full runner is enough, and nothing smaller has been measured.
+
+What is left of Task E: step 2, `infinitude_of_primes` restated as `infpn` (`lean-nat-infprimes-stmt` and `lean-infpn-iff` from #61 are the bridge; a few glue steps remain), then plain ZFC (step 3).
+
 **All 32 not proved** (the four headline theorems above included), by reason:
 
 | Reason | Theorems |
