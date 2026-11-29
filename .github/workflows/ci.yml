@@ -382,7 +382,7 @@ jobs:
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/gaps.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/gaps.mm" \
             nonneg_ofNat small_cases eta_fun eta_rel | tee "$RUNNER_TEMP/gaps.log"
           if grep -qE 'refused|failed' "$RUNNER_TEMP/gaps.log"; then exit 1; fi
-          for l in lean-ind-Int.NonNeg lean-ind-Small lean-thm-eta_fun lean-thm-eta_rel; do grep -q "^ *$l \$p" "$RUNNER_TEMP/mm/setmm/gaps.mm" || { echo "no $l"; exit 1; }; done
+          for l in 'lean-ind-[^ ]*NonNeg' 'lean-ind-[^ ]*Small' lean-thm-nonneg_ofNat lean-thm-small_cases lean-thm-eta_fun lean-thm-eta_rel; do grep -qE "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/gaps.mm" || { echo "no $l"; exit 1; }; done
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read gaps.mm" "verify proof *" "exit")
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
