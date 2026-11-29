@@ -61,7 +61,7 @@ public class TowerTests(Xunit.Abstractions.ITestOutputHelper output)
         var w = new Writer("set.mm", "a header");
         w.Raw("$( body $)\n");
         w.Assumptions("Assumptions: none.");
-        Assert.StartsWith("$( a header $)\n$(\nAssumptions: none.\n$)\n$[ set.mm $]", w.ToString().Replace("\r\n", "\n"));
+        Assert.StartsWith($"$( a header $)\n$(\n{Writer.Attribution}\n$)\n$(\nAssumptions: none.\n$)\n$[ set.mm $]", w.ToString().Replace("\r\n", "\n"));
     }
 
     [Fact]
