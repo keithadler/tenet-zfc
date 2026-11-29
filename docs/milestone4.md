@@ -143,6 +143,61 @@ These are theorems of ZFC **about the model**: their statements speak of the mod
 
 **All 28 theorems of the starter library lower** (CI's `theorem-library` job, run 46189945409): 17 about `Nat` discharged by `lean.-wit`, 8 about `List` by the tower around their type, and 3 about `List.map` (two types) by the tower around both. The output passes metamath-exe, mmverify.py and mmj2's `definitionCheck`, and `scripts/check-axioms` accepts every `lean-zfc-thm-…`. CI's `emit-and-verify` job runs three of them on every push, and checks that `check-axioms` still rejects the tower version.
 
+### Definitions in plain ZFC: `define --lowered` (built)
+
+`define … --lowered` and `define-all … --lowered` translate in the lowered tower and write each definitional equation and computation rule again with no universe hypothesis, as `lean-zfc-…-eq` and `lean-zfc-…-iota` beside `lean-…-eq` and `lean-…-iota`, through the same `PlainTheorem` as theorems. Two things differ from theorems:
+
+- An equation states `$d` conditions written by hand (every argument apart from `U` and from the bound variables), beyond what its proof needs. The plain copy cites the equation, so it must meet all of them: `DischargeAll` takes each theorem's stated `$d` list, not only the one its proof needs. (Without it metamath-exe rejected the copies: `lean-Nat.zero-iota` requires `A` and `B` disjoint.)
+- Because a type parameter `A` must stay apart from `U`, the tower around `A` can't stand for `U`. Those equations are discharged at `lean.-wit`, with the hypothesis `A e. ( lean.-wit ` (/) )`: plain ZFC, for every `A` in that fixed level rather than every set.
+
+`define-all --lowered` adds two columns to `chunk-NNNN.tsv` (the equation in plain ZFC, and why not) and writes `chunk-NNNN.plain`. CI runs `define --lowered` on `Nat` and `List` with their constructors and recursors, and `define-all --lowered` in two chunks, through all three checkers and `check-axioms`, and checks that the tower equation fails `check-axioms`.
+
+**`scripts/check-axioms-all`** applies `check-axioms`' rules to every plain theorem of a run folder, one metamath-exe session per chunk instead of one per theorem: the axioms (ZFC's, by name; no `ax-groth` through anything used) and the statement (no `U`, tower, `Univ` or `WUni`). `init-run.yml` runs it when a run is lowered and fails the totals on any failure; CI checks that it rejects a tower equation listed as plain.
+
+### The primes cone in plain ZFC (measured)
+
+`.github/workflows/primes-cone.yml` (tasks2.md Task C step 4) exports `infinitude_of_primes`' cone from `examples/Primes.lean` and runs it three ways on GitHub's runners: `theorem-all` in the Grothendieck tower, `theorem-all --lowered`, and `define-all --lowered`; every chunk through metamath-exe, mmverify.py and mmj2's `definitionCheck`, every plain theorem through `check-axioms-all`, and `scripts/compare-lowered` theorem by theorem. Today's `Primes.lean` (`Classical.em` only, no `Classical.choose`) has a cone of 137 theorems and 249 constants (milestone 5's 146 was the file before that change).
+
+| | Run 46279329646 | Run 46284766604 | Run 46291938099 |
+|---|---|---|---|
+| theorems proved and checked, Grothendieck tower | 119 | 123 | 120 |
+| theorems proved and checked, lowered | 119 | 118 | 118 |
+| ... written with no universe hypothesis, and accepted by `check-axioms` | **119** | **118** | **118** |
+| proved in the tower, not in plain ZFC | 1 (a crash) | 5 (2 crashes, 3 timeouts) | 2 (a crash, a timeout) |
+| in plain ZFC, not proved in the tower | 1 (a timeout in the tower) | 0 | 0 |
+
+**No theorem of the cone is lost to lowering.** Every difference between the two runs is a theorem near the 120-second budget or one stopped by the memory guard when two heavy chunks shared a runner (the `Nat.sub` family: `Nat.add_sub_add_left`, `Nat.sub_sub`, `Nat.mul_sub_left_distrib`), and the same theorems move between runs of the same build. The one refusal specific to the lowered tower is "quotients and choice in the lowered tower are not built yet", on `Classical.em` and `Classical.choose_spec`, which the tower refuses too ("no proof yet that ( y ` z ) is in the universe"). Not proved either way (14 to 18): `exists_prime_factor_le`, `exists_prime_factor` and `infinitude_of_primes` over the budget or crashed, the `Nat.sub` lemmas above, and the three choice theorems. Those are Task A's and Task E step 1's, not universes. Proved in plain ZFC among `Primes.lean`'s own: `fact_pos`, `dvd_fact`, `not_forall`, `not_imp` (and `fact_succ` in one run).
+
+All 249 constants of the cone translate lowered with verified equations and computation rules. Before the `lean.-wit` fallback (run 46284766604), 211 of the 249 equations were discharged, and the 38 others were exactly the equations with a type parameter apart from `U` (`Add`, `BEq`, `LT`, `LE` and their fields at `α`). All 227 plain theorems passed `check-axioms`. After it (run 46291938099), **all 249 equations of the cone are plain ZFC**, all five chunks pass the three checkers, and every plain theorem passes `check-axioms`.
+
+### Init in plain ZFC: the lowered library and the sample (measured)
+
+**The definitions.** `init-run.yml` with `mode=definitions` and `lowered` (run 46299520982), all of `Init` in 40 chunks of 500: **every equation and computation rule the tower translates is plain ZFC**, 19,618 equations and 684 computation rules, 20,302 plain theorems, all 40 chunks through the three checkers and every plain theorem through `check-axioms`. The constants that don't translate are the tower run's: 266 too large for mmj2's definition check, and 7 through `Acc` or choice. The obstacles of the theorem sample below (a membership or a bound the lowered tower can't show) come from typing lemmas, which an equation doesn't need.
+
+**The library.** `library.yml` with `lowered` (run 46279163277) proves Init's library in the lowered tower: 1,992 lemmas, all three checkers. 195 of the 1,641 labels are refused, against 9 in the tower: 92 at a union `U_ y e. ( lean.Nat ` U ) U_ z e. ( … lean.LT.lt … y … )`, 14 at `String.Pos.Raw`'s, 14 at `Bool.Reflects`'s, 10 because `lean.Int` isn't shown to be in the weak universe around `(/)`, and 5 at quotients.
+
+**The sample.** `init-run.yml` with `lowered`, the same 1-in-10 sample as the tower resample (4,559 theorems, `budget=120`, `chunk_size=10`), citing that library (run 46287193972): all 456 chunks pass all three checkers, and every plain theorem passes `check-axioms`.
+
+| | Grothendieck tower (run 46199116377) | Lowered (run 46287193972) |
+|---|---|---|
+| proved, all three checkers | 1,147 (25.2%) | 776 (17.0%) |
+| plain ZFC: discharged, checked, `check-axioms` | none | **776 (17.0%)** |
+| timeout / crash | 510 / 231 | 57 / 5 |
+
+`scripts/compare-lowered` matches them theorem by theorem: 759 theorems prove in both, 17 prove only lowered (over the budget or crashed in the tower run), and **388 prove in the tower but not lowered**. Every one of those is refused for a reason about the lowered tower, not a time-out (2 are):
+
+| Why the 388 don't lower | Theorems |
+|---|---|
+| an indexed union with no bound free of its variable: a structure whose second field ranges over a proposition depending on the first (`Fin n`, `Char`, `String.Pos`, `BitVec`, `Bool` facts), or a dependent pair | 274 |
+| a dependent product `X_ z e. x ( y ` z )` or a map into a family, not shown to be in a level (the type-family case of [reflection](#where-reflection-is-needed)) | 63 |
+| a parameter-free type (`lean.Int`, `lean.Int.Internal.Linear.…`) not shown to be in the weak universe around `(/)` | 35 |
+| a conversion that comes out differently in the lowered tower | 10 |
+| quotients in the lowered tower | 3 |
+| over the budget | 2 |
+| a union's variable in the hypotheses | 1 |
+
+The first row is the next fix, and most of it is not reflection: a proposition is `(/)` or `1o`, so a proof field lies in `1o` and the union in a product (keithadler/tenet-zfc#75). The second is case 2 of [where reflection is needed](#where-reflection-is-needed). The lowered run has far fewer timeouts (57 against 510), but that is not a speed-up: of the 510 theorems over the budget in the tower, 477 are refused lowered, 345 of them at one of the lowered-only obstacles above, before the budget runs out.
+
 ### Checking for `ax-groth`
 
 `scripts/check-axioms <metamath> <out.mm> <label>…` runs metamath-exe's `show trace_back <label> /axioms`, which lists every axiom a theorem rests on through every theorem it uses, so a use of `ax-groth` anywhere below (through `grothtsk`, `inaex`, …) shows as `ax-groth`. It fails if `ax-groth` is listed, or if the statement still mentions `U`, `lean.-tower`, `lean.-wtower`, `Univ` or `WUni`. CI runs it on `lean-zfc-Nat.add_zero`, and with `--axioms-only` on `lean-wit-tw` (which names the tower by design). It also checks the check: it must fail on `lean-nn0-Nat.add_zero` (the restatement before the discharge, which has the hypothesis) and on `set.mm`'s `inaex` (proved from `ax-groth`). For `lean-zfc-Nat.add_zero` the list is
@@ -203,7 +258,7 @@ Lowering costs nothing measurable: the closure lemmas swap one for one, and the 
 
 1. **Done:** the lowered tower, weak-universe closure, the two bounded unions, the ZFC witness, `Discharge`, `check-axioms` in CI, the header; `Nat.add_zero` and `Nat.zero_add` in plain ZFC.
 2. **Done:** recursive types with one parameter (`lean-wu-r` at `{ α }`), and `list-bridge --lowered`: `List.length_append` as `ccatlen` in plain ZFC, with the tower around the alphabets (case 3 above).
-3. **Done for theorems:** `theorem --lowered` and `theorem-all --lowered`, and all 28 library theorems lower. Left: `define` and `define-all`, and a lowered sample of `Init`'s theorems on the runners, with the first reasons for what doesn't lower.
+3. **Done:** `theorem --lowered` and `theorem-all --lowered` (all 28 library theorems lower); `define --lowered` and `define-all --lowered` (all of `Init`'s translated definitions lower: 20,302 equations and computation rules); a lowered library and a lowered sample of `Init` (776 of 4,559 theorems in plain ZFC, against 1,147 in the tower, with the 388 ranked by reason); the primes cone (as many theorems in plain ZFC as in the tower).
 4. The reflection theorem schema, proved once in `set.mm`, and per-theorem witnesses for unions over type families (case 2).
 5. Make lowering the default once it covers what the tower covers, with the tower as the fallback for declarations that need it, reported per declaration.
 
