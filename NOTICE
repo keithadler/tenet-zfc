@@ -2,3 +2,18 @@ tenet-zfc
 Copyright 2026 Keith Adler
 
 This product is licensed under the Apache License, Version 2.0.
+
+The .mm files tenet-zfc writes are translations of Lean 4 declarations into
+Metamath, changed from their originals. Each says so in a "Source and license"
+comment at its top.
+
+- Lean core (https://github.com/leanprover/lean4) and Mathlib
+  (https://github.com/leanprover-community/mathlib4) are Copyright their
+  respective authors and licensed under the Apache License, Version 2.0. The
+  authors of each declaration are named in the header of the Lean file that
+  declares it. Translated outputs carry those licenses with them.
+- set.mm (https://github.com/metamath/set.mm), which the outputs include and
+  build on, is in the public domain (CC0 1.0).
+- The test fixtures in tests/fixtures are exports of Lean declarations (see
+  tests/fixtures/README.md) and are under the licenses of the Lean code they
+  come from.
