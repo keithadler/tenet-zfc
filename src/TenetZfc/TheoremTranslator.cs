@@ -1595,6 +1595,10 @@ public sealed partial class Model
                 return m.P;
             }
         }
+        if (IsChoiceHyp(h))
+        {
+            throw new ChoiceNeeded();
+        }
         throw new Refused($"no hypothesis {h}");
     }
 
@@ -1651,8 +1655,7 @@ public sealed partial class Model
             return new Typed(ir, ity, _ops.InstantiateLevels(rk.Type, rk.LevelParams, k.Levels));
         }
         (string label, string ty) = ConstTyLemma(k.Name);
-        Proof inst = ApplyId(label, S(("U", "U")));
-        Proof r = _d.Syl(Hyp(c.Ph, UHyp) ?? throw new Refused("no universe hypothesis"), inst);
+        Proof r = CiteTy(c.Ph, label);
         ConstInfo ci = env.Find(k.Name)!;
         return new Typed(r, ty, _ops.InstantiateLevels(ci.Type, ci.LevelParams, k.Levels));
     }
@@ -1670,7 +1673,22 @@ public sealed partial class Model
         }
         try
         {
-            return ConstTyLemmaCore(n);
+            try
+            {
+                return ConstTyLemmaCore(n, UHyp);
+            }
+            catch (ChoiceNeeded)
+            {
+                // Its proof goes through choice's well-ordering: the lemma assumes W and W We U. ran U as well.
+                try
+                {
+                    return ConstTyLemmaCore(n, ChoiceBase);
+                }
+                catch (ChoiceNeeded)
+                {
+                    throw new Refused($"typing {n} needs choice's well-ordering in a step that doesn't carry it yet");
+                }
+            }
         }
         catch (Refused)
         {
@@ -1684,25 +1702,21 @@ public sealed partial class Model
         }
     }
 
-    private (string Label, string Ty) ConstTyLemmaCore(Name n)
+    /// <param name="baseHyp">UHyp, or <see cref="ChoiceBase"/> when the proof goes through choice's well-ordering:
+    /// a constant that depends on choice is ( ( lean.c ` U ) ` W ), and typing Classical.choice needs W We U. ran U.</param>
+    private (string Label, string Ty) ConstTyLemmaCore(Name n, string baseHyp)
     {
         ConstInfo ci = env.Find(n) ?? throw new Refused($"{n} is not in the export");
         EnsureTowerLemmas();
-        var c = new PCtx { Ph = UHyp };
+        var c = new PCtx { Ph = baseHyp };
         Expr self = t.Const(n, ci.LevelParams.Select(p => t.Param(p)).ToArray());
         string text = TrIn(c, self);
-        if (Token(n) is string ctok && _choiceDependent.Contains(ctok))
-        {
-            // Its value takes choice's well-ordering of the tower's union (ModelBuiltins.cs); a theorem would need it,
-            // and W We U. ran U, among its hypotheses.
-            throw new Refused($"{n} depends on Classical.choice; theorems through choice aren't in the translator yet");
-        }
         string ty = TrIn(c, ci.Type);
         if (pr.Database.Statements.TryGetValue($"lean-ty-{LabelOf(n)}", out Statement? inLibrary))
         {
             // A library the database was read with has this lemma: cite it. This is what a library is for: a typing
             // lemma of a theorem is that theorem proved through the model, and every chunk proved it again.
-            if ($"{inLibrary.Expr}" != $"|- ( {UHyp} -> {text} e. {ty} )")
+            if ($"{inLibrary.Expr}" != $"|- ( {UHyp} -> {text} e. {ty} )" && $"{inLibrary.Expr}" != $"|- ( {ChoiceBase} -> {text} e. {ty} )")
             {
                 throw new Refused($"the library's {inLibrary.Label} states something else than {n}'s type here");
             }
@@ -1846,6 +1860,9 @@ public sealed partial class Model
                     p = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", text), ("B", Rhs(unfold)), ("C", ty)), unfold, inMap);
                     break;
                 }
+            case ConstKind.Axiom when BaseName(n) == "Classical.choice" && text != "(/)":
+                p = ChoiceTyping(c, n, ci, ty);   // the least element in W, given W We U. ran U
+                break;
             case ConstKind.Axiom when BaseName(n) == "Quot.sound":
                 // A proof: under its binders, the two classes are equal (QuotTyping.cs).
                 p = IntroPiProp(c, ci.Type, (d, body) => QuotSoundHolds(d, body));
@@ -1867,7 +1884,118 @@ public sealed partial class Model
     {
         Statement dfa = pr.Database["df-" + LabelPart(tok)];
         Proof df = pr.Apply(dfa.Label, dfa.Hyps.Where(h => h.Kind == 'f').ToDictionary(h => h.Var!, h => h.Var!));
-        return Beta(ph, df, UniverseVar, UniverseDomain, _values[tok], "U", Hyp(ph, UHyp) ?? throw new Refused("no universe hypothesis"), tok);
+        Proof cur = Beta(ph, df, UniverseVar, UniverseDomain, _values[tok], "U", Hyp(ph, UHyp) ?? throw new Refused("no universe hypothesis"), tok);
+        if (!_choiceDependent.Contains(tok))
+        {
+            return cur;
+        }
+        // A constant that depends on choice is ( ( lean.c ` U ) ` W ) wherever it occurs (ModelBuiltins.cs): one more
+        // step, through the well-ordering's layer ( v e. ~P ( U. ran U X. U. ran U ) |-> … ), at W.
+        string val = Rhs(cur);
+        SyntaxTree m = pr.Parse("class", val.Split(' ')) ?? throw new Refused($"does not parse: {val}");
+        if (m.Rule.Label != "cmpt")
+        {
+            throw new Refused($"{tok} depends on choice, but its value at U isn't a map over well-orderings: {val}");
+        }
+        string x = pr.Render(m.Children[0]), dom = pr.Render(m.Children[1]), body = pr.Render(m.Children[2]);
+        if ($"W e. {dom}" != WSubHyp)
+        {
+            throw new Refused($"{tok}'s well-ordering layer ranges over {dom}, not as {WSubHyp} says");
+        }
+        Proof cong = pr.Apply("fveq1d", S(("ph", ph), ("A", "W"), ("F", $"( {tok} ` U )"), ("G", val)), cur);
+        Proof beta = Beta(ph, pr.Apply("eqid", S(("A", val))), x, dom, body, "W", ChoiceHyp(ph, WSubHyp), val);
+        return _d.Trans(cong, beta);
+    }
+
+    // ---- choice's well-ordering in theorems -------------------------------------------------------------------
+
+    /// <summary>
+    /// A proof needs choice's well-ordering, W e. ~P ( U. ran U X. U. ran U ) or W We U. ran U, and its hypotheses
+    /// don't have it. Not a <see cref="Refused"/>, so that no fallback catches it: <see cref="ConstTyLemma"/> and
+    /// <see cref="ProveTheorem(ConstInfo)"/> catch it and prove again under <see cref="ChoiceBase"/>.
+    /// </summary>
+    private sealed class ChoiceNeeded() : Exception("needs choice's well-ordering among the hypotheses");
+
+    /// <summary>W is a well-ordering's graph on the tower's union: the domain of a choice-dependent constant's layer.</summary>
+    private string WSubHyp => $"W e. ~P ( {WellOrdered("U")} X. {WellOrdered("U")} )";
+
+    /// <summary>W well-orders the tower's union, which choice needs to pick an element (ChoiceSpec).</summary>
+    private string WWeHyp => $"W We {WellOrdered("U")}";
+
+    /// <summary>The hypotheses of a lemma or theorem that goes through choice: ( ( U e. lean.-tower /\ W e. … ) /\ W We … ).</summary>
+    private string ChoiceBase => Conj([UHyp, WSubHyp, WWeHyp]);
+
+    private bool IsChoiceHyp(string h) => h == WSubHyp || h == WWeHyp || h == ChoiceBase;
+
+    /// <summary>( ph -> h ) for one of choice's hypotheses, or <see cref="ChoiceNeeded"/>.</summary>
+    private Proof ChoiceHyp(string ph, string h) => Hyp(ph, h) ?? throw new ChoiceNeeded();
+
+    /// <summary>
+    /// ( ph -> c's text e. c's type ) from lean-ty-c, whose hypothesis is U e. lean.-tower, or <see cref="ChoiceBase"/>
+    /// when typing c went through choice.
+    /// </summary>
+    private Proof CiteTy(string ph, string label)
+    {
+        (string ante, _) = _d.Split(pr.Database[label].Expr);
+        Proof? h = Hyp(ph, ante);
+        if (h is null)
+        {
+            if (IsChoiceHyp(ante))
+            {
+                throw new ChoiceNeeded();
+            }
+            throw new Refused(ante == UHyp ? "no universe hypothesis" : $"no hypothesis {ante} for {label}");
+        }
+        return _d.Syl(h.Value, ApplyId(label, S(("U", "U"))));
+    }
+
+    /// <summary>
+    /// The text a constant applied to arguments starts from, given ConstApp's arguments: ( lean.c ` U ), or
+    /// ( ( lean.c ` U ) ` W ) for a constant that depends on choice, whose first argument is then W (dropped).
+    /// </summary>
+    private (string F, List<string> Args) HeadText(Name head, List<string> cargs)
+    {
+        string tok = Token(head)!;
+        if (!_choiceDependent.Contains(tok))
+        {
+            return ($"( {tok} ` U )", cargs);
+        }
+        if (cargs.Count == 0 || cargs[0] != "W")
+        {
+            throw new Refused($"{head} depends on choice, but is applied to {(cargs.Count == 0 ? "nothing" : cargs[0])}, not W");
+        }
+        return ($"( ( {tok} ` U ) ` W )", cargs.Skip(1).ToList());
+    }
+
+    /// <summary>
+    /// lean-ty-Classical.choice.{k}: ( ( lean.Classical.choice ` U ) ` W ) is in ⟦(α : Sort k) → Nonempty α → α⟧. At
+    /// α and h it is the least element of α in W, which is in α by choice's spec (ModelBuiltins.cs, ChoiceSpec),
+    /// written once as lean-Classical.choice.uk-spec, as define writes it.
+    /// </summary>
+    private Proof ChoiceTyping(PCtx c, Name n, ConstInfo ci, string ty)
+    {
+        string tok = Token(n)!;
+        Proof unfold = DeltaEq(c.Ph, tok);   // ( ( lean.Classical.choice ` U ) ` W ) = ( x e. … |-> ( y e. … |-> … ) )
+        string spec = $"lean-{LabelOf(n)}-spec";
+        if (!pr.Database.Statements.ContainsKey(spec))
+        {
+            var (stmt, proof, _) = ChoiceSpec(n);
+            EmitLemma(spec, $"{n} picks an element of a nonempty type, given a well-ordering W of the universes' union.", (proof, stmt));
+        }
+        Proof inMap = MapMem(c, Rhs(unfold), ci.Type, ty, 2, (d, body, bodyLean, target) =>
+        {
+            var vs = d.Binders.TakeLast(2).ToList();
+            string[] args = ["W", vs[0], vs[1]];
+            (Proof eqB, _, _) = Unfold(d.Ph, tok, args, (i, dom) => i == 0 ? ChoiceHyp(d.Ph, $"W e. {dom}") : HypIn(d, $"{args[i]} e. {dom}"));
+            string app = Lhs(eqB);
+            if (Rhs(eqB) != body)
+            {
+                throw new Refused($"{n} at its arguments unfolds to {Rhs(eqB)}, not {body}");
+            }
+            Proof holds = UseLemma(d, spec, app, target);
+            return pr.Apply("eqeltrrd", S(("ph", d.Ph), ("A", app), ("B", body), ("C", target)), eqB, holds);
+        });
+        return pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", Lhs(unfold)), ("B", Rhs(unfold)), ("C", ty)), unfold, inMap);
     }
 
 
@@ -2261,12 +2389,33 @@ public sealed partial class Model
     /// <summary>The theorem's statement with its leading binders opened as hypotheses, and its proof.</summary>
     public (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm)
     {
+        try
+        {
+            return ProveTheorem(thm, choice: false);
+        }
+        catch (ChoiceNeeded)
+        {
+            // Its proof goes through choice: W e. ~P ( U. ran U X. U. ran U ) and W We U. ran U join the hypotheses,
+            // as the output's header says. ZFC proves such a W exists (weth).
+            try
+            {
+                return ProveTheorem(thm, choice: true);
+            }
+            catch (ChoiceNeeded)
+            {
+                throw new Refused($"{thm.Name} needs choice's well-ordering in a step that doesn't carry it yet");
+            }
+        }
+    }
+
+    private (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm, bool choice)
+    {
         _typing.Reduce = LeanWhnf;
         EnsureTowerLemmas();
-        var c = new PCtx { Ph = UHyp };
+        var hyps = choice ? new List<string> { UHyp, WSubHyp, WWeHyp } : new List<string> { UHyp };
+        var c = new PCtx { Ph = Conj(hyps) };
         Expr ty = thm.Type, proof = thm.Value!;
         int k = 0;
-        var hyps = new List<string> { UHyp };
         var pending = new List<(ulong Id, string Hyp)>();
         while (ty is Binder { IsPi: true } b)
         {
