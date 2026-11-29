@@ -142,10 +142,17 @@ public sealed partial class Model
             ["f", "n"], "universe towers: increasing omega-sequences of Grothendieck universes, the first containing omega");
     }
 
-    /// <summary>In the lowered tower, define the witness lean.-wit once (<see cref="TowerWitness"/>).</summary>
+    /// <summary>
+    /// In the lowered tower, define the witness lean.-wit once (<see cref="TowerWitness"/>), with the tower's own lemmas
+    /// (lean-tw-…, lean-wu-w, lean-wu-r), which discharging cites: an output of definitions alone may not have needed them.
+    /// </summary>
     public void EnsureWitness()
     {
         EnsureTower();
+        if (lowered)
+        {
+            EnsureTowerLemmas();
+        }
         if (lowered && !_values.ContainsKey(TowerWitness.Wit))
         {
             EmitRaw(t.Of("-wit"), TowerWitness.Wit, TowerWitness.Definiens, ["n"],
