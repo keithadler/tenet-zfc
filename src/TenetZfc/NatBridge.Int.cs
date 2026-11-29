@@ -146,7 +146,7 @@ public sealed partial class NatBridge
             Proof sn = Imp(h, "snidg", [Lift(h, tvx)]);
             Proof ex = Imp(h, "rspcev", [ha, sn], closed: [SubBi(x, "A", $"{tv} e. {{ {tup(x)} }}")]);
             Proof inU = Use("sylibr", ex, UseS("eliun", [("A", tv), ("x", x), ("B", Nat), ("C", $"{{ {tup(x)} }}")]));
-            Proof inUn = Use("sylibr", Use(orc, inU), UseS("elun", [("A", tv), ("B", u1), ("C", u2)]));
+            Proof inUn = Use("sylibr", UseS(orc, [("ch", $"{tv} e. {(orc == "orcd" ? u2 : u1)}")], inU), UseS("elun", [("A", tv), ("B", u1), ("C", u2)]));
             Proof inInt = Use("eleqtrrd", inUn, Imp(h, "lean-Int-eq", [hu]));
             Thm(label, "A constructor's value is in the model's Int.", Use("eqeltrrd", Symm(Imp(h, ctorEq, [hu, ha])), inInt));
         }
@@ -181,7 +181,7 @@ public sealed partial class NatBridge
             Proof hu = Hyp(h, $"U e. {D}"), ha = Hyp(h, $"A e. {Nat}");
             string c = isNeg ? NegS("A") : OfN("A"), tv = isNeg ? Tup1("A") : Tup0("A");
             Proof mem = Imp(h, isNeg ? "lean-int-negsuccel" : "lean-int-ofnatel", [hu, ha]);
-            Proof cv = Lift(h, Use("ifex", Fvex(F, P1(c)), UseS("negex", [("A", $"( {Fv(P2(c))} + 1 )")])));
+            Proof cv = Lift(h, UseS("ifex", [("ph", $"( 1st ` {c} ) = (/)")], Fvex(F, P1(c)), UseS("negex", [("A", $"( {Fv(P2(c))} + 1 )")])));
             Proof fv = UseS("fvmptd3", [("F", Gi)], UseS("eqid", [("A", Gi)]), SubEq("x", c, GBody("x")), mem, cv);
             Proof ce = Imp(h, isNeg ? "lean-int-negsucceq" : "lean-int-ofnateq", [hu, ha]);
             Proof toT = Ce(ProofKit.Replace(GBody(c), c, "Y"), ce);
@@ -307,7 +307,7 @@ public sealed partial class NatBridge
         Proof notGe = Use("mpbid", lt, Use("ltnled", gnRe, Lift(d, Use("0re"))));          // -. 0 <_ G xn
         string eq = $"{Iv("A")} = {Iv("B")}";
         string e = $"( {d} /\\ {eq} )";
-        Proof geE = Use("adantr", ge);
+        Proof geE = UseS("adantr", [("ch", eq)], ge);
         Proof eqE = Hyp(e, eq);
         Proof bad = swapped ? Use("breqtrrd", geE, eqE) : Use("breqtrd", geE, eqE);   // 0 <_ G xn
         Proof notEq = Use("mtand", notGe, bad);
@@ -452,6 +452,18 @@ public sealed partial class NatBridge
         Add("lean-int-snn-le-rhs", "Int.subNatNat_of_le's right side, ↑(m - n), unfolded to ofNat (Nat.sub m n).", ls, lp, Required(lp));
         var (gs, gp) = tt.ProveDefEq([natT, natT], v => { var e = Conclusion(ops, tt.Type0("Int.subNatNat_of_lt"), v); return (e[2], t.App(negSucc, t.App(pred, t.App(t.App(nsub, v[1]), v[0])))); });
         Add("lean-int-snn-lt-rhs", "Int.subNatNat_of_lt's right side unfolded to negSucc (pred (Nat.sub n m)).", gs, gp, Required(gp));
+        Expr snnC = tt.Const0("Int.subNatNat"), succC = tt.Const0("Nat.succ");
+        foreach (var (thm, lbl) in new[] { ("Int.subNatNat_of_le", "lean-int-snn-le-lhs"), ("Int.subNatNat_of_lt", "lean-int-snn-lt-lhs") })
+        {
+            var (xs, xp) = tt.ProveDefEq([natT, natT], v => { var e = Conclusion(ops, tt.Type0(thm), v); return (e[1], t.App(t.App(snnC, v[0]), v[1])); });
+            Add(lbl, $"{thm}'s left side, subNatNat m n.", xs, xp, Required(xp));
+        }
+        {
+            var (xs, xp) = tt.ProveDefEq([natT], v => { var e = Conclusion(ops, tt.Type0("Nat.succ_pred_eq_of_pos"), v); return (e[1], t.App(succC, t.App(pred, v[0]))); });
+            Add("lean-nat-succpred-lhs", "Nat.succ_pred_eq_of_pos's left side, succ (pred n).", xs, xp, Required(xp));
+            var (ys, yp) = tt.ProveDefEq([natT], v => { var e = Conclusion(ops, tt.Type0("Nat.succ_pred_eq_of_pos"), v); return (e[2], v[0]); });
+            Add("lean-nat-succpred-rhs", "Nat.succ_pred_eq_of_pos's right side, n.", ys, yp, Required(yp));
+        }
 
         string h = $"( U e. {D} /\\ ( A e. {Nat} /\\ B e. {Nat} ) )";
         string fA = Fv("A"), fB = Fv("B");
@@ -464,7 +476,7 @@ public sealed partial class NatBridge
             Proof ctx = Use("jca", Use("jca", hu, ha), hb);
             Proof hle = Use("mpbird", Hyp(c, c0), Imp(c, "lean-nat-le", [hu, Use("jca", hb, ha)]));
             Proof inEq = Imp(c, "lean-thm-Int.subNatNat_of_le", [Use("jca", ctx, hle)]);
-            Proof dl = _k.Refl(c, snnAB), dr = Imp(c, "lean-int-snn-le-rhs", [ctx]);
+            Proof dl = Imp(c, "lean-int-snn-le-lhs", [ctx]), dr = Imp(c, "lean-int-snn-le-rhs", [ctx]);
             Proof sIn = Mem(c, SubOf("A", "B"), hu);
             Proof eq = EqHoldsIn(c, inEq, dl, dr, Imp(c, "lean-int-snnel", [ctx]), Imp(c, "lean-int-ofnatel", [hu, sIn]), Imp(c, "lean-int-ty", [hu]), hu);
             Proof sub = Imp(c, "lean-nat-sub", [hu, Use("jca", ha, hb)]);
@@ -483,7 +495,7 @@ public sealed partial class NatBridge
             string x = SubOf("B", "A"), px = $"( ( lean.Nat.pred ` U ) ` {x} )";
             Proof xIn = Mem(c, x, hu);
             Proof pIn = Imp(c, "lean-nat-predel", [hu, xIn]);
-            Proof dl = _k.Refl(c, snnAB), dr = Imp(c, "lean-int-snn-lt-rhs", [ctx]);
+            Proof dl = Imp(c, "lean-int-snn-lt-lhs", [ctx]), dr = Imp(c, "lean-int-snn-lt-rhs", [ctx]);
             Proof eq = EqHoldsIn(c, inEq, dl, dr, Imp(c, "lean-int-snnel", [ctx]), Imp(c, "lean-int-negsuccel", [hu, pIn]), Imp(c, "lean-int-ty", [hu]), hu);
             // F x = F B - F A, and 0 < F x.
             Proof ab = Use("ltled", aRe, bRe, abLt);
@@ -498,7 +510,8 @@ public sealed partial class NatBridge
             Proof hpos = Use("mpbird", Use("mpbird", pos, UseS("breq12d", [("R", "<")], f0, fx)), ltIff);
             Proof inEq2 = Imp(c, "lean-thm-Nat.succ_pred_eq_of_pos", [Use("jca", Use("jca", hu, xIn), hpos)]);
             string sp = Succ(px);
-            Proof eq2 = EqHoldsIn(c, inEq2, _k.Refl(c, sp), _k.Refl(c, x), Imp(c, "lean-nat-succel", [hu, pIn]), xIn, Imp(c, "lean-ty-Nat", [hu]), hu);
+            Proof eq2 = EqHoldsIn(c, inEq2, Imp(c, "lean-nat-succpred-lhs", [hu, xIn]), Imp(c, "lean-nat-succpred-rhs", [hu, xIn]),
+                Imp(c, "lean-nat-succel", [hu, pIn]), xIn, Imp(c, "lean-ty-Nat", [hu]), hu);
             Proof fsp = Trans(Symm(Imp(c, "lean-nat-fsucc", [hu, pIn])), Ce(Fv("Y"), eq2), fx);       // F ( pred x ) + 1 = F B - F A
             Proof g = Trans(Ce(Iv("Y"), eq), Imp(c, "lean-int-gnegsucc", [hu, pIn]), Ce("-u Y", fsp),
                 Imp(c, "negsubdi2", [Imp(c, "recn", [bRe]), Imp(c, "recn", [aRe])]));
