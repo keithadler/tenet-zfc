@@ -9,7 +9,7 @@ namespace TenetZfc;
 /// membership in its Π-type: ixpfn or elmapfn), and the bodies convert under the binder (mpteq2dva). Nested λs
 /// (λ z w, f z w) take the step once per binder.
 /// </summary>
-public sealed partial class TheoremTranslator
+public sealed partial class Model
 {
     /// <summary>( ph -> ⟦lam⟧ = ⟦f⟧ ), or null when f's type isn't a function type on the λ's domain.</summary>
     private Proof? EtaConv(PCtx c, Binder lam, Expr f)
