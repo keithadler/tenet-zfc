@@ -31,14 +31,15 @@ public sealed partial class Model
             {
                 return _propRec[k.Name] = SubstRecLemma(k, rec, ind, iname);
             }
-            catch (Refused e) when (e.Message.Contains("condition isn't equalities") && ind.NumIndices == 0)
+            catch (Refused e) when (e.Message.Contains("condition isn't equalities"))
             {
                 // Not an equality (Exists, Nonempty): its condition is the constructor's one case, E. z e. D … ψ, so
-                // eliminate it as a case analysis with one case (PropCasesRecLemma: rexlimdva over the fields).
+                // eliminate it as a case analysis with one case (PropCasesRecLemma: rexlimdva over the fields). With
+                // indices (Int.NonNeg: E. n e. Nat v = ofNat n) ψ is their equalities, and the case rewrites along them.
                 return _propRec[k.Name] = PropCasesRecLemma(k, rec, ind, iname);
             }
         }
-        if (IsProposition(ind) && ind.Ctors.Length >= 2 && !ind.IsRec && ind.NumIndices == 0)
+        if (IsProposition(ind) && ind.Ctors.Length >= 2 && !ind.IsRec)
         {
             return PropCasesRecLemma(k, rec, ind, iname);
         }
