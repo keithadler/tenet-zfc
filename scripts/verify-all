@@ -3,7 +3,8 @@
 # are listed in chunk-NNNN.mmj2-long, and left to the other two):
 #   - metamath-exe: every lean-* proof (set.mm's own proofs are checked once, elsewhere), no ?Error line;
 #   - mmverify.py: every proof from the chunk's first $p on, exit status 0;
-#   - scripts/check-definitions: mmj2's definitionCheck on every df-lean.* definition.
+#   - scripts/check-definitions: mmj2's definitionCheck on every df-lean.* definition of the chunk's own (a library's
+#     definitions were checked where it was built, and aren't checked again with each chunk).
 # Writes verify-all.tsv in the output folder, one line per chunk, and prints the totals. Chunks already checked
 # (chunk-NNNN.verify newer than chunk-NNNN.mm) are not checked again. Exits 1 if any chunk failed, wasn't checked, or
 # there are no chunks at all; 2 if it couldn't run.

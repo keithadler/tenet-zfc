@@ -731,7 +731,7 @@ Constants that take W: Classical.choice.{1}, Classical.propDecidable.
 
 **Checked:** CI translates `axioms.ndjson` in the tower (`propext`, `Quot.{1}`, `Quot.mk.{1}`, `Quot.ind.{1}`, `Quot.lift.{1,1}` with its computation rule, `Quot.{0}`, `Quot.lift.{0,1}`, `Classical.choice.{1}` with its spec, `Classical.choose.{1}`, `Classical.propDecidable`), and the one-universe version beside it for comparison. Both outputs, and the quotient theorems, pass metamath-exe, mmverify.py and `scripts/check-definitions`.
 
-**Not yet:** a theorem whose proof uses choice. The translator would need a well-ordering hypothesis in the theorem's statement.
+**Theorems through choice** were refused until [Choice in theorems](#choice-in-theorems-built) below: they now carry `W` and `W We U. ran U` as hypotheses.
 
 **`model-survey` in the tower, after this change:** on Lean 4.36's `Init`, **14,091 of 17,590 definitions** translate with everything they use. No definition stops at a quotient or at `Classical.choice` any more; before, 95 were counted first under those two reasons. The earlier figure, 14,105, was measured before the refusal of definitions too large for mmj2's definition check (from the Init-wide run), which now stops at least 105 among the 25 most common reasons. So the two runs aren't on the same code, and the difference isn't attributed to this change. The first reasons now:
 
@@ -1069,7 +1069,7 @@ The whole run again, on `main` at `6203d88`, on GitHub's runners (`.github/workf
 | | Count |
 |---|---|
 | Chunks translated and checked | 40 of 40 |
-| Chunks passing all three checkers | 39 at the run; 40 with the fix below |
+| Chunks passing all three checkers | 39 at the run; 40 with the fix below (run 46191428905, below) |
 | Definitions translated with verified equations | **17,329 of 17,590 (98.5%)** |
 | Constructors, recursors, inductive types, opaque constants | 824 of 828, 607 of 608, 605 of 606, 253 of 253 |
 | Equations emitted and verified | 19,618 |
@@ -1086,11 +1086,56 @@ The whole run again, on `main` at `6203d88`, on GitHub's runners (`.github/workf
 | Depends on `Classical.choice` in a computation rule or a packed helper | 5 |
 | Out of memory (`Lean.Grind.Semiring.mk` and two others) | 3 |
 | `Acc.rec`'s and `Acc.below.rec`'s computation rules | 2 |
-| `simproc` macro rules (`Lean.Parser._aux_Init_Simproc…`), one each | 10 |
+| `simproc` macro rules (`Lean.Parser._aux_Init_Simproc…`), one each: too large for mmj2 too, miscounted (see the re-total below) | 10 |
 
 **Chunk 31's mmj2 error, found and fixed.** metamath-exe and mmverify.py accepted chunk 31; mmj2's `definitionCheck` stopped with "A-PR-0016 Programmer Error! … convertRPNToFormula() failed … proof incomplete". The macro was checking `df-lean.Lean.Grind.Config.noConfusionType.u0`, whose definiens uses 149 distinct set variables. To show a dummy variable is bound, the macro builds a justification theorem with every dummy renamed to an unused set variable (`getUnusedDummyVar`). The file declared 150 set variables (set.mm's 26 and 124 of its own), so the renaming ran out and passed mmj2 an incomplete formula. Now the output declares spares: when it first uses `xxN`, it declares up to `xx(2N+26)`, each a `$v` and a `$f`, which add no axiom. Chunk 31, translated again on this machine, passes all three checkers: 516 theorems; mmj2 took 67 s.
 
-**Follow-up:** the 256 definitions too large for mmj2, by splitting long steps into lemmas; the witness `$d` refusals; `Acc.rec`'s computation rule.
+**Re-totalled with the fixed script, and chunk 31 checked in a run (28 November, Task B, #54).** The counts above were totalled before #17 fixed `scripts/summarize-all`, which could count a theorem in a failed chunk as verified. Totalled again by the fixed script, the run above (46067008499, whose artifacts are still downloadable) gives 16,865 definitions with verified equations, 19,119 equations and 655 computation rules: chunk 31 failed mmj2 in that run, so none of its theorems count. The whole run again on `main` at `29d5b5f` ([run 46191428905](https://github.com/keithadler/tenet-zfc/actions/runs/46191428905), same settings, 31 minutes of wall time) settles it: **all 40 chunks pass all three checkers, chunk 31 included** (mmj2's `definitionCheck` 172 s on it), and the fixed script counts:
+
+| | Count |
+|---|---|
+| Definitions translated with verified equations | **17,329 of 17,590 (98.5%)** |
+| Constructors, recursors, inductive types, opaque constants | 824 of 828, 607 of 608, 605 of 606, 253 of 253 |
+| Equations emitted and verified | 19,618 of 19,618 |
+| Computation rules verified | 670 of 670; 134 need none (into Prop); 17 refused; 3 errors |
+| Proofs too long for mmj2's proof verifier (checked by the other two) | 13 (`Lean.ParserDescr`'s computation rules) |
+| Theorems a checker rejected | 0 |
+| Output | 169.3 MiB; metamath-exe 118 s, mmverify.py 587 s, mmj2 7,170 s summed over chunks; translation 4,561 s summed over constants |
+
+The reasons, counted again: the "simproc macro rules" in the table above are refusals for size too. Their names contain `(_):=`, and `summarize-all` stripped everything from the first parenthesis as a detail, so each counted as a reason of its own; it now strips only a trailing ` (…)`. So **266 constants are too large for mmj2's definition check** (260 definitions, 4 constructors, a recursor and an inductive type), and the 261 definitions not translated are those 260 and `Lean.Order.Example.find` (choice inside a packed helper). Of the 266, **89 are over the limit themselves**; the other 177 only use one of those 89 (43 use `String.Slice.PosIterator.instIteratorSubtypePosNeEndPosOfPure`, 24 `ForwardSliceSearcher.buildTable.go._unary`). The 89 have 15,649 to 3,941,831 symbols, median 27,601; 45 are under 30,000. The computation rules not proved are the 11 witness refusals, the 3 out of memory, the 2 of `Acc`, and 5 that depend on choice (17 refused and 3 errors in the table).
+
+**Follow-up:** the 266 constants too large for mmj2 (89 of them over the limit themselves); the witness `$d` refusals; the out-of-memory computation rules; `Acc.rec`'s computation rule.
+## Init's definitions: the leftovers (built, Task B, #54)
+
+What the complete run left, item by item. Each fix has a fixture refused on `main`, a CI step, and all three checkers.
+
+**1. A witness's variable in the hypotheses: 11 computation rules, fixed.** A structure whose fields are propositions with an existential (`Equivalence.mk`, `LawfulFunctor.mk`, `LawfulApplicative.mk`, `LawfulBEq.mk`, `LawfulMonad.mk`, `LawfulMonadAttach.mk`, `Std.IsPreorder.mk`, `Std.IsPartialOrder.mk`, `Std.LawfulEqCmp.mk`, `Std.TransCmp.mk`, `ForwardSliceSearcher.IsTable.mk`) has a computation rule whose major premise is `(/)` in a disjunction of cases, proved by `rspcedvd` with `(/)` as each witness. `rspcedvd` needs the witness's variable disjoint from the context, and a field's hypothesis, found up to renaming, may bind the same letter: the rule was refused ("the witness's variable z occurs in the hypotheses"). `ProveWff` now renames the variable apart, as #28 did for theorems: a letter in neither the context nor the formula, `cbvrexvw` for the equivalence, the renamed formula proved, and `biimpri` back. All 11, translated on a runner ([probe run 46196181675](https://github.com/keithadler/tenet-zfc/actions/runs/46196181675)), pass metamath-exe, mmverify.py and mmj2. Fixture: `tests/fixtures/witness.ndjson` (five of them, cut from Init's export by `scripts/subset-export`), with a CI step that requires each `lean-…-iota`.
+
+**2. Out of memory: 3 computation rules, fixed.** `Lean.Grind.Semiring.mk`, `Lean.Meta.Simp.Config.mk` and `Lean.Grind.Config.mk` are structures with 21, 32 and 48 fields. Their equations were proved; their computation rules ran a 16 GB runner out of memory. A probe on a runner reproduced it (`Simp.Config.mk`: 13.6 GB after 45 s, then the runtime's "Out of memory" abort, with no managed exception). The cause: a structure's rule is proved under a context with one hypothesis per field, so every step carries the syntax of an O(n)-conjunct formula, and each field's projection costs steps in proportion to its depth. The rule as a flat list of steps grows as about the fourth power of the fields, while the number of distinct rule applications grows as about the square:
+
+| Constructor | Fields | Rule applications | Steps written flat |
+|---|---|---|---|
+| `Lean.Meta.ApplyConfig.mk` | 4 | 1,208 | 141,971 |
+| `Lean.Meta.Command.ReduceConfig.mk` | 7 | 3,750 | 967,050 |
+| `Lean.Try.Config.mk` | 9 | 7,003 | 2,586,169 |
+| `Lean.Meta.DSimp.Config.mk` | 16 | | 30,018,567 |
+| `Lean.Grind.Semiring.mk` | 21 (and a parameter) | | 595,474,979 |
+| `Lean.Meta.Simp.Config.mk` | 32 | | 736,564,886 |
+| `Lean.Grind.Config.mk` | 48 | | 5,074,020,183 |
+
+`theorem` already shares subproofs (`SharedProofs`, `Prover.Sharing`): a repeated subproof, a long syntax proof above all, is one step wherever it is used, and the compressed writer works from the shared proof. `define` and `define-all` built flat lists of steps, hence the memory. They now share subproofs too when they write compressed proofs (the default; `--uncompressed` keeps flat proofs), and the `.tsv` and the console still report the flat size. On a runner: `Semiring.mk` 29 s and 2.0 GB, `Simp.Config.mk` 22 s and 0.8 GB, `Grind.Config.mk` 1 min 57 s and 2.3 GB; their outputs are 236 to 497 kB, and each passes all three checkers (metamath-exe in about 5 s: it checks a compressed proof's repeated subproofs once). `DSimp.Config.mk`, which translated before, went from 42 s to 3 s. Fixture: `tests/fixtures/simpconfig.ndjson` (`Simp.Config.mk`), with a CI step that fails past 4 GB.
+
+**3. Too large for mmj2's definition check: 266 constants, not fixed; why.** The limit is on a definition's body, not on a proof's steps: mmj2's `definitionCheck` proves `|- body = body'` for a copy with fresh dummy variables, and mmj2 can't hold an expression over 32,000 symbols, so the model refuses a body over 15,000 symbols (no mmj2 run parameter raises the limit; `mmj2.jar`'s run parameters were searched). Splitting long proof steps into lemmas, which the task suggested, doesn't touch it. Of the 266, 89 are over the limit themselves and 177 only use one of those; the 89 have 15,649 to 3,941,831 symbols (median 27,601; 45 under 30,000, 81 under 100,000). The largest are macro rules (`_aux_Init_Data_UInt_Lemmas___macroRules_commandDeclare_uint_theorems___1`, 3.9 million) whose bodies match a whole syntax tree, and string iterators and searchers, whose bodies inline instances. Bringing them under the limit means writing part of a body as a definition of its own, and that is a change to the model, not a local one:
+- the part usually mentions variables bound around it (a matcher's arms, a loop's state), so it can't be a closed constant; it would be a new class syntax with those set variables as arguments, `( lean.X.-p1 x y )`, defined by `df-…` (untested: whether mmj2's definition check accepts set-variable arguments that occur free in the definiendum);
+- every proof that unfolds the body (`Unfold`, the conversions, typing, `UnivMem`) reads it as set.mm syntax and would have to unfold the part where it occurs, by its `df-` and congruence;
+- the same part has to be cut the same way wherever a body is written again (monomorphized copies, libraries, chunks), or two chunks' definitions differ.
+
+So it is left, with the numbers above for whoever takes it: one cut per body would bring the 45 under 30,000 symbols within the limit, and with them every constant that only uses them.
+
+**4. `Acc.rec`'s and `Acc.below.rec`'s computation rules: left.** They wait on issue #48 (`Acc.rec`'s typing, the second machine's branch `claude/acc-least`), which isn't merged; its files weren't touched.
+
+**The run after these fixes:** the whole definitions run on this branch ([run 46196194158](https://github.com/keithadler/tenet-zfc/actions/runs/46196194158), same settings, 9 minutes of wall time). All 40 chunks pass all three checkers. **17,329 of 17,590 definitions** with verified equations (the 261 others: 260 too large for mmj2, and `Lean.Order.Example.find`), 19,618 equations, and **684 computation rules verified** (670 before; 134 need none; 6 refused: the 2 of `Acc` and 4 that depend on choice; **no errors**, 3 before). Sharing changed two more things: translation took 1,910 s summed over constants (4,561 s on `main`), and **no proof is too long for mmj2's proof verifier any more** (13 of `Lean.ParserDescr`'s computation rules were, and were checked only by the other two). mmj2 took 7,042 s summed over chunks. The run's `.tsv` capped `Lean.Grind.Config.mk`'s flat size at 2,147,483,647 steps; the counts are 64-bit now, and the probe measured 5,074,020,183.
+
 ## Theorems across Init (built: `theorem-all`; measured on a sample)
 
 Until now 28 hand-picked theorems went through the model. This section measures how many of `Init`'s 45,588 theorems do, ranks what stops the others, and fixes the cheapest blockers.
@@ -1268,3 +1313,23 @@ Proved chunk by chunk, the same lemmas were proved 46,083 times in the sample. `
 
 **To reproduce:** on a fresh Ubuntu 22.04 machine with enough memory for about 160 processes (`m7a.48xlarge`: 192 vCPUs, 768 GB), run `scripts/cloud/setup.sh <commit>`, then `scripts/cloud/run.sh 160 10 120 <first chunk> <last chunk>`. Each machine writes `/workspace/results.tgz`, and `scripts/summarize-all` totals the chunks. Watch memory: chunks of 50 grew to 10 GB per process. With 160 processes of chunks of 10, a machine went as low as 22 GB available, and a guard that paused new chunks below 40 GB kept it from swapping.
 
+## Choice in theorems (built)
+
+tasks2.md, Task A step 4. In the library sample (run 46156144290), 251 of 4,439 theorems stopped first at "… depends on Classical.choice; theorems through choice aren't in the translator yet": `Classical.propDecidable` 81, then `Std.Slice.toList` and the range types. The model has had choice since [step 5](#quotients-and-choice-in-the-tower-built): `Classical.choice.{k}` is the least element in a well-ordering `W` of the tower's union, a parameter, and a constant that depends on it is `( ( lean.c ` U ) ` W )`. Only the theorem translator refused it.
+
+**What changed** (`TheoremTranslator.cs`, `UniverseMembership.cs`):
+
+- **The hypotheses.** A typing lemma, or a theorem, whose proof goes through choice has two more hypotheses after the universe's, as definitions have the layer:
+  ```
+  ( ( U e. lean.-tower /\ W e. ~P ( U. ran U X. U. ran U ) ) /\ W We U. ran U )
+  ```
+  The first is the domain of the well-ordering's layer (the delta step of a choice-dependent constant goes through it at `W`), the second is what choice needs to pick an element. Every other lemma keeps `U e. lean.-tower` alone, so the library and the outputs of theorems that avoid choice don't change: `Classical.propComplete` (Diaconescu, but proved without choice's data) comes out exactly as on `main`.
+- **Which lemmas get them** is decided by the proof, not guessed: a lemma is proved under `U e. lean.-tower`, and if a step needs one of the two (a choice-dependent constant's delta step or typing lemma, or choice's spec), it is proved again under all three. The signal (`ChoiceNeeded`) is not a refusal, so no fallback can swallow it. A theorem is handled the same way.
+- **`Classical.choice.{k}` is typed** (`lean-ty-Classical.choice.u1`): at `α` and `h` it is the least element of `α` in `W`, which is in `α` by choice's spec, written into the output once as `lean-Classical.choice.u1-spec` (the theorem `define` already writes).
+- **Citing a lemma** uses the lemma's own hypothesis, and a constant that depends on choice, applied, is read as `( ( lean.c ` U ) ` W )` followed by its arguments.
+
+**Checked:** `tests/fixtures/choice.ndjson` (from `Choice.lean`) and CI's step "Prove theorems through choice, and verify": `choice_pick` (through `Classical.choice`), `nonempty_decidable`, `Classical.byContradiction` and `Classical.not_not` (through `Classical.propDecidable`), each refused on `main`, each proved with the two hypotheses; metamath-exe (no `?Error`), mmverify.py and `scripts/check-definitions` accept the output. On a probe run (46192339467), `Classical.byCases` and `Classical.not_forall` proved and passed all three checkers too, and each of the six took under 7 s on a runner. `Classical.choose_spec` and `Classical.epsilon_spec` get past choice and stop at `Subtype.{0}`'s typing: "no proof yet that ( y ` (/) ) is in the universe ( U ` (/) )", tasks2.md's item 3.
+
+**Not measured yet:** how many of the 251 now prove. As with #33, a theorem that gets past choice may stop at its next obstacle (the two above do). That count belongs to the next sample, taken on a library rebuilt from current `main` (tasks2.md item 8).
+
+**The trust story doesn't change:** no new axiom. A theorem through choice holds for every well-ordering `W` of the tower's union, and ZFC proves one exists (`weth`), as the output's header says.

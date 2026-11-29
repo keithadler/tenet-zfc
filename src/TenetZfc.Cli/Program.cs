@@ -126,6 +126,11 @@ if (args.Length >= 5 && args[0] == "define")
         denv = mono.Env;
     }
     var dpr = new TenetZfc.Metamath.Prover(TenetZfc.Metamath.Database.Read(args[2]));
+    // Shared subproofs (SharedProofs), as theorem does: a structure's computation rule repeats the syntax of a
+    // conjunction of one hypothesis per field in every step, so its flat proof grows as the fourth power of the
+    // fields and ran out of memory at 21 to 48 fields (Lean.Grind.Semiring.mk, docs/milestone3.md). The compressed
+    // output is written from the shared proof; --uncompressed keeps flat proofs.
+    dpr.Sharing = !uncompressed;
     var model = new Model(dt, denv, dpr, tower: !singleUniverse);
     var theorems = new TenetZfc.Metamath.Writer(Path.GetFileName(args[2]), "Lean definitions translated by tenet-zfc's model (docs/milestone3.md)", CompressAgainst(dpr.Database));
     var proved = new List<(string Label, TenetZfc.Metamath.Expr Statement, List<string> Proof, string[] Distinct, string Name)>();
@@ -141,7 +146,7 @@ if (args.Length >= 5 && args[0] == "define")
             name = $"{nm}";
             var (stmt, proof, distinct) = model.Equation(nm);
             proved.Add(($"lean-{Model.LabelOf(nm)}-eq", stmt, proof, distinct, $"The definitional equation of {name}."));
-            Console.WriteLine($"{name}: {stmt} ({proof.Count} proof steps)");
+            Console.WriteLine($"{name}: {stmt} ({dpr.Database.Shared.Size(proof)} proof steps)");
             string baseOf = System.Text.RegularExpressions.Regex.Replace(name, @"\.\{[0-9,]+\}$", "");
             if (baseOf == "Quot.lift" && QuotMkFor(dt, mono, name) is Name mkInst)
             {
@@ -149,14 +154,14 @@ if (args.Length >= 5 && args[0] == "define")
                 // with Quot.mk.{k}; at level 0 one of them is a proof and there is nothing to compute).
                 var (qstmt, qproof, qdistinct) = model.QuotLiftIota(nm, mkInst);
                 proved.Add(($"lean-{Model.LabelOf(nm)}-iota", qstmt, qproof, qdistinct, "The computation rule of the quotient: Quot.lift f h (Quot.mk r a) = f a."));
-                Console.WriteLine($"{name} (computation rule): {qstmt} ({qproof.Count} proof steps)");
+                Console.WriteLine($"{name} (computation rule): {qstmt} ({dpr.Database.Shared.Size(qproof)} proof steps)");
             }
             if (baseOf == "Classical.choice" && name != "Classical.choice.{0}")
             {
                 // Choice picks an element of α, given a well-ordering of the universe (of the tower's union).
                 var (cstmt, cproof, cdistinct) = model.ChoiceSpec(nm);
                 proved.Add(($"lean-{Model.LabelOf(nm)}-spec", cstmt, cproof, cdistinct, $"{name} picks an element of a nonempty type, given a well-ordering W of the universe{(singleUniverse ? "" : "s' union")}."));
-                Console.WriteLine($"{name} (picks an element): {cstmt} ({cproof.Count} proof steps)");
+                Console.WriteLine($"{name} (picks an element): {cstmt} ({dpr.Database.Shared.Size(cproof)} proof steps)");
             }
             if (denv.Find(nm)?.Kind == ConstKind.Constructor)
             {
@@ -165,7 +170,7 @@ if (args.Length >= 5 && args[0] == "define")
                 {
                     var (istmt, iproof, idistinct) = model.Iota(nm);
                     proved.Add(($"lean-{Model.LabelOf(nm)}-iota", istmt, iproof, idistinct, $"The computation rule of the recursor on {name}."));
-                    Console.WriteLine($"{name} (computation rule): {istmt} ({iproof.Count} proof steps)");
+                    Console.WriteLine($"{name} (computation rule): {istmt} ({dpr.Database.Shared.Size(iproof)} proof steps)");
                 }
                 catch (Model.Refused e) when (e.Message.Contains("only into Prop"))
                 {
@@ -180,7 +185,7 @@ if (args.Length >= 5 && args[0] == "define")
                 {
                     // "--" never occurs in an escaped name, so these labels can't meet a constructor's lean-c-iota.
                     proved.Add(($"lean-{Model.LabelOf(nm)}--{Model.LabelOf(ctor)}-iota", istmt, iproof, idistinct, $"The computation rule of {name} on {ctor}."));
-                    Console.WriteLine($"{name} on {ctor} (computation rule): {istmt} ({iproof.Count} proof steps)");
+                    Console.WriteLine($"{name} on {ctor} (computation rule): {istmt} ({dpr.Database.Shared.Size(iproof)} proof steps)");
                 }
             }
         }

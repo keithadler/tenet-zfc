@@ -217,6 +217,58 @@ public class TheoremTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    [VerifierFact("TENET_ZFC_SETMM", "TENET_ZFC_THEOREMS", "TENET_ZFC_METAMATH", "TENET_ZFC_MMVERIFY")]
+    public void TheoremsThroughChoiceAssumeTheWellOrderingAndVerify()
+    {
+        // Classical.choice is the least element in a well-ordering W of the tower's union, a parameter (docs/milestone3.md).
+        // A theorem whose proof goes through it, directly (choice_pick) or through a constant that depends on it
+        // (nonempty_decidable, by Classical.propDecidable), has W e. ~P ( U. ran U X. U. ran U ) and W We U. ran U
+        // among its hypotheses. Both were refused before: "… depends on Classical.choice".
+        if (SetMm is null || System.Environment.GetEnvironmentVariable("TENET_ZFC_THEOREMS") is null)
+        {
+            return;
+        }
+        var t = new Terms();
+        Env env = Reader.ReadExport(t, Fixture("choice.ndjson"));
+        var pr = new Prover(Database.Read(Path.Combine(SetMm, "set.mm")));
+        var tr = new TheoremTranslator(t, env, pr);
+        var proved = new List<(string Name, TenetZfc.Metamath.Expr Stmt, List<string> Proof)>();
+        foreach (string name in new[] { "choice_pick", "nonempty_decidable" })
+        {
+            var (stmt, proof) = tr.Prove(t.Of(name));
+            output.WriteLine($"{name}: {stmt}");
+            Assert.Contains("( ( U e. lean.-tower /\\ W e. ~P ( U. ran U X. U. ran U ) ) /\\ W We U. ran U )", stmt.ToString());
+            proved.Add((name, stmt, proof));
+        }
+        Assert.Contains("lean-ty-Classical.choice.u1 $p |- ( ( ( U e. lean.-tower /\\ W e. ~P ( U. ran U X. U. ran U ) ) /\\ W We U. ran U ) -> ", tr.Declarations);
+        string? metamath = System.Environment.GetEnvironmentVariable("TENET_ZFC_METAMATH");
+        string? mmverify = System.Environment.GetEnvironmentVariable("TENET_ZFC_MMVERIFY");
+        if (metamath is null || mmverify is null)
+        {
+            return;
+        }
+        var w = new Writer("set.mm", "tenet-zfc choice theorem test", pr.Database);
+        w.Raw(tr.Declarations);
+        foreach (var (name, stmt, proof) in proved)
+        {
+            w.Theorem($"lean-test-{Model.LabelPart(name)}", "test", stmt, proof, DistinctVars.Required(pr.Database, proof).Select(p => $"{p.Item1} {p.Item2}"));
+        }
+        string file = Path.Combine(SetMm, $"tenet-zfc-choice-{Guid.NewGuid():N}.mm");
+        File.WriteAllText(file, w.ToString());
+        try
+        {
+            string mm = Run(metamath, SetMm, $"\"read {Path.GetFileName(file)}\" \"verify proof *\" \"exit\"", out _);
+            Assert.DoesNotContain("?Error", mm);
+            Assert.Contains("All proofs in the database were verified", mm);
+            Run("python3", SetMm, $"-I \"{mmverify}\" \"{Path.GetFileName(file)}\"", out int code);
+            Assert.Equal(0, code);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private static string Run(string exe, string dir, string args, out int code)
     {
         var psi = new ProcessStartInfo(exe, args) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
