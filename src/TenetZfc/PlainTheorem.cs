@@ -77,9 +77,10 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
                     report(d.Name, null, "its statement doesn't start with the lowered tower's hypothesis");
                 }
             }
-            catch (Exception e) when (e is InvalidOperationException or Model.Refused)
+            catch (Exception e) when (e is InvalidOperationException or Model.Refused or KeyNotFoundException)
             {
-                report(d.Name, null, e.Message);
+                // A missing label is a bug in the discharge, reported per theorem rather than ending the run.
+                report(d.Name, null, e is KeyNotFoundException ? $"missing lemma {e.Message}" : e.Message);
             }
         }
         return plain;
