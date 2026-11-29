@@ -2141,6 +2141,15 @@ public sealed partial class Model
             (Expr cb, Proof plb) = LitToCtor(c, lb.Value);
             return _d.Trans(Conv(c, a, cb), _d.Symm(plb));
         }
+        // η: a λ against a stuck function (ConvEta.cs).
+        if (a is Binder { IsPi: false } ea && b is not Binder && EtaConv(c, ea, b) is Proof pea)
+        {
+            return pea;
+        }
+        if (b is Binder { IsPi: false } eb && a is not Binder && EtaConv(c, eb, a) is Proof peb)
+        {
+            return _d.Symm(peb);
+        }
         throw new Refused($"can't show {ta} = {tb}");
     }
 

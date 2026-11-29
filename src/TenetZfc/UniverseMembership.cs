@@ -308,6 +308,10 @@ public sealed partial class Model
         {
             return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", reduced), ("C", g)), beta, UnivMem(d, reduced, g));
         }
+        if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null)
+        {
+            Console.Error.WriteLine($"[debug] UnivMem: {x} in {g}; context {d.Ph}");
+        }
         throw new Refused($"no proof yet that {x} is in the universe {g}");
     }
 
