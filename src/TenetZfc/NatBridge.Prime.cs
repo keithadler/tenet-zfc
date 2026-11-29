@@ -143,9 +143,25 @@ public sealed partial class NatBridge
         string lhs = _k.Sides(_k.Split(stmt).X).L;                                    // (/) e. if ( A. x e. N (/) e. BODY , 1o , (/) )
         string cond = _pr.Render(ProofKit.Child(ProofKit.Child(_k.Wff(lhs), "B"), "ph"));
         string x = _pr.Render(ProofKit.Child(_k.Wff(cond), "x"));
-        Proof inst = UseS("lean-thm-Headline.infinitude_of_primes", [("U", "U"), ("A", x)]);   // ( ( U e. D /\ x e. N ) -> (/) e. BODY )
-        Proof all = Use("ralrimiva", inst);
-        Proof inIf = Use("sylibr", all, UseS("lean-prop", [("ph", cond)]));
+        // The Lean theorem at a fresh variable z: in neither its statement nor a $d pair with A or U, so A := z is a
+        // substitution the checkers accept. Its translation names bound variables its own way, so the ∀ built from it
+        // is alpha-equivalent to the statement's, not equal: Model.AlphaEq bridges the two.
+        const string thmLabel = "lean-thm-Headline.infinitude_of_primes";
+        Statement thm = Db[thmLabel];
+        string thmText = string.Join(' ', thm.Expr.Symbols);
+        var blocked = new HashSet<string>(thmText.Split(' '));
+        foreach (var (a, b) in thm.Distinct)
+        {
+            if (a is "A" or "U") blocked.Add(b);
+            if (b is "A" or "U") blocked.Add(a);
+        }
+        string z = Enumerable.Reverse(Letters).First(l => !blocked.Contains(l) && l != x);
+        Proof inst = UseS(thmLabel, [("U", "U"), ("A", z)]);                          // ( ( U e. D /\ z e. N ) -> (/) e. BODY_z )
+        Proof all = Use("ralrimiva", inst);                                           // ( U e. D -> A. z e. N (/) e. BODY_z )
+        string condZ = _k.Split(ProofKit.Of(all)).X;
+        Proof inIfZ = Use("sylibr", all, UseS("lean-prop", [("ph", condZ)]));
+        string ifZ = $"if ( {condZ} , 1o , (/) )", ifX = $"if ( {cond} , 1o , (/) )";
+        Proof inIf = Use("eleqtrd", inIfZ, Lift(h, tt.Model.AlphaEq(ifZ, ifX)));
         Proof s = Use("mpbid", inIf, Ax("lean-nat-infprimes-stmt"));                  // ( U e. D -> S )
         Proof m = Use("sylib", s, Ax("lean-infpn-iff"));                              // ( U e. D -> A. x e. NN … )
         string mBody = $"E. j e. NN ( x < j /\\ {PrimeDiv("j")} )";
