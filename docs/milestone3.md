@@ -1313,6 +1313,52 @@ Proved chunk by chunk, the same lemmas were proved 46,083 times in the sample. `
 
 **To reproduce:** on a fresh Ubuntu 22.04 machine with enough memory for about 160 processes (`m7a.48xlarge`: 192 vCPUs, 768 GB), run `scripts/cloud/setup.sh <commit>`, then `scripts/cloud/run.sh 160 10 120 <first chunk> <last chunk>`. Each machine writes `/workspace/results.tgz`, and `scripts/summarize-all` totals the chunks. Watch memory: chunks of 50 grew to 10 GB per process. With 160 processes of chunks of 10, a machine went as low as 22 GB available, and a guard that paused new chunks below 40 GB kept it from swapping.
 
+### Re-measured with a rebuilt library (#55)
+
+tasks2.md, item 8. The library of run 46150541574 was built before #28, #44, #45 and #47. To measure those, `libraries/init-labels.txt` gains four lemmas that prove since then: `lean-ty-Nat.div.go.eq_1`, `lean-ty-Nat.div_eq_ite`, `lean-ty-funext.u1_1` and `lean-ty-Nat.sub_eq_zero_of_le`. Every sample only lists what it managed to prove.
+
+**The library, rebuilt** (`library.yml`, run 46191408329, on `main` after #52): 1,637 labels proved or found, 2 skipped because their process ended with no result (`lean-ty-LawfulGetElem.getElem-Q_def.u0_0_0`, `lean-ty-getElem-Q_pos.u0_0_0`). 2,198 lemmas, 84 MiB, 75 minutes. metamath-exe, mmverify.py and mmj2's definitionCheck accept it. All four new labels prove, in 0.2 to 264 s each.
+
+**The sample, again** (`init-run.yml`, run 46199116377: `mode=theorems every=10 budget=120 chunk_size=10 chunks_per_job=12 library_run=46191408329`). The code is `main` at #52 plus #57; #57 changes only which definitions mmj2 checks, not what is proved. #59 (choice in theorems), #60 and the bridges #61 and #64 came later and are not in it. Every one of the 456 chunks translated, and all 456 pass all three checkers. That's 12 more chunks (120 theorems) than the earlier run, which lost a shard.
+
+| | Run 46156144290 (old library) | Run 46199116377, the same 4,439 | Run 46199116377, all 4,559 |
+|---|---|---|---|
+| Proved, all checked | 956 (21.5%) | 1,119 (25.2%) | 1,147 (25.2%) |
+| Refused | 3,224 (72.6%) | 2,489 (56.1%) | 2,532 (55.5%) |
+| Over the time budget | 107 (2.4%) | 486 (10.9%) | 510 (11.2%) |
+| Process stopped (memory or stack) | 43 (1.0%) | 206 (4.6%) | 231 (5.1%) |
+| Errors | 109 (2.5%) | 139 (3.1%) | 139 (3.0%) |
+| mmj2 definitionCheck, summed over chunks | 32.2 h (444 chunks) | | 26.1 h (456 chunks) |
+
+- **+3.7 points: 174 gained, 11 lost**, on the same 4,439 theorems. Before, the gained ones stopped at the `Nat` conversions of the earlier ranking (42, in three messages), at proposition fields (27), at the witness's variable in the hypotheses (17) and at `funext`'s message (15). Of the 11 lost, 9 now crash or run over the budget, and 2 hit an index error (`getElem!_pos`, `get_getElem?._proof_1`).
+- **The conversions behind the old top messages are gone, and theorems run into the next obstacle.** Of the 662 theorems behind `Nat.div.go.eq_1`'s message, 621 now stop at `Acc.{1}`. Of the 418 behind `Nat.modCore.go`'s, 260 run over the 120 s budget and 55 crash. 400 refusals became timeouts and 145 became crashes: those theorems now get further and spend their budget there. So over-budget is back to 11%. A longer budget or a dependency-ordered run (item 10) would tell how many of them prove.
+- **The top refusal is now `Acc.rec`**, with 835 theorems, 18% of the sample (#48). Next is a new message, "Int.NonNeg's condition isn't equalities", with 294 theorems: 170 of them were item 4's "no hypothesis (/) e. ( lean.Nat ` U )", which now reaches `Int.NonNeg`'s recursor.
+- **definitionCheck with #57** summed to 26.1 h over 456 chunks against a larger library (2,198 lemmas, 1,847 axioms skipped per chunk). The old run took 32.2 h over 444 chunks: the mean per chunk fell from 261 s to 206 s. metamath-exe (4.8 h → 6.3 h) and mmverify.py (2.7 h → 4.2 h) rose with the larger chunk proofs.
+
+The first refusals, with their counts (the 15 most common messages; the grouped ranking is in the run's summary):
+
+| Theorems | First refusal |
+|---|---|
+| 835 | `Acc.{1}`: typing a recursor with indices or several motives isn't supported yet |
+| 294 | `Int.NonNeg`'s condition isn't equalities: `E. y e. ( lean.Nat ` U ) v = ( ( lean.Int.ofNat ` U ) ` y )` |
+| 174 | `Eq.{2}`: typing a recursor with indices or several motives isn't supported yet |
+| 129 | no proof yet that `( y ` z )` is in the universe `( U ` (/) )` |
+| 90 | `Classical.propDecidable` depends on `Classical.choice` (#59, merged after this run, takes on choice in theorems) |
+| 81 | can't show `( ( ( lean.Std.Refl.{1} ` U ) ` x ) ` ( z e. x |-> ( w e. x |-> … LE.le … ) ) )`: η for a map |
+| 65 | can't show `( ( ( lean.Nat.le ` U ) ` ( ( lean.Nat.succ ` U ) ` ( … HMod.hMod … ) ) …` |
+| 53 | can't show `if ( A. w e. ( ( ( ( lean.Eq.{1} ` U ) ` ( ( lean.Fin ` U ) ` ( … HPow.hPow … ) ) …`: `BitVec`/`Fin` |
+| 40 | no hypothesis that `w` and `v` have the same values on `x` |
+| 37 | no proof yet that `( y ` z )` is in the universe `( U ` 1o )` |
+| 35 | can't show `if ( A. v e. x (/) e. if ( A. t e. ( ( lean.List.{0} ` U ) ` x ) …` |
+| 30 | `List.Mem.{0}`'s premise unfolds to `if` |
+| 27 | can't show `( ( ( ( lean.Eq.{1} ` U ) ` ( lean.Bool ` U ) ) ` ( lean.Bool.true ` U ) ) ` ( lean.Bool.true ` U ) )` |
+| 27 | `Eq.{1}`: typing a recursor with indices or several motives isn't supported yet |
+| 24 | can't show `( ( ( lean.Fin ` U ) ` ( … HPow.hPow … ) ) …` |
+
+Outside refusals: 510 over the budget, 231 processes stopped, 81 `syl: hypothesis syl.2 needs |-` and 47 index-out-of-range errors in the translator.
+
+**Method** (#42): read `name`, `status` and `reason` from every `chunk-*.tsv` of the two runs' `init-run-totals` artifacts, match theorems by name, count statuses and transitions, and count each first refusal's message, cut to 110 characters. The script is in #42.
+
 ## Choice in theorems (built)
 
 tasks2.md, Task A step 4. In the library sample (run 46156144290), 251 of 4,439 theorems stopped first at "… depends on Classical.choice; theorems through choice aren't in the translator yet": `Classical.propDecidable` 81, then `Std.Slice.toList` and the range types. The model has had choice since [step 5](#quotients-and-choice-in-the-tower-built): `Classical.choice.{k}` is the least element in a well-ordering `W` of the tower's union, a parameter, and a constant that depends on it is `( ( lean.c ` U ) ` W )`. Only the theorem translator refused it.
