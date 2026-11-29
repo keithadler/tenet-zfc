@@ -39,7 +39,7 @@ Each of these is independent of the `Acc` work. Claim one in an issue or a draft
 10. **All of `Init` in dependency order** (#42, steps 1 to 3): today's library is the most repeated lemmas of a sample. The real design proves each theorem once, in layers, so a theorem whose dependency is refused is refused at once.
 11. **Task C, plain ZFC**: steps 1 and 2 are done (#50: `List α` lowers, `lean-zfc-ccatlen` is `ccatlen` in plain ZFC). Step 3 for `theorem` and `theorem-all` is done (#52: all 28 library theorems lower); `define`, `define-all` and a lowered `Init` sample are free. Steps 4 to 6 are free; it is still the largest piece of the project and doesn't depend on any of the above.
 12. **Task D items 2 to 5.** Item 2 (`Nat.sub` to truncated subtraction, #31) was blocked on `Nat.sub_eq_zero_of_le`, which proves since #28. Items 3 to 5 (`∣`, `Prime`, `Int`) and **Task E step 1** were waiting on #28 too, and it is merged.
-13. **Task B** (the definitions' leftovers) and **Task F items 1 and 6** are untouched. Item 6 (several recursive premises) blocks 0 theorems today (#36).
+13. **Task B** (the definitions' leftovers): **taken, issue #54** (Keith's Mac session). Step 5 (re-total) done: all 40 chunks pass, 17,329 of 17,590, from the fixed script. Steps 2 and 4 done (the 11 witness rules, the 3 out-of-memory rules: all 14 prove). Step 1 (266 constants too large for mmj2) documented, not fixed, in `docs/milestone3.md` ("Init's definitions: the leftovers"). Step 3 (`Acc`) waits on #48. **Task F items 1 and 6** are untouched. Item 6 (several recursive premises) blocks 0 theorems today (#36).
 
 ### How to work here without colliding
 
