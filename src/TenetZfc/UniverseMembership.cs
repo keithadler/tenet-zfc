@@ -283,6 +283,40 @@ public sealed partial class Model
                 return pr.Apply("ffvelcdmd", S(("ph", d.Ph), ("F", fn), ("A", fdom), ("B", g), ("C", arg)), isF, ai);
             }
         }
+        // A value of a function variable whose type isn't maps into G (tasks2.md, item 3): a dependent product
+        // X_ w e. D B (a family's member, y : (a : α) → β a), or maps into a lower level. At an argument in D its value
+        // is in B at the argument (ApplyText: fvixp or ffvelcdm), which is in G, so the value is too (G is transitive).
+        if (n.Rule.Label == "cfv" && FnType(d, C(1)) is (Proof pfd, string tyd))
+        {
+            string fn = C(1), arg = C(0);
+            string fdom = pr.Render(pr.Parse("class", tyd.Split(' '))!.Children[1]);
+            Proof? ai = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom);
+            if (ai is null)
+            {
+                try
+                {
+                    ai = TextMem(d, arg, fdom);
+                }
+                catch (Refused)
+                {
+                }
+            }
+            if (ai is Proof aiv)
+            {
+                try
+                {
+                    (Proof cur, string ty) = ApplyText(d.Ph, pfd, fn, tyd, arg, aiv);
+                    return ty == g ? cur : GruEl(d.Ph, k, ty, x, UnivMem(d, ty, g), cur);
+                }
+                catch (Refused ex) when (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null)
+                {
+                    Console.Error.WriteLine($"[debug] UnivMem, a function variable's value: {ex.Message}");
+                }
+                catch (Refused)
+                {
+                }
+            }
+        }
         // A member of something that is itself in G (G is transitive).
         foreach ((Proof p, string h) in Facts(d))
         {
