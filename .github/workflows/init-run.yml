@@ -204,7 +204,9 @@ jobs:
         run: |
           [ -f "$RUNNER_TEMP/mm/setmm/init-library.mm" ] && export TENET_ZFC_LIBRARY="$RUNNER_TEMP/mm/setmm/init-library.mm"
           # A failed chunk is recorded, not fatal here: the totals job reports every failure, and fails the run.
-          status=0; scripts/verify-all -j 4 "$RUNNER_TEMP/out" || status=$?
+          # With Init's library every chunk's mmj2 loads it too: more heap each, so two checking jobs, not four (#66).
+          jobs=4; [ -n "${TENET_ZFC_LIBRARY:-}" ] && { jobs=2; export TENET_ZFC_MMJ2_HEAP=6g; }
+          status=0; scripts/verify-all -j "$jobs" "$RUNNER_TEMP/out" || status=$?
           [ "$status" -le 1 ] || exit "$status"   # 2 and above: verify-all itself couldn't run
           [ -s "$RUNNER_TEMP/out/verify-all.tsv" ] || { echo "verify-all wrote no results"; exit 1; }
           cd "$RUNNER_TEMP/out"
