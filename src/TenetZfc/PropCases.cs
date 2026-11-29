@@ -4,7 +4,8 @@ using Proof = (System.Collections.Generic.List<string> Proof, TenetZfc.Metamath.
 namespace TenetZfc;
 
 /// <summary>
-/// Induction on a proposition with several constructors and no indices, not recursive (Or): its recursor at a motive
+/// Induction on a proposition that isn't recursive, by cases: several constructors (Or), or one with fields (Exists),
+/// with or without indices (Int.NonNeg): its recursor at a motive
 /// into Prop, typed for the theorem translator (docs/milestone3.md, "Theorems across Init").
 /// </summary>
 public sealed partial class Model
@@ -23,17 +24,18 @@ public sealed partial class Model
         var c = new PCtx { Ph = UHyp };
         Expr ty0 = _ops.InstantiateLevels(rec.Type, rec.LevelParams, k.Levels);
         string tyText = TrIn(c, ty0);
-        int np = ind.NumParams, nm = rec.NumMinors, nb = np + rec.NumMotives + nm;
+        int np = ind.NumParams, ni = ind.NumIndices, nm = rec.NumMinors, nb = np + rec.NumMotives + nm;
         string itok = Token(iname)!;
         Proof p = IntroPiProp(c, ty0, (d, body) =>
         {
-            var vs = d.Binders.TakeLast(nb + 1).ToList();
+            var vs = d.Binders.TakeLast(nb + ni + 1).ToList();
             string Ty(string v) => Conjuncts(d.Ph).First(x => x.StartsWith($"{v} e. ", StringComparison.Ordinal))[(v.Length + 4)..];
             string goal = $"(/) e. {TrIn(d, body)}";
             string pMajor = Ty(vs[^1]);
             Proof major = HypIn(d, $"(/) e. {pMajor}");
             var texts = d.Vars.Values.ToHashSet();
-            var iargs = vs.Take(np).Select(v => texts.Contains(v) ? v : "(/)").ToList();
+            // The parameters, then the indices (Int.NonNeg's integer): I's set at them is if ( cases , 1o , (/) ).
+            var iargs = vs.Take(np).Concat(vs.Skip(nb).Take(ni)).Select(v => texts.Contains(v) ? v : "(/)").ToList();
             (Proof eqI, _, _) = Unfold(d.Ph, itok, iargs, (i, dom) => HypIn(d, $"{iargs[i]} e. {dom}"));
             Proof inIf = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", pMajor), ("C", Rhs(eqI))), major,
                 AlphaIn(d.Ph, pMajor, Lhs(eqI)) is var a1 ? _d.Trans(a1, eqI) : eqI);
@@ -98,6 +100,12 @@ public sealed partial class Model
                     ty = inst[7..];
                 }
                 string got = $"(/) e. {ty}";
+                if (ni > 0)
+                {
+                    // With indices the case ends in equalities, index = the constructor's (Int.NonNeg.mk n: v = ofNat n):
+                    // the minor premise holds at the constructor's indices, so rewrite the goal's along them.
+                    return pr.Apply("ex", S(("ph", ctx), ("ps", w), ("ch", goal)), IndexedCase(ctx, w, m, ty, goal, iname));
+                }
                 Proof g = got == goal ? m : pr.Apply("eleqtrd", S(("ph", ctx), ("A", "(/)"), ("B", ty), ("C", goal[7..])), m, AlphaIn(ctx, ty, goal[7..]));
                 return pr.Apply("a1d", S(("ph", ctx), ("ps", goal), ("ch", w)), g);
             }
@@ -123,6 +131,55 @@ public sealed partial class Model
         EmitLemma(label, $"Induction on {iname}: its recursor at a motive into Prop, by cases.", p);
         _propRec[k.Name] = (label, tyText);
         return (label, tyText);
+    }
+
+    /// <summary>
+    /// ( ( ctx /\ w ) -> goal ) for a case of an indexed proposition whose fields are entered: w is the case's
+    /// equalities, index = term (a conjunction of them), m is ( ctx -> (/) e. ty ), the minor premise applied to the
+    /// fields, and ty is goal's class with each index replaced by its term. Each equality rewrites the goal's index
+    /// (as SubstRecLemma does for Eq), and what is left is ty up to bound variables.
+    /// </summary>
+    private Proof IndexedCase(string ctx, string w, Proof m, string ty, string goal, Name iname)
+    {
+        string ctx2 = $"( {ctx} /\\ {w} )";
+        var eqs = new List<Proof>();
+        void Split(string x, Proof px)
+        {
+            SyntaxTree xn = pr.Parse("wff", x.Split(' '))!;
+            if (xn.Rule.Label == "wa")
+            {
+                string l = pr.Render(xn.Children[0]), r = pr.Render(xn.Children[1]);
+                Split(l, pr.Apply("simpld", S(("ph", ctx2), ("ps", l), ("ch", r)), px));
+                Split(r, pr.Apply("simprd", S(("ph", ctx2), ("ps", l), ("ch", r)), px));
+            }
+            else if (xn.Rule.Label == "wceq")
+            {
+                eqs.Add(px);
+            }
+            else if (xn.Rule.Label != "wtru")
+            {
+                throw new Refused($"{iname}'s case doesn't end in equalities between its indices: {x}");
+            }
+        }
+        Split(w, pr.Apply("simpr", S(("ph", ctx), ("ps", w))));
+        string goalC = goal[7..];
+        Proof cur = _d.Refl(ctx2, goalC);
+        foreach (Proof e in eqs)
+        {
+            (string ix, _, _) = _d.Sides(_d.Split(e.Proves).X);
+            if (ix.Contains(' '))
+            {
+                continue;   // not an index variable (an index the terms write as (/), a proof)
+            }
+            string hole = SubstFree(Rhs(cur), ix, "Z");
+            if (hole.Split(' ').Contains("Z"))
+            {
+                cur = _d.Trans(cur, _d.Congruence("class", hole, "Z", e));
+            }
+        }
+        Proof toMinor = _d.Trans(cur, AlphaIn(ctx2, Rhs(cur), ty));
+        Proof m2 = pr.Apply("adantr", S(("ph", ctx), ("ps", $"(/) e. {ty}"), ("ch", w)), m);
+        return pr.Apply("eleqtrrd", S(("ph", ctx2), ("A", "(/)"), ("B", ty), ("C", goalC)), m2, toMinor);
     }
 
     /// <summary>( ctx -> X ) from ( d.Ph -> X ), ctx being d.Ph with more conjuncts on the right.</summary>
