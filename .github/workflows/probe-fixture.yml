@@ -1,0 +1,50 @@
+name: Probe fixture
+on:
+  push:
+    branches: ['probe/fixture**']
+permissions:
+  contents: read
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  LEANOUT_COMMIT: 0562d84c5bad6e94f6c330754d61e51324fc905e
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-src
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Export the fixture
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q "$LEANOUT_COMMIT"
+          cd "$RUNNER_TEMP/leanout" && lake build leanout
+          mkdir -p "$RUNNER_TEMP/build" && cp "$GITHUB_WORKSPACE/tests/fixtures/AutoParam.lean" "$RUNNER_TEMP/build/"
+          lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o AutoParam.olean AutoParam.lean'
+          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf'; }
+          ls -l "$RUNNER_TEMP/out"
+      - name: Main vs this branch
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q -nologo
+          dotnet build main-src/src/TenetZfc.Cli -c Release -f net10.0 -v q -nologo
+          for side in main branch; do
+            dir=.; [ $side = main ] && dir=main-src
+            for flags in "" "--lowered"; do
+              echo "== $side $flags"
+              dotnet $dir/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/out/autoparam.ndjson" "$RUNNER_TEMP/set.mm" "$RUNNER_TEMP/out/$side$flags.mm" AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf $flags 2>&1 | grep -v '^   at ' | cut -c1-300 | tee "$RUNNER_TEMP/out/$side$flags.txt" || true
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fixture
+          path: ${{ runner.temp }}/out
