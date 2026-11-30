@@ -1359,6 +1359,41 @@ Outside refusals: 510 over the budget, 231 processes stopped, 81 `syl: hypothesi
 
 **Method** (#42): read `name`, `status` and `reason` from every `chunk-*.tsv` of the two runs' `init-run-totals` artifacts, match theorems by name, count statuses and transitions, and count each first refusal's message, cut to 110 characters. The script is in #42.
 
+### The timeout wall (#66)
+
+The sample of run 46199116377 had 510 theorems over the 120 s budget and 231 processes stopped. All 231 were the memory guard of `scripts/theorem-chunks`, with no stack overflows: processes of 7.0 to 12.1 GB (median 8.8 GB), two to a 16 GB runner. The timeouts were CPU-bound. 309 of the 456 chunks had at least one of either.
+
+**Settings were not the answer.** Probe run 46278895692 ran 24 of those chunks (240 theorems) four ways:
+
+| Processes per runner, budget | Proved | Over budget | Stopped |
+|---|---|---|---|
+| 2, 120 s (as run) | 41 | 31 | 30 |
+| 1, 120 s | 43 | 48 | 6 |
+| 2, 300 s | 44 | 9 | 41 |
+| 1, 300 s | 46 | 13 | 19 |
+
+With one process, the theorems the guard stopped run out of time instead.
+
+**Where the time goes** (`TENET_PROFILE`, three of the chunks, each alone on a runner): parsing was 35 to 38% of the CPU, almost all cache misses of 260 to 310 symbols. Deduction proofs take `( H -> X )` apart again and again with the same long `H`. `Render` had cached `H`, but `ParseAt`'s shortcut for a span from `(` to its matching `)` covered only classes, so `H` was parsed again every time. The shortcut now covers formulas too. It applies only when no formula rule starts with a formula variable, and only when the span isn't also a known class. Measured on 20 of the chunks (probe run 46288456232), this is 15% less CPU on proved theorems and 21% less on refused ones. The library builds in 56 minutes instead of 75. But it proves the same theorems, 35 of 200. Most of a timed-out theorem's time is in `ConstMem`: proving the typing lemmas of constants the library doesn't have, inside the theorem's budget, again in every chunk.
+
+**So the library grew.** 1,677 typing lemmas were proved in two or more chunks of run 46199116377 and missing from the library, 14,016 repeated proofs in all. `Nat.lt_of_succ_lt_succ` was proved again in 332 of the 456 chunks: the sample only reached these lemmas after #47. They are in `libraries/init-labels.txt` now. Library run 46296121377 proves all 3,314 labels (2 skipped, as before): 4,359 lemmas, 216 MiB, 123 minutes. metamath-exe and mmverify.py accept it. mmj2's `definitionCheck` ran out of its 2 GB heap and accepts it with 12 GB, peaking at 9.3 GB resident (probe run 46308996116). `scripts/check-definitions` takes `TENET_ZFC_MMJ2_HEAP`. `library.yml` checks with 12 GB, and `init-run.yml`'s chunk checks, which load the library, run two at a time with 6 GB each.
+
+**The sample again** (run 46308990748: `main` with #59 to #64, plus this change, `library_run=46296121377`, the same inputs). All 456 chunks pass all three checkers, and no chunk check ran out of heap.
+
+| | Run 46199116377 | Run 46308990748 |
+|---|---|---|
+| Proved, all checked | 1,147 (25.2%) | **1,233 (27.0%)** |
+| Refused | 2,532 | 2,802 |
+| Over the time budget | 510 | 331 |
+| Process stopped for memory | 231 | 53 |
+| Errors | 139 | 140 |
+| Translator CPU | 28.4 h | 16.1 h |
+| mmj2 definitionCheck, summed | 26.1 h | 14.7 h |
+
+- 90 gained, 4 lost (all 4 stopped for memory). Of the gained, 32 had been stopped for memory and 45 were over budget. 11 had stopped at `Classical.propDecidable`: those are #59's, which this run includes.
+- 213 timeouts became refusals: those theorems now fail fast at the obstacle behind the cost. 43 hit `Acc.{1}`, 42 a `Nat.le` conversion over `HMod`, 25 "not a level of the tower: U. ran U", and 22 `Int.NonNeg`.
+- The top refusals: `Acc.{1}` 1,116 (#48), conversions 586, `Int.NonNeg`'s condition 324, memberships 273, `Eq.{2}` 197.
+
 ## Choice in theorems (built)
 
 tasks2.md, Task A step 4. In the library sample (run 46156144290), 251 of 4,439 theorems stopped first at "… depends on Classical.choice; theorems through choice aren't in the translator yet": `Classical.propDecidable` 81, then `Std.Slice.toList` and the range types. The model has had choice since [step 5](#quotients-and-choice-in-the-tower-built): `Classical.choice.{k}` is the least element in a well-ordering `W` of the tower's union, a parameter, and a constant that depends on it is `( ( lean.c ` U ) ` W )`. Only the theorem translator refused it.
