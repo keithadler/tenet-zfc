@@ -21,7 +21,7 @@ The translator itself is not trusted. If it makes a mistake, the verifiers rejec
 - **18% of all the theorems in `Init`** go through so far: 8,287 of 45,588 in a full run, 6,646 of them in chunks all three checkers have checked (the rest are proved but not yet checked). On a 1-in-10 sample since then, with a library of lemmas proved once instead of in every chunk, 25.2% prove (1,147 of 4,559, all checked; [re-measured](docs/milestone3.md#re-measured-with-a-rebuilt-library-55) after #47), and what stops the rest is no longer time or memory but a ranked list of lemmas the translator can't yet follow. What stops the others is ranked in [docs/milestone3.md](docs/milestone3.md#theorems-across-init-the-full-run-measured), with a re-measurement after the first fix.
 - **Lean's `List.length_append` is `set.mm`'s `ccatlen`, in plain ZFC**: token for token, from Lean's proof, with no universe hypothesis and no `ax-groth` ([below](#the-headline-demo-one-statement-two-independent-proofs)). Lean's `+`, `*`, `-`, `≤`, `<` and `∣` on `Nat` are proved to be `set.mm`'s `+`, `x.`, truncated subtraction, `<_`, `<` and `||`.
 - **The whole 28-theorem starter library is in plain ZFC** with `theorem --lowered`, as statements about the model at a tower ZFC proves exists; three of them, `ccatlen`, `Nat.add_zero` and `Nat.zero_add`, also in `set.mm`'s own vocabulary through the bridges. Everything else still assumes a tower of universes as a hypothesis ([Limits](#limits)).
-- **In progress:** the infinitude of primes, end to end ([examples/Primes.lean](examples/Primes.lean)). 114 of the 146 theorems it rests on are proved and checked; of the file's own lemmas, `fact_pos` is. The statement is already bridged: Lean's `infinitude_of_primes` is proved equivalent to `set.mm`'s `infpn` (`lean-infpn-iff`, [docs/bridges.md](docs/bridges.md)). The gap list is in [docs/milestone5.md](docs/milestone5.md).
+- **The infinitude of primes, from Lean's proof, is `set.mm`'s `infpn` in plain ZFC**: all 8 theorems of [examples/Primes.lean](examples/Primes.lean) prove through the model, and `infinitude_of_primes` comes out as `infpn`'s exact statement, next to `set.mm`'s hand-written proof, with no universe hypothesis and no `ax-groth` ([below](#the-headline-demo-one-statement-two-independent-proofs), [docs/milestone5.md](docs/milestone5.md)).
 
 ```
 lean-two_add_two $p |- ( 2 + 2 ) = 4 $=
@@ -53,6 +53,15 @@ ccatlen             $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) )
 
 No hypothesis is left: `ccatlen`'s exact statement, as a theorem of ZFC from Lean's proof. All three checkers accept it, and `scripts/check-axioms` confirms it rests only on ZF's axioms (not even choice) and the complex-number axioms `set.mm` derives from them, with no `ax-groth`. CI's demo job runs it ([docs/milestone4.md](docs/milestone4.md#the-headline-in-plain-zfc-built)).
 
+
+**And the infinitude of primes.** `scripts/headline-demo` does the same for Lean's `infinitude_of_primes` ([examples/Primes.lean](examples/Primes.lean)): proved through the model from its proof term, restated through the `Prime` and `∣` bridges, and, with `--lowered`, with no hypothesis left:
+
+```
+lean-zfc-infpn      $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )
+infpn               $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )
+```
+
+All three checkers accept it (a 31.6 MB file, 498 theorems), `scripts/check-axioms` finds no `ax-groth` and no `ax-ac`, and a corrupted step, `<` changed to `<_`, and a wrong Lean proof are each rejected. `headline.yml` runs it on GitHub's runners in about 22 minutes ([docs/demo.md](docs/demo.md#the-infinitude-of-primes-infinitude_of_primes-is-infpn)).
 ---
 
 ## Why it matters
@@ -72,7 +81,7 @@ No hypothesis is left: `ccatlen`'s exact statement, as a theorem of ZFC from Lea
 | 2 | **Bridge library** | `2 + 2 = 4` and `List.length_append` translate, and both verifiers accept them | ✅ verified in CI |
 | 3 | **Full kernel** | All of Lean core translates and verifies | 🚧 about 80%: 98.5% of `Init`'s definitions translate with verified equations; theorems are proved from their proof terms, 114 of 146 in the primes proof's cone, and 8,287 of `Init`'s 45,588 (18.2%) in a full run, 6,646 of them checked by all three checkers so far; the blockers are ranked, and the first fix, re-measured, moved a 1,200-theorem sample from 20.3% to 20.8% |
 | 4 | **Universe elimination** | Mathlib's `Nat` and `Int` files come out in plain ZFC | 🚧 about 30%: plain-ZFC theorems from Lean's proofs with no universe hypothesis and no `ax-groth`: `Nat.add_zero` and `Nat.zero_add` as `( A + 0 ) = A` and `( 0 + A ) = A`, and `List.length_append` as `ccatlen`, which needed `List α` lowered and a witness tower around the alphabets; `theorem --lowered` takes all 28 starter theorems to plain ZFC, each checked by `scripts/check-axioms`; `define --lowered` does the same for definitions, and every one of `Init`'s 19,618 translated equations comes out in plain ZFC; the primes cone has as many theorems in plain ZFC as in the tower (118 to 119 of 137); and a 1-in-10 sample of `Init` has 776 of 4,559 theorems in plain ZFC, against 1,147 in the tower, the other 388 ranked by reason ([docs/milestone4.md](docs/milestone4.md)) |
-| 5 | **Headline result** | A famous theorem end to end in plain ZFC, with outputs and counts published | 🚧 about 20%: the candidate is the infinitude of primes in core Lean ([examples/Primes.lean](examples/Primes.lean)); all 169 definitions it uses translate; 114 of the 146 theorems it rests on are proved and pass all three checkers; four of the file's five lemmas, the main theorem among them, don't go through yet ([docs/milestone5.md](docs/milestone5.md)); its statement is proved equivalent to `set.mm`'s `infpn` through the `Prime` and `∣` bridges |
+| 5 | **Headline result** | A famous theorem end to end in plain ZFC, with outputs and counts published | 🚧 about 90%: the infinitude of primes in core Lean ([examples/Primes.lean](examples/Primes.lean)) is `set.mm`'s `infpn` in plain ZFC (`lean-zfc-infpn`), from Lean's proof, accepted by all three checkers and `scripts/check-axioms`, next to `set.mm`'s own proof, with sabotage checks; left: publishing the outputs and the count of what needed universes ([docs/milestone5.md](docs/milestone5.md)) |
 
 ### What works today
 

@@ -158,3 +158,29 @@ The theorems and how each is proved are in [bridges.md](bridges.md#list-and-word
 | check (three checkers, at once) | 63–279 s; mmj2 is the slowest |
 | the whole demo, sabotage included | 636–1,101 s |
 | the bijection alone (`--bridge-only`) | 5 s to prove, 33 theorems, 61 KB |
+
+## The infinitude of primes: `infinitude_of_primes` is `infpn`
+
+`scripts/headline-demo` does the same for the headline theorem (tasks2.md Task E): Lean's `Headline.infinitude_of_primes` ([examples/Primes.lean](../examples/Primes.lean)), proved through the model from its proof term, restated through the `Prime` and `∣` bridges ([bridges.md](bridges.md)) as `set.mm`'s `infpn`, which `set.mm` proves by hand (Euclid's argument, through factorials):
+
+```
+lean-infpn        $p |- ( U e. lean.-tower -> ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) ) )
+lean-infpn-setmm  $p   (the same statement, from set.mm's infpn)
+lean-zfc-infpn    $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )      (with --lowered)
+infpn             $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )
+```
+
+With `--lowered`, `lean-zfc-infpn` is `infpn`'s statement with no hypothesis, and `scripts/check-axioms` confirms it uses no `ax-groth`, no `ax-ac` and no universe variable. The sabotage checks are (a) a corrupted proof step, (b) `N < j` changed to `N <_ j`, and (c) `infinitude_of_primes`'s proof term replaced by `fact_pos`'s; each is rejected.
+
+```
+scripts/headline-demo primes.ndjson [workdir] [--lowered]
+```
+
+The export is `leanout Primes -- Headline.infinitude_of_primes Headline.Prime Nat.lt_succ_self Nat.le.intro Nat.sub_add_cancel Nat.sub_eq_zero_of_le`; `headline.yml` builds it and runs both demos. Each needs a full 16 GB machine, and the plain-ZFC one swap besides: run it on a CI runner. Run 46327563059:
+
+| | tower | plain ZFC |
+|---|---|---|
+| `infpn.mm` | 31,653,281 bytes, 485 theorems | 31,648,163 bytes, 498 theorems |
+| translate | 910–1,353 s | 1,087 s |
+| check (three checkers) | 60 s | 58 s |
+| the whole demo | 1,149 s | 1,332 s |
