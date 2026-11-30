@@ -12,6 +12,10 @@ name: Mathlib survey
 #    each other), counting only the slice's own names for slice and gate; time and memory from /usr/bin/time -v.
 # 3. headline: scripts/headline-demo on the headline export (mathlib's proof of the infinitude of primes, as set.mm's
 #    infpn), in the tower and with --lowered (plain ZFC), as headline.yml does for examples/Primes.lean.
+#    With HLIB=build, the headline's typing lemmas are proved first, in a library built on Init's across up to three
+#    jobs one after another (each resumes the last one's library), from the lean-ty-* lemmas the cone's theorems
+#    proved in a theorem-all run (SAMPLE_RUN); the headline then cites it (TENET_ZFC_LIBRARY), so no one job has to prove
+#    the whole cone. HLIB_RUN reuses a library built by an earlier run.
 # 4. theorems: theorem-all on a sample of each target in THEOREM_TARGETS, citing Init's lemma library, every chunk checked
 #    by metamath-exe, mmverify.py and mmj2's definitionCheck (scripts/verify-all), and totalled (scripts/summarize-all).
 #
@@ -69,6 +73,9 @@ jobs:
       theorem_targets: ${{ steps.c.outputs.theorem_targets }}
       every: ${{ steps.c.outputs.every }}
       headline: ${{ steps.c.outputs.headline }}
+      hlib: ${{ steps.c.outputs.hlib }}
+      sample_run: ${{ steps.c.outputs.sample_run }}
+      hlib_run: ${{ steps.c.outputs.hlib_run }}
       library_run: ${{ steps.c.outputs.library_run }}
       budget: ${{ steps.c.outputs.budget }}
     steps:
@@ -99,6 +106,9 @@ jobs:
             echo "library_run=${LIBRARY_RUN:-}"
             echo "budget=${BUDGET:-120}"
             echo "headline=${HEADLINE:-}"
+            echo "hlib=${HLIB:-}"
+            echo "sample_run=${SAMPLE_RUN:-}"
+            echo "hlib_run=${HLIB_RUN:-}"
           } | tee -a "$GITHUB_OUTPUT"
 
   export:
@@ -403,10 +413,99 @@ jobs:
             ${{ runner.temp }}/all/*/*.verify
             ${{ runner.temp }}/all/*/*.txt
 
+  # The headline's typing lemmas, proved once (docs/mathlib.md): the lean-ty-* labels the cone's theorems proved in a
+  # theorem-all run, added to Init's library by scripts/build-library, in up to three jobs one after another, each
+  # resuming the last one's library with the labels it doesn't have yet. Tower only for now (the lowered cone stops
+  # earlier, at reflection).
+  hlib:
+    needs: [config, export]
+    if: needs.config.outputs.hlib == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - {stage: 1, prev: 0}
+          - {stage: 2, prev: 1}
+          - {stage: 3, prev: 2}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: ${{ needs.config.outputs.export_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: matrix.stage == 1
+        with:
+          pattern: chunks-cone-*
+          path: ${{ runner.temp }}/sample
+          run-id: ${{ needs.config.outputs.sample_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: matrix.stage > 1
+        with:
+          name: headline-library-tower-stage${{ matrix.prev }}
+          path: ${{ runner.temp }}/prev
+      - name: Set up the library and the labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIBRARY_RUN: ${{ needs.config.outputs.library_run }}
+          STAGE: ${{ matrix.stage }}
+          SETMM_URL: https://raw.githubusercontent.com/metamath/set.mm/${{ env.SETMM_COMMIT }}/set.mm
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/out"
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "$SETMM_URL"
+          gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > "$RUNNER_TEMP/headline.ndjson"
+          lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
+          if [ "$STAGE" = 1 ]; then
+            gh run download "$LIBRARY_RUN" --repo "$GITHUB_REPOSITORY" -n init-library -D "$RUNNER_TEMP/initlib"
+            gunzip -c "$RUNNER_TEMP/initlib/init-library.mm.gz" > "$lib"
+            # The labels, in the order the chunks first proved them (a chunk proves what its theorems need first).
+            find "$RUNNER_TEMP/sample" -name 'chunk-*.mm' -printf '%f\t%p\n' | sort | cut -f2 | xargs grep -ohE '^ *lean-ty-[^ ]+ \$p' | awk '{print $1}' | awk '!seen[$0]++' > "$RUNNER_TEMP/out/headline-labels.txt"
+            rm -rf "$RUNNER_TEMP/sample"
+          else
+            gunzip -c "$RUNNER_TEMP/prev/headline-library.mm.gz" > "$lib"
+            cp "$RUNNER_TEMP/prev/headline-labels.txt" "$RUNNER_TEMP/out/"
+            cp "$RUNNER_TEMP/prev/headline-library.mm.log" "$lib.log" 2>/dev/null || true
+          fi
+          # Only what the library doesn't have yet (build-library would find the rest, one process per group).
+          grep -oE '^ *lean-ty-[^ ]+ \$p' "$lib" | awk '{print $1}' | sort -u > "$RUNNER_TEMP/have.txt"
+          awk 'NR == FNR {have[$0] = 1; next} !have[$0]' "$RUNNER_TEMP/have.txt" "$RUNNER_TEMP/out/headline-labels.txt" > "$RUNNER_TEMP/todo.txt"
+          echo "stage $STAGE: $(wc -l < "$RUNNER_TEMP/out/headline-labels.txt") labels, $(wc -l < "$RUNNER_TEMP/todo.txt") still to prove; library $(wc -l < "$RUNNER_TEMP/have.txt") lemmas" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - name: Build (stage ${{ matrix.stage }})
+        run: |
+          lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
+          if [ -s "$RUNNER_TEMP/todo.txt" ]; then
+            scripts/build-library "$RUNNER_TEMP/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$lib" "$RUNNER_TEMP/todo.txt" \
+              --layer 16 --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          gzip -1 -c "$lib" > "$RUNNER_TEMP/out/headline-library.mm.gz"
+          cp "$lib.log" "$RUNNER_TEMP/out/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: headline-library-tower-stage${{ matrix.stage }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+      # The last stage's library under the name the headline job fetches.
+      - uses: actions/upload-artifact@v4
+        if: matrix.stage == 3
+        with:
+          name: headline-library-tower
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
   # mathlib's Nat.exists_infinite_primes as set.mm's infpn (docs/mathlib.md), through the bridges of docs/bridges.md.
   headline:
-    needs: [config, export]
-    if: needs.config.outputs.headline == 'true' || needs.config.outputs.headline == 'debug'
+    needs: [config, export, hlib]
+    if: always() && needs.export.result == 'success' && (needs.hlib.result == 'success' || needs.hlib.result == 'skipped') && (needs.config.outputs.headline == 'true' || needs.config.outputs.headline == 'debug')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -441,6 +540,14 @@ jobs:
           run-id: ${{ needs.config.outputs.export_run || github.run_id }}
           github-token: ${{ github.token }}
       - run: gunzip "$RUNNER_TEMP/export/headline.ndjson.gz"
+      - name: Fetch the headline's lemma library
+        if: matrix.mode == 'tower' && (needs.config.outputs.hlib == 'build' || needs.config.outputs.hlib_run != '')
+        uses: actions/download-artifact@v4
+        with:
+          name: headline-library-${{ matrix.mode }}
+          path: ${{ runner.temp }}/hlib
+          run-id: ${{ needs.config.outputs.hlib_run || github.run_id }}
+          github-token: ${{ github.token }}
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
       # As headline.yml: swap and a conserving GC, so memory pressure slows the run instead of shutting the runner down.
       - name: Swap
@@ -463,11 +570,17 @@ jobs:
           set -o pipefail
           # HEADLINE=debug: TENET_DEBUG's trace (which constant's typing was refused, innermost first).
           [ "$HEADLINE" = debug ] && export TENET_DEBUG=1
+          if [ -f "$RUNNER_TEMP/hlib/headline-library.mm.gz" ]; then
+            gunzip -c "$RUNNER_TEMP/hlib/headline-library.mm.gz" > "$RUNNER_TEMP/mm/setmm/headline-library.mm"
+            export TENET_ZFC_LIBRARY="$RUNNER_TEMP/mm/setmm/headline-library.mm"
+            echo "headline library: $(grep -c ' \$p ' "$TENET_ZFC_LIBRARY") lemmas"
+          fi
           flags=""; [ "$MODE" = lowered ] && flags="--lowered"
           mkdir -p "$RUNNER_TEMP/infpn-out"
           status=0
           # shellcheck disable=SC2086
-          /usr/bin/time -v scripts/headline-demo "$RUNNER_TEMP/export/headline.ndjson" "$RUNNER_TEMP/infpn" $flags 2>&1 | tee "$RUNNER_TEMP/infpn-out/infpn.txt" || status=$?
+          # Inside the job's 350 minutes, so that a run out of time still keeps its log and summary.
+          timeout -s INT 325m /usr/bin/time -v scripts/headline-demo "$RUNNER_TEMP/export/headline.ndjson" "$RUNNER_TEMP/infpn" $flags 2>&1 | tee "$RUNNER_TEMP/infpn-out/infpn.txt" || status=$?
           [ -f "$RUNNER_TEMP/infpn/translate.log" ] && grep -a 'was refused\|refused:' "$RUNNER_TEMP/infpn/translate.log" | head -200 > "$RUNNER_TEMP/infpn-out/refusals.txt" || true
           for f in infpn.mm translate.out; do [ -f "$RUNNER_TEMP/infpn/$f" ] && cp "$RUNNER_TEMP/infpn/$f" "$RUNNER_TEMP/infpn-out/"; done
           [ -f "$RUNNER_TEMP/infpn/translate.log" ] && tail -c 20000000 "$RUNNER_TEMP/infpn/translate.log" | gzip > "$RUNNER_TEMP/infpn-out/translate.log.gz"

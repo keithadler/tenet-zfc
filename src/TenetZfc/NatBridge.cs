@@ -77,7 +77,9 @@ public sealed partial class NatBridge
     {
         var t = new Terms();
         Environment env = Reader.ReadExport(t, export);
-        var pr = new Prover(Database.Read(setmm));
+        // ReadChain: set.mm, or a library of typing lemmas that includes it (tenet-zfc library), whose lean-ty-* lemmas
+        // the translator then cites instead of proving (docs/mathlib.md: mathlib's headline cone, split across jobs).
+        var pr = new Prover(Database.ReadChain(setmm));
         var bridge = new NatBridge(pr, tower, lowered);
         Model model;
         TheoremTranslator? tt = null;
