@@ -28,7 +28,7 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
     /// </summary>
     public List<ConstInfo> Targets(int every = 1, IReadOnlySet<string>? only = null) => env.All
         .Where(c => c.Kind == ConstKind.Theorem && !c.Unsafe && c.Value is not null)
-        .Where(c => only is null || only.Contains(c.Name.ToString()))
+        .Where(c => only is null || only.Contains($"{c.Name}"))
         .Where((_, i) => i % every == 0)
         .ToList();
 

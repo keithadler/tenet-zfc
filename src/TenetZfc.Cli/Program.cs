@@ -466,7 +466,7 @@ if (args.Length == 2 && args[0] == "model-survey")
     var blockers = new Dictionary<string, int>();
     int ok = 0, total = 0;
     var surveyClock = Stopwatch.StartNew();
-    foreach (ConstInfo c in orig.All.Where(c => c.Kind == ConstKind.Definition && (onlyNames is null || onlyNames.Contains(c.Name.ToString()))).ToList())
+    foreach (ConstInfo c in orig.All.Where(c => c.Kind == ConstKind.Definition && (onlyNames is null || onlyNames.Contains($"{c.Name}"))).ToList())
     {
         total++;
         try
@@ -511,7 +511,7 @@ if (args.Length == 2 && args[0] == "model-survey")
     foreach (var kv in shapes.OrderByDescending(kv => kv.Value)) Console.WriteLine($"  {kv.Value,7}  {kv.Key}");
     if (onlyNames is not null)
     {
-        int listed = orig.All.Count(c => onlyNames.Contains(c.Name.ToString()));
+        int listed = orig.All.Count(c => onlyNames.Contains($"{c.Name}"));
         Console.WriteLine($"names listed: {onlyNames.Count}, of them in the export: {listed}");
     }
     Console.WriteLine($"definitions: {total}, translated with all they use: {ok} ({surveyClock.Elapsed.TotalSeconds:F0}s)");
