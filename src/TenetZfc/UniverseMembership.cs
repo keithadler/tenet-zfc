@@ -430,8 +430,42 @@ public sealed partial class Model
                 return BoundedIun(d, x, g, C(0), C(1), C(2));
             case "cixp":
                 return BoundedIxp(d, x, g, C(0), C(1), C(2));
+            case "cfv" when pr.Parse("class", C(1).Split(' ')) is { Rule.Label: "cmpt" } mpt:
+                return BoundedMapValue(d, x, g, mpt, C(0));
         }
         return null;
+    }
+
+    /// <summary>
+    /// ( d.Ph -> ( ( q e. dom |-> body ) ` a ) e. G ) in a weak universe, without β: every value of the map is in a set S
+    /// that bounds its body (FamilyBound), so this one is too, even at an a outside dom (fvmptss), and S is in G. The
+    /// β step would need a in dom, which for a proof of a proposition the lowered tower can't always show (mathlib's
+    /// headline cone: Nat.modCore.go.eq_1, ( ( q e. ( v &lt; x ) |-> ( Nat ^m … ) ) ` (/) )). Null when there is no bound.
+    /// </summary>
+    private Proof? BoundedMapValue(PCtx d, string x, string g, SyntaxTree mpt, string arg)
+    {
+        string fn = pr.Render(mpt), q = pr.Render(mpt.Children[0]), dom = pr.Render(mpt.Children[1]), body = pr.Render(mpt.Children[2]);
+        if (d.Ph.Split(' ').Contains(q))
+        {
+            return null;
+        }
+        try
+        {
+            PCtx e = EnterText(d, q, dom);
+            (string s, Proof sub) = FamilyBound(e, body, q);
+            if (s.Split(' ').Contains(q))
+            {
+                return null;
+            }
+            Proof all = pr.Apply("ralrimiva", S(("ph", d.Ph), ("ps", $"{body} C_ {s}"), ("x", q), ("A", dom)), sub);
+            Proof valSub = _d.Syl(all, pr.Apply("fvmptss", S(("x", q), ("A", dom), ("B", body), ("C", s), ("F", fn), ("D", arg)),
+                pr.Apply("eqid", S(("A", fn)))));
+            return pr.Apply("wunss", S(("ph", d.Ph), ("U", g), ("A", s), ("B", x)), LevelWU(d.Ph, g), UnivMem(d, s, g), valSub);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
     }
 
     /// <summary>
