@@ -486,7 +486,12 @@ jobs:
           # Only what the library doesn't have yet (build-library would find the rest, one process per group).
           : > "$RUNNER_TEMP/have.txt"
           [ -f "$lib" ] && grep -oE '^ *lean-ty-[^ ]+ \$p' "$lib" | awk '{print $1}' | sort -u > "$RUNNER_TEMP/have.txt"
-          awk 'NR == FNR {have[$0] = 1; next} !have[$0]' "$RUNNER_TEMP/have.txt" "$RUNNER_TEMP/out/headline-labels.txt" > "$RUNNER_TEMP/todo.txt"
+          # (Not awk's NR == FNR idiom: with an empty have.txt it reads the labels as had.)
+          if [ -s "$RUNNER_TEMP/have.txt" ]; then
+            grep -vxF -f "$RUNNER_TEMP/have.txt" "$RUNNER_TEMP/out/headline-labels.txt" > "$RUNNER_TEMP/todo.txt" || true
+          else
+            cp "$RUNNER_TEMP/out/headline-labels.txt" "$RUNNER_TEMP/todo.txt"
+          fi
           echo "stage $STAGE: $(wc -l < "$RUNNER_TEMP/out/headline-labels.txt") labels, $(wc -l < "$RUNNER_TEMP/todo.txt") still to prove; library $(wc -l < "$RUNNER_TEMP/have.txt") lemmas" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
       - name: Build (${{ matrix.mode }}, stage ${{ matrix.stage }})
