@@ -43,6 +43,13 @@ fi
 setmm="$TENET_ZFC_SETMM"; [ -d "$setmm" ] && setmm="$setmm/set.mm"
 setmm="$(cd "$(dirname "$setmm")" && pwd)/$(basename "$setmm")"
 ln -sf "$setmm" "$work/set.mm"
+# TENET_ZFC_LIBRARY: a library of typing lemmas built beside set.mm (tenet-zfc library, scripts/build-library), which the
+# translation cites instead of proving each lemma again; the output then includes the library, which includes set.mm.
+base=set.mm
+if [ -n "${TENET_ZFC_LIBRARY:-}" ]; then
+  base="$(basename "$TENET_ZFC_LIBRARY")"
+  ln -sf "$(cd "$(dirname "$TENET_ZFC_LIBRARY")" && pwd)/$base" "$work/$base"
+fi
 cd "$work"
 
 now() { python3 -c 'import time; print(time.time())'; }
@@ -87,7 +94,7 @@ out=infpn.mm
 
 banner "1. Translate: Lean's proof of infinitude_of_primes -> ZFC, through the model and the bridges ${lowered:-(tower)}"
 t0=$(now)
-if ! "${tz[@]}" nat-bridge "$export_in" set.mm "$out" 2 Headline.infinitude_of_primes $lowered > translate.out 2> translate.log; then
+if ! "${tz[@]}" nat-bridge "$export_in" "$base" "$out" 2 Headline.infinitude_of_primes $lowered > translate.out 2> translate.log; then
   tail -20 translate.log; tail -5 translate.out; echo "  translation failed"; exit 1
 fi
 t_translate=$(secs "$t0" "$(now)")
@@ -192,7 +199,8 @@ open(sys.argv[2], 'w').write('\n'.join(lines) + '\n')
 PYEOF
 echo "(c) infinitude_of_primes's proof term replaced by fact_pos's"
 rc=0
-"${tz[@]}" theorem bad-export.ndjson set.mm bad-proof.mm Headline.infinitude_of_primes > bad-proof.out 2>&1 || rc=$?
+lib=(); [ "$base" != set.mm ] && lib=(--library "$base")
+"${tz[@]}" theorem bad-export.ndjson set.mm bad-proof.mm Headline.infinitude_of_primes ${lib[@]+"${lib[@]}"} > bad-proof.out 2>&1 || rc=$?
 if grep -q '^Headline.infinitude_of_primes: |-' bad-proof.out; then
   rc=0; proofcheck bad-proof.mm || rc=$?
   verdict $rc

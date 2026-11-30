@@ -416,6 +416,8 @@ public sealed partial class Model
                 }
             case "csn":
                 return pr.Apply("wunsn", S(("ph", d.Ph), ("U", g), ("A", C(0))), Wu(), UnivMem(d, C(0), g));
+            case "cpw":
+                return pr.Apply("wunpw", S(("ph", d.Ph), ("U", g), ("A", C(0))), Wu(), UnivMem(d, C(0), g));
             case "cop":
                 return Two("wunop", C(0), C(1));
             case "cun":
@@ -426,8 +428,114 @@ public sealed partial class Model
                 return Two("wunmap", C(0), C(1));
             case "ciun":
                 return BoundedIun(d, x, g, C(0), C(1), C(2));
+            case "cixp":
+                return BoundedIxp(d, x, g, C(0), C(1), C(2));
+            case "cfv" when pr.Parse("class", C(1).Split(' ')) is { Rule.Label: "cmpt" } mpt:
+                return BoundedMapValue(d, x, g, mpt, C(0));
         }
         return null;
+    }
+
+    /// <summary>
+    /// ( d.Ph -> ( ( q e. dom |-> body ) ` a ) e. G ) in a weak universe, without β: every value of the map is in a set S
+    /// that bounds its body (FamilyBound), so this one is too, even at an a outside dom (fvmptss), and S is in G. The
+    /// β step would need a in dom, which for a proof of a proposition the lowered tower can't always show (mathlib's
+    /// headline cone: Nat.modCore.go.eq_1, ( ( q e. ( v &lt; x ) |-> ( Nat ^m … ) ) ` (/) )). Null when there is no bound.
+    /// </summary>
+    private Proof? BoundedMapValue(PCtx d, string x, string g, SyntaxTree mpt, string arg)
+    {
+        string fn = pr.Render(mpt), q = pr.Render(mpt.Children[0]), dom = pr.Render(mpt.Children[1]), body = pr.Render(mpt.Children[2]);
+        if (d.Ph.Split(' ').Contains(q))
+        {
+            // The hypotheses use the map's letter: rename it apart (cbvmptv, through AlphaIn) and bound the renamed value.
+            string q2 = FreshFor(d.Ph, x, g);
+            string fn2 = $"( {q2} e. {dom} |-> {SubstFree(body, q, q2)} )", x2 = $"( {fn2} ` {arg} )";
+            if (BoundedMapValue(d, x2, g, pr.Parse("class", fn2.Split(' '))!, arg) is not Proof renamed)
+            {
+                return null;
+            }
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), renamed);
+        }
+        try
+        {
+            PCtx e = EnterText(d, q, dom);
+            (string s, Proof sub) = FamilyBound(e, body, q);
+            if (s.Split(' ').Contains(q))
+            {
+                return null;
+            }
+            Proof all = pr.Apply("ralrimiva", S(("ph", d.Ph), ("ps", $"{body} C_ {s}"), ("x", q), ("A", dom)), sub);
+            Proof valSub = _d.Syl(all, pr.Apply("fvmptss", S(("x", q), ("A", dom), ("B", body), ("C", s), ("F", fn), ("D", arg)),
+                pr.Apply("eqid", S(("A", fn)))));
+            return pr.Apply("wunss", S(("ph", d.Ph), ("U", g), ("A", s), ("B", x)), LevelWU(d.Ph, g), UnivMem(d, s, g), valSub);
+        }
+        catch (Refused ex)
+        {
+            Debug($"BoundedMapValue: {x}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// ( d.Ph -> X_ v e. dom body e. G ) in a weak universe G, which isn't closed under dependent products: the product is
+    /// a subset of ( S ^m dom ) (ixpssmapg, mapss) for a set S, free of v, that holds every body (FamilyBound), and that
+    /// set of maps is in G (wunmap), so the product is (wunss). The shape well-founded recursion leaves in mathlib's
+    /// headline cone: Nat.modCore.go's X_ t e. Nat ( Nat ^m ( t < v ) ), a function on the proofs of a proposition.
+    /// </summary>
+    private Proof BoundedIxp(PCtx d, string x, string g, string v, string dom, string body)
+    {
+        if (d.Ph.Split(' ').Contains(v))
+        {
+            // As in BoundedIun: rename the product's variable apart first.
+            string v2 = FreshFor(d.Ph, x, g);
+            string body2 = SubstFree(body, v, v2), x2 = $"X_ {v2} e. {dom} {body2}";
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), BoundedIxp(d, x2, g, v2, dom, body2));
+        }
+        PCtx e = EnterText(d, v, dom);
+        (string s, Proof sub) = FamilyBound(e, body, v);   // ( e.Ph -> body C_ s )
+        if (s.Split(' ').Contains(v))
+        {
+            throw new Refused($"no bound for the product {x} free of {v}");
+        }
+        Proof sIn = UnivMem(d, s, g);
+        Proof bodySet = pr.Apply("ssexd", S(("ph", e.Ph), ("A", body), ("B", s), ("C", g)), UnivMem(e, s, g), sub);
+        Proof allSet = pr.Apply("ralrimiva", S(("ph", d.Ph), ("ps", $"{body} e. _V"), ("x", v), ("A", dom)), bodySet);
+        string iun = $"U_ {v} e. {dom} {body}";
+        Proof toMap = _d.Syl(allSet, pr.Apply("ixpssmapg", S(("x", v), ("A", dom), ("B", body), ("V", "_V"))));
+        Proof iunSub = pr.Apply("iunssd", S(("ph", d.Ph), ("x", v), ("A", dom), ("B", body), ("C", s)), sub);
+        Proof mapSub = _d.Syl(_d.Jca(sIn, iunSub), pr.Apply("mapss", S(("B", s), ("V", g), ("A", iun), ("C", dom))));
+        string map = $"( {s} ^m {dom} )";
+        Proof xSub = pr.Apply("sstrd", S(("ph", d.Ph), ("A", x), ("B", $"( {iun} ^m {dom} )"), ("C", map)), toMap, mapSub);
+        Proof mapIn = pr.Apply("wunmap", S(("ph", d.Ph), ("U", g), ("A", s), ("B", dom)), LevelWU(d.Ph, g), sIn, UnivMem(d, dom, g));
+        return pr.Apply("wunss", S(("ph", d.Ph), ("U", g), ("A", map), ("B", x)), LevelWU(d.Ph, g), mapIn, xSub);
+    }
+
+    /// <summary>
+    /// A set S free of v with ( e.Ph -> body C_ S ): body itself when it doesn't mention v; for maps ( C ^m P ) from a
+    /// proposition P of the model (a member of 2o, so a subset of it, onelss) into a C free of v, ~P ( 2o X. C )
+    /// (mapsspw, xpss1, sspwd).
+    /// </summary>
+    private (string, Proof) FamilyBound(PCtx e, string body, string v)
+    {
+        if (!body.Split(' ').Contains(v))
+        {
+            return (body, pr.Apply("ssidd", S(("ph", e.Ph), ("A", body))));
+        }
+        SyntaxTree n = pr.Parse("class", body.Split(' '))!;
+        if (n.Rule.Label == "co" && pr.Render(n.Children[2]) == "^m" && !pr.Render(n.Children[0]).Split(' ').Contains(v))
+        {
+            string c = pr.Render(n.Children[0]), p = pr.Render(n.Children[1]);
+            Proof pIn = PropIn2o(e, p);
+            Proof onel = pr.Apply("ax-mp", S(("ph", "2o e. On"), ("ps", $"( {p} e. 2o -> {p} C_ 2o )")), pr.Apply("2on", S()),
+                pr.Apply("onelss", S(("A", "2o"), ("B", p))));
+            Proof pSs = _d.Syl(pIn, onel);
+            Proof xpSs = _d.Syl(pSs, pr.Apply("xpss1", S(("A", p), ("B", "2o"), ("C", c))));
+            Proof pwSs = pr.Apply("sspwd", S(("ph", e.Ph), ("A", $"( {p} X. {c} )"), ("B", $"( 2o X. {c} )")), xpSs);
+            Proof toPw = _d.Lift(e.Ph, pr.Apply("mapsspw", S(("A", c), ("B", p))));
+            string bound = $"~P ( 2o X. {c} )";
+            return (bound, pr.Apply("sstrd", S(("ph", e.Ph), ("A", body), ("B", $"~P ( {p} X. {c} )"), ("C", bound)), toPw, pwSs));
+        }
+        return SubsetBound(e, body);
     }
 
     /// <summary>
@@ -676,6 +784,16 @@ public sealed partial class Model
             // A proposition former applied (Bool.Reflects b p): through its typing lemma, argument by argument.
             return ConstAppMem(d, head, cargs, "2o");
         }
+        // A relation variable applied, r a b with r e. ( ( 2o ^m B ) ^m A ) (DecidableRel, in mathlib's headline cone
+        // through Nat.instLinearOrder): down the application chain to its last map into 2o (elmapi, ffvelcdmd).
+        if (n.Rule.Label == "cfv" && FnType(d, pr.Render(n.Children[1])) is (Proof pf, string tyf)
+            && pr.Parse("class", tyf.Split(' ')) is { Rule.Label: "co" } tyn && pr.Render(tyn.Children[2]) == "^m" && pr.Render(tyn.Children[0]) == "2o")
+        {
+            string fn = pr.Render(n.Children[1]), arg = pr.Render(n.Children[0]), fdom = pr.Render(tyn.Children[1]);
+            Proof argIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom) ?? TextMem(d, arg, fdom);
+            Proof isF = _d.Syl(pf, pr.Apply("elmapi", S(("A", fn), ("B", "2o"), ("C", fdom))));
+            return pr.Apply("ffvelcdmd", S(("ph", d.Ph), ("F", fn), ("A", fdom), ("B", "2o"), ("C", arg)), isF, argIn);
+        }
         throw new Refused($"no proof yet that {x} is a proposition");
     }
 
@@ -752,6 +870,12 @@ public sealed partial class Model
                     {
                     }
                 }
+            }
+            if (!level && xn.Rule.Label == "cfv" && xn.Children[1].Rule.Label == "cmpt" && BetaHead(d, x) is (Proof xeq, string xred))
+            {
+                // A map applied, ( ( w e. Nat |-> w ) ` X ) (well-founded recursion's InvImage id, in Nat.sqrt_isSqrt of
+                // mathlib's headline cone): β first, then the reduced term.
+                return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", xred), ("C", dom)), xeq, TextMem(d, xred, dom));
             }
             if (!level && ConstApp(x) is (Name head, List<string> cargs))
             {

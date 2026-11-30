@@ -2143,11 +2143,32 @@ public sealed partial class Model
         {
             return _d.Refl(c.Ph, ta);
         }
+        // The same conversion under the same hypotheses proves the same statement, ( ph -> ta = tb ): cite it again.
+        // Structural recursion asks for the same few again and again (Nat.below's motive at Nat.zero: 2,028 times in
+        // one theorem of mathlib's headline cone, which ran out of fuel; docs/mathlib.md).
+        var key = (c.Ph, ta, tb);
+        if (_convMemo.TryGetValue(key, out Proof known))
+        {
+            return known;
+        }
         if (++_convFuel > 20000)
         {
             throw new Refused("conversion ran out of fuel");
         }
         Debug($"conv #{_convFuel}: {a}  ==  {b}");
+        Proof result = ConvUncached(c, a, b, ta, tb);
+        if (_convMemo.Count > 200_000)
+        {
+            _convMemo.Clear();
+        }
+        _convMemo[key] = result;
+        return result;
+    }
+
+    private readonly Dictionary<(string Ph, string A, string B), Proof> _convMemo = new();
+
+    private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
+    {
         if (TryCongr(c, a, b) is Proof cong)
         {
             return cong;
