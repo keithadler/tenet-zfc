@@ -46,6 +46,36 @@ These are `Std`'s and a tactic's, not mathlib's arithmetic: the `_autoParam`s ar
 
 What this doesn't say: a definition that translates hasn't been emitted and checked by the three checkers; `define-all` does that, and a theorem needs the definitions' equations as well. That is the next measurement.
 
+## Theorems: a `theorem-all` sample (run 46347417395)
+
+`theorem-all`, one process per 10-theorem chunk, two at a time, 120 s per theorem, citing Init's lemma library built on `main` (run 46339400062, 2,198 lemmas), in the tower; every chunk checked by metamath-exe, mmverify.py and mmj2's `definitionCheck`. The code is this branch at the time of the run: the `autoParam` typing fix, not yet the conversion fix or the proof-field fix below. 21 jobs; the run took 4 h 6 min from start to totals.
+
+| Target | Sampled | Proved and checked | Refused | Over 120 s | Error | Crashed |
+|---|---|---|---|---|---|---|
+| cone | all 1,586 | **808 (50.9%)** | 208 | 206 | 248 | 116 |
+| slice | every 5th: 248 of ~1,240 | **39 (15.7%)** | 101 | 34 | 60 | 14 |
+| gate | every 10th: 404 of ~4,040 | **55 (13.6%)** | 188 | 60 | 85 | 16 |
+
+All 225 chunks passed all three checkers; no checker rejected anything. The cone is mostly core Lean (`Nat`, `Int`, `List` lemmas the proof reaches), so it proves at Init's rate; the slice and the gate are mathlib's own `Nat` and `Int` lemmas, and prove at about 14–16%.
+
+What stops the rest (first reason; "error" is a bug, not a refusal):
+
+| Reason | cone | slice | gate | Status |
+|---|---|---|---|---|
+| `syl` fails reading a structure's proof field back (`Monoid.one_mul`, `Preorder.le_trans`, `Nat.cast_add`): the proposition's bound variables named differently on the two sides | 239 | 59 | 84 | **fixed here** (`MemOf`, `AlphaIn`) |
+| over the 120 s budget | 206 | 34 | 60 | (#66) |
+| crashed the process (memory guard) | 116 | 14 | 16 | (#66) |
+| `Acc.{1}`'s recursor (well-founded recursion) | 114 | 25 | 53 | #48 (second machine) |
+| "no typing rule yet for StrLit": an `autoParam`'s tactic script, through a conversion | 12 | 26 | 38 | **fixed here** (`ConvStep`) |
+| `List.Perm`'s premise unfolds to `if` | 0 | 16 | 56 | open |
+| a conversion the translator can't show | 15 | 13 | 14 | open |
+| `Eq.{1}`/`Eq.{2}`'s recursor (indices) | 21 | 2 | 2 | open (tasks2.md item 2) |
+| an instance argument of a type former typed as a type | 13 | 11 | 12 | open |
+| `Nat.Internal.Linear.Poly`: a map where an application is expected | 18 | 2 | 6 | open |
+| other | 15 | 7 | 9 | |
+
+Cost: translation 32,728 s CPU for the cone, 7,011 s for the slice, 10,653 s for the gate; checking (metamath-exe + mmverify.py + definitionCheck) 43,729 s, 7,166 s and 12,599 s; outputs 757 MiB, 219 MiB and 308 MiB. Proof sizes of proved theorems: median 95,361 flat steps in the cone, 277,530 in the slice; the largest, `Int.zero_ediv`, 1.41 billion.
+
 ## The headline: mathlib's proof as `infpn` (in progress)
 
 `examples/MathlibPrimes.lean` restates mathlib's `Nat.exists_infinite_primes` at `n + 1` with `examples/Primes.lean`'s `Headline.Prime`, through mathlib's own `Nat.Prime.two_le` and `Nat.Prime.eq_one_or_self_of_dvd` (mathlib's `Nat.Prime p` is `Irreducible p` in the monoid `ℕ`; these two lemmas are its way back to the elementary statement). The mathematics is mathlib's: the file only repackages. Because the statement is `Headline.infinitude_of_primes`'s, the bridges of docs/bridges.md (`lean-nat-infprimes-stmt`, `lean-infpn-iff`) and `scripts/headline-demo` apply unchanged; `HEADLINE_DONOR=Nat.factorial_pos` gives sabotage (c) its donor proof. The `headline` job of `mathlib-survey.yml` runs the demo in the tower and with `--lowered`, on one 16 GB runner each.
