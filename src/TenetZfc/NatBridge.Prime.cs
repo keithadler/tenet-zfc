@@ -127,4 +127,63 @@ public sealed partial class NatBridge
         Thm("lean-infpn-s", "Cross-check: set.mm's own infpn proves the restated statement of infinitude_of_primes, through lean-infpn-iff.",
             Use("mpbir", m, Ax("lean-infpn-iff")));
     }
+
+    /// <summary>
+    /// Task E step 2: set.mm's infpn from Lean's proof of Headline.infinitude_of_primes. The Lean theorem, proved through
+    /// the model (lean-thm-Headline.infinitude_of_primes, for each n in the model's Nat), gives the model's ∀ by ralrimiva
+    /// and lean-prop; lean-nat-infprimes-stmt turns that into S over NN0, lean-infpn-iff into infpn's statement for every N,
+    /// and rspcv takes N. lean-infpn-setmm is the same statement from set.mm's own infpn. With the lowered tower, the
+    /// universe hypothesis is discharged as well: lean-zfc-infpn is infpn's statement, token for token, in plain ZFC.
+    /// Needs PrimeBridge and the Lean theorem (Restate) first.
+    /// </summary>
+    public void Infpn(TheoremTranslator tt)
+    {
+        string h = $"U e. {D}";
+        string stmt = string.Join(' ', Db["lean-nat-infprimes-stmt"].Expr.Symbols);
+        string lhs = _k.Sides(_k.Split(stmt).X).L;                                    // (/) e. if ( A. x e. N (/) e. BODY , 1o , (/) )
+        string cond = _pr.Render(ProofKit.Child(ProofKit.Child(_k.Wff(lhs), "B"), "ph"));
+        string x = _pr.Render(ProofKit.Child(_k.Wff(cond), "x"));
+        // The Lean theorem at a fresh variable z: in neither its statement nor a $d pair with A or U, so A := z is a
+        // substitution the checkers accept. Its translation names bound variables its own way, so the ∀ built from it
+        // is alpha-equivalent to the statement's, not equal: Model.AlphaEq bridges the two.
+        const string thmLabel = "lean-thm-Headline.infinitude_of_primes";
+        Statement thm = Db[thmLabel];
+        string thmText = string.Join(' ', thm.Expr.Symbols);
+        var blocked = new HashSet<string>(thmText.Split(' '));
+        foreach (var (a, b) in thm.Distinct)
+        {
+            if (a is "A" or "U") blocked.Add(b);
+            if (b is "A" or "U") blocked.Add(a);
+        }
+        string z = Enumerable.Reverse(Letters).First(l => !blocked.Contains(l) && l != x);
+        Proof inst = UseS(thmLabel, [("U", "U"), ("A", z)]);                          // ( ( U e. D /\ z e. N ) -> (/) e. BODY_z )
+        Proof all = Use("ralrimiva", inst);                                           // ( U e. D -> A. z e. N (/) e. BODY_z )
+        string condZ = _k.Split(ProofKit.Of(all)).X;
+        Proof inIfZ = Use("sylibr", all, UseS("lean-prop", [("ph", condZ)]));
+        string ifZ = $"if ( {condZ} , 1o , (/) )", ifX = $"if ( {cond} , 1o , (/) )";
+        Proof inIf = Use("eleqtrd", inIfZ, Lift(h, tt.Model.AlphaEq(ifZ, ifX)));
+        Proof s = Use("mpbid", inIf, Ax("lean-nat-infprimes-stmt"));                  // ( U e. D -> S )
+        Proof m = Use("sylib", s, Ax("lean-infpn-iff"));                              // ( U e. D -> A. x e. NN … )
+        string mBody = $"E. j e. NN ( x < j /\\ {PrimeDiv("j")} )";
+        Proof r = UseS("rspcv", [("x", "x"), ("A", "N"), ("B", "NN")], SubBi("x", "N", mBody));
+        Proof p = Use("syl", m, Use("com12", r));
+        string infpn = string.Join(' ', Db["infpn"].Expr.Symbols);
+        if (_k.Split(ProofKit.Of(p)).X != infpn)
+        {
+            throw new InvalidOperationException($"lean-infpn came out as {ProofKit.Of(p)}, not ( U -> {infpn} )");
+        }
+        Thm("lean-infpn", "set.mm's infpn, from Lean's proof of Headline.infinitude_of_primes through the model and the bridges.", p);
+        Thm("lean-infpn-setmm", "The statement of lean-infpn, from set.mm's own proof of infpn: a second, independent proof.",
+            Lift(h, UseS("infpn", [("N", "N"), ("j", "j"), ("k", "k")])));
+        if (_lowered)
+        {
+            tt.Model.EnsureWitness();
+            var w = new TowerWitness(_pr, _k, (l, c, q) => Thm(l, c, q));
+            w.Ensure(tt.Model.TowerCondition("f"));
+            tt.Model.PlainZfc.Add("lean-zfc-infpn (Headline.infinitude_of_primes as infpn)");
+            Thm("lean-zfc-infpn", "set.mm's infpn in plain ZFC, from Lean's proof: lean-infpn with the universe hypothesis discharged by lean-wit-tw. No universe axiom.",
+                w.Discharge("lean-infpn"));
+        }
+    }
 }
+
