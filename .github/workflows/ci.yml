@@ -460,9 +460,24 @@ jobs:
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.mk_one
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.val_pos
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.Assoc.assoc
+      # A function on the proofs of a proposition, (t : Nat) → t < v → Nat (docs/mathlib.md: Nat.modCore.go's type, in
+      # mathlib's headline cone), in the lowered tower: the dependent product X_ t e. Nat ( Nat ^m ( t < v ) ) is in the
+      # weak universe by a bound, ( ~P ( 2o X. Nat ) ^m Nat ) (BoundedIxp, wunpw). Refused on main (run 46479186216).
+      # The export is tests/fixtures/Headline2.lean's (README).
+      - name: Prove a theorem over a proposition-indexed family in plain ZFC, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/headline2.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/propfam.mm" \
+            Headline2.prop_family --lowered | tee "$RUNNER_TEMP/propfam.log"
+          if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/propfam.log"; then exit 1; fi
+          grep -qE "^ *lean-zfc-thm-Headline2.prop_family \\\$p" "$RUNNER_TEMP/mm/setmm/propfam.mm" || { echo "no lean-zfc-thm-Headline2.prop_family"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read propfam.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" propfam.mm)
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/propfam.mm" lean-zfc-thm-Headline2.prop_family
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc propfam; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.

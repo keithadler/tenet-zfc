@@ -5,6 +5,8 @@ What the tower and the lowered tower needed next in mathlib's headline cone (doc
 - `prop_family`: a function on the proofs of a proposition, `(t : Nat) → t < v → Nat` (`Nat.modCore.go`'s type,
   well-founded recursion): in a weak universe, a product over a family of maps from a proposition.
 - `id_lt`: the identity applied, `(fun w : Nat => w) n` (well-founded recursion's `InvImage id`, `Nat.sqrt`).
+CI proves prop_family in plain ZFC (refused on main, run 46479186216); rel_em and id_lt proved on main too, in both
+modes, so they don't exercise the fixes made for the same shapes in the cone (they stay as checks).
 Export: leanout Headline2 -o headline2.ndjson -- Headline2.rel_em Headline2.prop_family Headline2.id_lt (Lean 4.36.0).
 -/
 namespace Headline2
