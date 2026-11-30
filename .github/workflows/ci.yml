@@ -373,9 +373,23 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" choice.mm)
+      # Typing gaps of the library sample (tasks2.md; docs/milestone3.md, "Induction on indexed propositions, and η for
+      # maps"). nonneg_ofNat eliminates Int.NonNeg, the second-largest first refusal of run 46199116377 ("Int.NonNeg's
+      # condition isn't equalities"), small_cases a two-constructor indexed proposition; eta_fun and eta_rel need
+      # λ x, f x = f under a predicate variable. All four were refused on main. The export is tests/fixtures/Gaps.lean's.
+      - name: Prove theorems by induction on indexed propositions and by η, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/gaps.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/gaps.mm" \
+            nonneg_ofNat small_cases eta_fun eta_rel | tee "$RUNNER_TEMP/gaps.log"
+          if grep -qE 'refused|failed' "$RUNNER_TEMP/gaps.log"; then exit 1; fi
+          for l in 'lean-ind-[^ ]*NonNeg' 'lean-ind-[^ ]*Small' lean-thm-nonneg_ofNat lean-thm-small_cases lean-thm-eta_fun lean-thm-eta_rel; do grep -qE "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/gaps.mm" || { echo "no $l"; exit 1; }; done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read gaps.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gaps.mm)
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.
