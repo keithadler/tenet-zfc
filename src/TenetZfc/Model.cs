@@ -1864,6 +1864,10 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
             return MemberPart(ph, tag, set, fields, 0, pick);
         }
         SyntaxTree u = pr.Parse("class", set.Split(' '))!;
+        if (u.Rule.Label != "cun")
+        {
+            throw new Refused($"a constructor's type isn't a union of {parts} parts: {(set.Length > 300 ? set[..300] + " …" : set)}");
+        }
         string left = pr.Render(u.Children[0]), right = pr.Render(u.Children[1]);
         if (j == parts - 1)
         {

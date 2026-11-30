@@ -508,6 +508,14 @@ public sealed partial class Model
                 // A proof reached through data (a field of a structure): a member of a proposition makes (/) one.
                 EnsurePf();
                 Proof isProp = Check(c, m.LTy, InferIn(c, m.LTy), "2o");
+                // The proposition's text from its own translation may name its bound variables differently from the
+                // membership's (a structure's proof field read back: Monoid.one_mul, Preorder.le_trans, the top error of
+                // the mathlib sample, docs/mathlib.md): bring it to the membership's text first.
+                string pText = pr.Render(pr.Parse("wff", _d.Split(isProp.Proves).X.Split(' '))!.Children[0]);
+                if (pText != m.Ty)
+                {
+                    isProp = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", m.Ty), ("B", pText), ("C", "2o")), AlphaIn(c.Ph, m.Ty, pText), isProp);
+                }
                 m = m with { P = _d.Syl(_d.Jca(isProp, m.P), pr.Apply("lean-pf", S(("A", m.Ty), ("B", elem)))) };
             }
             c.Memo[e] = (c.Ph, m);
@@ -538,6 +546,11 @@ public sealed partial class Model
                 return LamMem(c, lam);
             case Binder { IsPi: true } pi:
                 return PiMem(c, pi);
+            case App a when Unwrapped(a) is Expr inner:
+                // optParam, autoParam, outParam, semiOutParam: the identity on their first argument, which Tr looks
+                // through too, so the two have the same text. Typing the wrapper would type its default value or
+                // tactic script (an autoParam's Lean.Syntax, with string literals: mathlib's Monoid.npow_zero).
+                return MemOf(c, inner);
             case App:
                 {
                     Expr head = Ops.Spine(e, out List<Expr> args);
@@ -1526,6 +1539,15 @@ public sealed partial class Model
             IotaCore(ctor.Name);
             tagIn = _ctorIn?.TagIn ?? throw new Refused($"no membership proof for {ctor.Name}");
         }
+        else if (IsMutualOrNested(ind, env))
+        {
+            // A type of a mutual or nested block (Lean.Syntax, over Array Syntax): the block's computation rule proves
+            // the tagged tuple is in the type's slice of the fixed point on the way (step 1 of BlockIotaAt).
+            Define(ind.Name);
+            _ctorIn = null;
+            BlockIota(ind.Name, ctor.Name);
+            tagIn = _ctorIn?.TagIn ?? throw new Refused($"no membership proof for {ctor.Name}");
+        }
         else
         {
             int np = ind.NumParams, nf = ctor.NumFields;
@@ -1538,7 +1560,15 @@ public sealed partial class Model
             (Proof eqV, _, _) = Unfold(small, ctok, ctorArgs, (i, dom) => Pick(i, $"{ctorArgs[i]} e. {dom}"));
             (Proof eqT, _, _) = Unfold(small, itok, ps, (i, dom) => Pick(i, $"{ps[i]} e. {dom}"));
             int j = Array.FindIndex(ind.Ctors, x => ReferenceEquals(x, ctor.Name));
-            Proof inSet = MemberUnion(small, Rhs(eqV), Rhs(eqT), ind.Ctors.Length, j, fields, Pick);
+            Proof inSet;
+            try
+            {
+                inSet = MemberUnion(small, Rhs(eqV), Rhs(eqT), ind.Ctors.Length, j, fields, Pick);
+            }
+            catch (Refused e) when (e.Message.StartsWith("a constructor's type isn't", StringComparison.Ordinal))
+            {
+                throw new Refused($"{ctor.Name} ({j + 1} of {ind.Ctors.Length}): {e.Message}");
+            }
             tagIn = pr.Apply("eleqtrrd", S(("ph", small), ("A", Rhs(eqV)), ("B", Rhs(eqT)), ("C", Lhs(eqT))), inSet, eqT);
         }
         EmitLemma(label, $"The value of the constructor {ctor.Name} is in its type.", tagIn);
@@ -2336,6 +2366,13 @@ public sealed partial class Model
         if (IsProofIn(c, e))
         {
             return null;
+        }
+        if (e is App wrapped && Unwrapped(wrapped) is Expr inner)
+        {
+            // optParam, autoParam, outParam, semiOutParam: one step to the wrapped type, with the same text (Tr looks
+            // through them). Unfolding the wrapper and β-reducing would type its default value or tactic script, an
+            // autoParam's Lean.Syntax (mathlib's Monoid.npow_zero, against Nat.pow_zero's statement).
+            return (inner, _d.Refl(c.Ph, TrIn(c, e)));
         }
         Expr head = Ops.Spine(e, out List<Expr> args);
         switch (head)

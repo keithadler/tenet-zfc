@@ -125,6 +125,14 @@ if (Array.IndexOf(args, "--library") is int li and >= 0 && li + 1 < args.Length)
         return 2;
     }
 }
+// --names FILE: count only these constants (one name per line), e.g. the ones a mathlib slice declares, while the
+// export still carries everything they use (model-survey, theorem-all; docs/mathlib.md).
+HashSet<string>? onlyNames = null;
+if (Array.IndexOf(args, "--names") is int ni and >= 0 && ni + 1 < args.Length)
+{
+    onlyNames = File.ReadLines(args[ni + 1]).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.Ordinal);
+    args = args.Where((_, i) => i != ni && i != ni + 1).ToArray();
+}
 if (args.Length >= 5 && args[0] == "define")
 {
     // Milestone 3: definitions through the generic model, each with its definitional equation. In tower mode the
@@ -244,7 +252,7 @@ if (args.Length >= 4 && args[0] == "define-all")
 }
 if (args.Length >= 4 && args[0] == "theorem-all")
 {
-    return TheoremAllCommand(args[1], args[2], args[3], args[4..], uncompressed, library, lowered);
+    return TheoremAllCommand(args[1], args[2], args[3], args[4..], uncompressed, library, lowered, onlyNames);
 }
 if (args.Length >= 5 && args[0] == "theorem")
 {
@@ -457,7 +465,8 @@ if (args.Length == 2 && args[0] == "model-survey")
     var reasons = new Dictionary<string, int>();
     var blockers = new Dictionary<string, int>();
     int ok = 0, total = 0;
-    foreach (ConstInfo c in orig.All.Where(c => c.Kind == ConstKind.Definition).ToList())
+    var surveyClock = Stopwatch.StartNew();
+    foreach (ConstInfo c in orig.All.Where(c => c.Kind == ConstKind.Definition && (onlyNames is null || onlyNames.Contains($"{c.Name}"))).ToList())
     {
         total++;
         try
@@ -500,7 +509,12 @@ if (args.Length == 2 && args[0] == "model-survey")
     }
     Console.WriteLine("inductive types by shape:");
     foreach (var kv in shapes.OrderByDescending(kv => kv.Value)) Console.WriteLine($"  {kv.Value,7}  {kv.Key}");
-    Console.WriteLine($"definitions: {total}, translated with all they use: {ok}");
+    if (onlyNames is not null)
+    {
+        int listed = orig.All.Count(c => onlyNames.Contains($"{c.Name}"));
+        Console.WriteLine($"names listed: {onlyNames.Count}, of them in the export: {listed}");
+    }
+    Console.WriteLine($"definitions: {total}, translated with all they use: {ok} ({surveyClock.Elapsed.TotalSeconds:F0}s)");
     foreach (var kv in reasons.OrderByDescending(kv => kv.Value).Take(25)) Console.WriteLine($"  {kv.Value,7}  {kv.Key}");
     Console.WriteLine("the inductive type that stops each definition first:");
     foreach (var kv in blockers.OrderByDescending(kv => kv.Value).Take(25)) Console.WriteLine($"  {kv.Value,7}  {kv.Key}");
@@ -678,7 +692,7 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
 }
 
 // Theorems at scale: every theorem (or every Nth) through the model, in chunks that verify independently.
-static int TheoremAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, string? library, bool lowered = false)
+static int TheoremAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, string? library, bool lowered = false, HashSet<string>? onlyNames = null)
 {
     int chunkSize = 50, jobs = 1, budget = 120, every = 1;
     string? only = null;
@@ -713,11 +727,12 @@ static int TheoremAllCommand(string export, string setmm, string outDir, string[
     TenetZfc.Environment env = Reader.ReadExport(terms, export);
     Directory.CreateDirectory(outDir);
     var run = new TheoremAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Library = library, Lowered = lowered };
-    List<ConstInfo> targets = run.Targets(every);
+    List<ConstInfo> targets = run.Targets(every, onlyNames);
     int chunks = (targets.Count + chunkSize - 1) / chunkSize;
     // The run's parameters, so that a resumed run can't silently mix chunks of different shapes.
     string shape = $"export {Path.GetFileName(export)}, every {every}, chunk size {chunkSize}: {targets.Count} theorems in {chunks} chunks"
-        + (library is null ? "" : $", library {Path.GetFileName(library)}") + (lowered ? ", lowered" : "");
+        + (library is null ? "" : $", library {Path.GetFileName(library)}") + (lowered ? ", lowered" : "")
+        + (onlyNames is null ? "" : $", {onlyNames.Count} names listed");
     string shapeFile = Path.Combine(outDir, "theorem-all.shape");
     if (File.Exists(shapeFile) && File.ReadAllText(shapeFile).Trim() != shape)
     {

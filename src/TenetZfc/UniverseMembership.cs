@@ -510,7 +510,12 @@ public sealed partial class Model
     {
         if (d.Ph.Split(' ').Contains(v))
         {
-            throw new Refused($"the union's variable {v} occurs in the hypotheses");
+            // A hypothesis binds or mentions the same letter (mathlib's cone, docs/mathlib.md): rename the union's
+            // variable apart (cbviunv, through AlphaIn) and bound the renamed union.
+            string v2 = FreshFor(d.Ph, x, g);
+            string body2 = SubstFree(body, v, v2), x2 = $"U_ {v2} e. {dom} {body2}";
+            Proof renamed = BoundedIun(d, x2, g, v2, dom, body2);
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), renamed);
         }
         PCtx e = EnterText(d, v, dom);
         string bound;
@@ -564,7 +569,11 @@ public sealed partial class Model
             string v = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), inner = pr.Render(n.Children[2]);
             if (d.Ph.Split(' ').Contains(v))
             {
-                throw new Refused($"the union's variable {v} occurs in the hypotheses");
+                // As in BoundedIun: rename the union's variable apart, and bound the renamed union.
+                string v2 = FreshFor(d.Ph, body);
+                string body2 = $"U_ {v2} e. {dom} {SubstFree(inner, v, v2)}";
+                (string s2, Proof sub2) = SubsetBound(d, body2);
+                return (s2, pr.Apply("eqsstrd", S(("ph", d.Ph), ("A", body), ("B", body2), ("C", s2)), AlphaIn(d.Ph, body, body2), sub2));
             }
             PCtx e = EnterText(d, v, dom);
             (string s, Proof sub) = SubsetBound(e, inner, props);
