@@ -538,6 +538,11 @@ public sealed partial class Model
                 return LamMem(c, lam);
             case Binder { IsPi: true } pi:
                 return PiMem(c, pi);
+            case App a when Unwrapped(a) is Expr inner:
+                // optParam, autoParam, outParam, semiOutParam: the identity on their first argument, which Tr looks
+                // through too, so the two have the same text. Typing the wrapper would type its default value or
+                // tactic script (an autoParam's Lean.Syntax, with string literals: mathlib's Monoid.npow_zero).
+                return MemOf(c, inner);
             case App:
                 {
                     Expr head = Ops.Spine(e, out List<Expr> args);
