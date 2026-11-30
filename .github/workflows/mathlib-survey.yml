@@ -517,13 +517,17 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || '16' }}
+          MINUTES: ${{ needs.config.outputs.hlib_labels == 'theorems' && '240' || '300' }}
         run: |
           lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
           lowered=""; [ "$MODE" = lowered ] && lowered="--lowered"
           if [ -s "$RUNNER_TEMP/todo.txt" ]; then
+            # Stop starting groups at MINUTES (a group of 64 of the cone's theorems took about an hour in run 46478944729,
+            # whose first stage stopped at 317 of the job's 355 minutes), and stop the build itself at 325 minutes, so that
+            # the library built so far (appended after each group) is still compressed and uploaded for the next stage.
             # shellcheck disable=SC2086
-            scripts/build-library "$RUNNER_TEMP/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$lib" "$RUNNER_TEMP/todo.txt" \
-              --layer "$LAYER" --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
+            timeout -s INT 325m scripts/build-library "$RUNNER_TEMP/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$lib" "$RUNNER_TEMP/todo.txt" \
+              --layer "$LAYER" --budget 600 --minutes "$MINUTES" -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered | tail -5 | tee -a "$GITHUB_STEP_SUMMARY" || true
           fi
           gzip -1 -c "$lib" > "$RUNNER_TEMP/out/headline-library.mm.gz"
           cp "$lib.log" "$RUNNER_TEMP/out/" 2>/dev/null || true
