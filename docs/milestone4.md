@@ -196,7 +196,18 @@ All 249 constants of the cone translate lowered with verified equations and comp
 | over the budget | 2 |
 | a union's variable in the hypotheses | 1 |
 
-The first row is the next fix, and most of it is not reflection: a proposition is `(/)` or `1o`, so a proof field lies in `1o` and the union in a product (keithadler/tenet-zfc#75). The second is case 2 of [where reflection is needed](#where-reflection-is-needed). The lowered run has far fewer timeouts (57 against 510), but that is not a speed-up: of the 510 theorems over the budget in the tower, 477 are refused lowered, 345 of them at one of the lowered-only obstacles above, before the budget runs out.
+The first row is the next fix, and most of it is not reflection: a proposition is `(/)` or `1o`, so a proof field lies in `1o` and the union in a product.
+
+**A subtype's proof field, bounded (built, keithadler/tenet-zfc#75).** `BoundedIun` bounds a component that ranges over a proposition depending on the union's variable by `1o` (`lean-pf0`: a member of a proposition is `(/)`), and does so only when the ordinary bound mentions that variable. The lowered library rebuilt with it (run 46299526755) proves 2,096 lemmas and refuses 89 of 1,641 labels (from 195). The sample again with that library (run 46307667693; GitHub lost the runner of one job, so 444 of 456 chunks, 4,439 theorems), compared on the same 444 chunks:
+
+| | Grothendieck tower | Lowered, before #75 | Lowered, with #75 |
+|---|---|---|---|
+| proved, all three checkers | 1,125 | 756 | 1,022 |
+| plain ZFC (discharged, checked, `check-axioms`) | none | 756 | **1,022 (23.0%)** |
+| proved in the tower, not in plain ZFC | | 383 | 140 |
+| in plain ZFC, not proved in the tower | | 14 | 37 |
+
+Every chunk passes all three checkers and every plain theorem passes `check-axioms`. Of the 140 left: 88 stop at a dependent product or a map into a family (`X_ z e. x ( y ` z )`, reflection's case 2), 35 at a parameter-free type not shown to be in the weak universe around `(/)` (`lean.Int` and the types built on it), 7 at other unions, 3 at conversions, 3 at quotients, 3 over the budget or crashed, 1 at a union whose variable is in the hypotheses. The second is case 2 of [where reflection is needed](#where-reflection-is-needed). The lowered run has far fewer timeouts (57 against 510), but that is not a speed-up: of the 510 theorems over the budget in the tower, 477 are refused lowered, 345 of them at one of the lowered-only obstacles above, before the budget runs out.
 
 ### Checking for `ax-groth`
 
