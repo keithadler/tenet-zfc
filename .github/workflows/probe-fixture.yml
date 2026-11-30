@@ -29,7 +29,7 @@ jobs:
           cd "$RUNNER_TEMP/leanout" && lake build leanout
           mkdir -p "$RUNNER_TEMP/build" && cp "$GITHUB_WORKSPACE/tests/fixtures/AutoParam.lean" "$RUNNER_TEMP/build/"
           lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o AutoParam.olean AutoParam.lean'
-          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf'; }
+          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use'; }
           ls -l "$RUNNER_TEMP/out"
       - name: Main vs this branch
         run: |
@@ -40,7 +40,7 @@ jobs:
             dir=.; [ $side = main ] && dir=main-src
             for flags in "" "--lowered"; do
               echo "== $side $flags"
-              dotnet $dir/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/out/autoparam.ndjson" "$RUNNER_TEMP/set.mm" "$RUNNER_TEMP/out/$side$flags.mm" AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf $flags 2>&1 | grep -v '^   at ' | cut -c1-300 | tee "$RUNNER_TEMP/out/$side$flags.txt" || true
+              dotnet $dir/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/out/autoparam.ndjson" "$RUNNER_TEMP/set.mm" "$RUNNER_TEMP/out/$side$flags.mm" AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use $flags 2>&1 | grep -v '^   at ' | cut -c1-300 | tee "$RUNNER_TEMP/out/$side$flags.txt" || true
             done
           done
       - uses: actions/upload-artifact@v4
