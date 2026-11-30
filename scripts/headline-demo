@@ -169,9 +169,10 @@ s = s[:i] + st.replace('( N < j /\\', '( N <_ j /\\') + s[j:]
 open(sys.argv[2], 'w').write(s)
 PYEOF
 reject "(b) lean-infpn's statement changed from N < j to N <_ j" bad-stmt.mm
-# (c) A broken Lean proof: infinitude_of_primes's proof term replaced by fact_pos's.
+# (c) A broken Lean proof: infinitude_of_primes's proof term replaced by fact_pos's (HEADLINE_DONOR names another
+# theorem, for an export without Headline.fact_pos: examples/MathlibPrimes.lean's uses Nat.factorial_pos).
 python3 - "$export_in" bad-export.ndjson <<'PYEOF'
-import json, sys
+import json, os, sys
 lines = open(sys.argv[1]).read().splitlines()
 objs = [json.loads(l) for l in lines]
 names = {o['in']: o for o in objs if 'in' in o}
@@ -184,7 +185,7 @@ def full(i):
         i = n[k]['pre']
     return '.'.join(reversed(parts))
 thms = {full(o['thm']['name']): k for k, o in enumerate(objs) if 'thm' in o}
-target, donor = thms['Headline.infinitude_of_primes'], thms['Headline.fact_pos']
+target, donor = thms['Headline.infinitude_of_primes'], thms[os.environ.get('HEADLINE_DONOR', 'Headline.fact_pos')]
 objs[target]['thm']['value'] = objs[donor]['thm']['value']
 lines[target] = json.dumps(objs[target], separators=(',', ':'))
 open(sys.argv[2], 'w').write('\n'.join(lines) + '\n')
