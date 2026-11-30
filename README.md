@@ -48,7 +48,7 @@ ccatlen           $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) =
 | 1 | **Trace** | Replaying Tenet's trace re-derives every check it made, on all of Lean core | ✅ 64,045 declarations, 86 million steps, 0 failures |
 | 2 | **Bridge library** | `2 + 2 = 4` and `List.length_append` translate, and the checkers accept them | ✅ verified in CI |
 | 3 | **Full kernel** | All of Lean core translates and verifies | 🚧 about 80%: 98.5% of `Init`'s definitions with verified equations; theorems from their own proof terms, 27.0% of a 1-in-10 sample of `Init`, every chunk checked |
-| 4 | **Universe elimination** | Mathlib's `Nat` and `Int` files come out in plain ZFC | 🚧 about 45%: every translated `Init` definition and most proved theorems lower to plain ZFC; mathlib not yet attempted |
+| 4 | **Universe elimination** | Mathlib's `Nat` and `Int` files come out in plain ZFC | 🚧 about 45%: every translated `Init` definition and most proved theorems lower to plain ZFC; mathlib's `Nat` and `Int` files surveyed in the tower ([docs/mathlib.md](docs/mathlib.md)), not yet in plain ZFC |
 | 5 | **Headline result** | A famous theorem end to end in plain ZFC, with outputs and counts published | ✅ about 95%: `infinitude_of_primes` is `infpn` in plain ZFC (above); left: publishing the outputs with the release |
 
 In numbers:
@@ -123,6 +123,7 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 - [x] **Plain ZFC for theorems and definitions:** `List α` lowered and `ccatlen` in plain ZFC; `theorem`, `theorem-all`, `define` and `define-all` take `--lowered`; every translated `Init` equation and most proved theorems lower ([docs/milestone4.md](docs/milestone4.md)).
 - [x] **Theorem coverage measured and raised:** a full run over all of `Init`, then fixes in rank order, re-measured each time: choice in theorems, `Int.NonNeg` and other typing gaps, types the kernel reduces silently, a shared lemma library and a faster parser. The sample went from 21.5% to 27.0%, every chunk checked ([docs/milestone3.md](docs/milestone3.md#theorems-across-init-the-full-run-measured)).
 - [x] **Bridges:** `Nat.sub`, `∣`, `Prime` and `Int` into `set.mm`'s vocabulary ([docs/bridges.md](docs/bridges.md)).
+- [x] **Mathlib, first runs** (mathlib v4.36.0, [docs/mathlib.md](docs/mathlib.md)): 99–100% of the definitions translate with everything they use, in the cone of mathlib's `Nat.exists_infinite_primes`, in the 23 basic `Nat`/`Int` files and in all 123 `Nat`/`Int` files. Theorems, every chunk checked by all three checkers: 1,011 of the cone's 1,586 (63.7%, mostly core Lean the proof reaches); mathlib's own `Nat`/`Int` lemmas 20.2% and 16.8% of the two samples.
 - [x] **`Init`'s definitions re-totalled** with the fixed script, and 14 more computation rules proved.
 - [x] **Every output carries its source and license** ([License](#license)).
 
@@ -131,7 +132,7 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 - [ ] **Release v0.2.0** with the headline outputs and the count of what needed universes attached (Task E step 4).
 - [ ] **Well-founded recursion (`Acc.rec`)**, the top blocker of the sample at 1,116 theorems ([#48](https://github.com/keithadler/tenet-zfc/issues/48)).
 - [ ] **Lowering as the default**, with the universe tower as a fallback reported per declaration.
-- [ ] **Mathlib:** export mathlib's `Nat` and `Int` files and survey them with `model-survey`, the first step toward milestone 4's gate. Nobody has run mathlib through the model yet.
+- [ ] **Mathlib's headline:** mathlib's own proof of the infinitude of primes as `infpn` ([#78](https://github.com/keithadler/tenet-zfc/issues/78)). In the tower no refusal is left and memory is the limit, so its cone is being proved into a library first. In plain ZFC it stops at `WellFounded.Nat.fix`, which needs reflection (a union over a family of types in a weak universe).
 - [ ] **The rest of `Init`:** the definitions too large for mmj2's check ([why](docs/milestone3.md#inits-definitions-the-leftovers-built-task-b-54)), `Int.mul_one` and `Int.le_refl` (out of memory), and the next blockers in the ranking.
 
 Runs of this size happen on GitHub's runners: `.github/workflows/init-run.yml` translates and checks all of `Init` across parallel jobs, and `headline.yml` runs the headline demo. The plan and who is working on what are in [tasks2.md](tasks2.md).
