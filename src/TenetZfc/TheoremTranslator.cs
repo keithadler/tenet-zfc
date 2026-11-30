@@ -508,6 +508,14 @@ public sealed partial class Model
                 // A proof reached through data (a field of a structure): a member of a proposition makes (/) one.
                 EnsurePf();
                 Proof isProp = Check(c, m.LTy, InferIn(c, m.LTy), "2o");
+                // The proposition's text from its own translation may name its bound variables differently from the
+                // membership's (a structure's proof field read back: Monoid.one_mul, Preorder.le_trans, the top error of
+                // the mathlib sample, docs/mathlib.md): bring it to the membership's text first.
+                string pText = pr.Render(pr.Parse("wff", _d.Split(isProp.Proves).X.Split(' '))!.Children[0]);
+                if (pText != m.Ty)
+                {
+                    isProp = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", m.Ty), ("B", pText), ("C", "2o")), AlphaIn(c.Ph, m.Ty, pText), isProp);
+                }
                 m = m with { P = _d.Syl(_d.Jca(isProp, m.P), pr.Apply("lean-pf", S(("A", m.Ty), ("B", elem)))) };
             }
             c.Memo[e] = (c.Ph, m);
