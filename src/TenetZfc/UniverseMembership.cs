@@ -447,7 +447,14 @@ public sealed partial class Model
         string fn = pr.Render(mpt), q = pr.Render(mpt.Children[0]), dom = pr.Render(mpt.Children[1]), body = pr.Render(mpt.Children[2]);
         if (d.Ph.Split(' ').Contains(q))
         {
-            return null;
+            // The hypotheses use the map's letter: rename it apart (cbvmptv, through AlphaIn) and bound the renamed value.
+            string q2 = FreshFor(d.Ph, x, g);
+            string fn2 = $"( {q2} e. {dom} |-> {SubstFree(body, q, q2)} )", x2 = $"( {fn2} ` {arg} )";
+            if (BoundedMapValue(d, x2, g, pr.Parse("class", fn2.Split(' '))!, arg) is not Proof renamed)
+            {
+                return null;
+            }
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), renamed);
         }
         try
         {
