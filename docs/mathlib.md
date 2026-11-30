@@ -45,3 +45,19 @@ All 9 refusals have one reason: **a definition too large for mmj2's definition c
 These are `Std`'s and a tactic's, not mathlib's arithmetic: the `_autoParam`s are the default-argument tactic scripts of two structures, stored as syntax. No mathlib definition about `Nat` or `Int` is refused for a reason of its own. In particular the algebraic hierarchy the cone goes through (`Monoid`, `CommMonoid`, `Units`, `IsUnit`, `Irreducible`, `Nat.Prime`, `Nat.minFac`, `Nat.factorial`) translates.
 
 What this doesn't say: a definition that translates hasn't been emitted and checked by the three checkers; `define-all` does that, and a theorem needs the definitions' equations as well. That is the next measurement.
+
+## The headline: mathlib's proof as `infpn` (in progress)
+
+`examples/MathlibPrimes.lean` restates mathlib's `Nat.exists_infinite_primes` at `n + 1` with `examples/Primes.lean`'s `Headline.Prime`, through mathlib's own `Nat.Prime.two_le` and `Nat.Prime.eq_one_or_self_of_dvd` (mathlib's `Nat.Prime p` is `Irreducible p` in the monoid `ℕ`; these two lemmas are its way back to the elementary statement). The mathematics is mathlib's: the file only repackages. Because the statement is `Headline.infinitude_of_primes`'s, the bridges of docs/bridges.md (`lean-nat-infprimes-stmt`, `lean-infpn-iff`) and `scripts/headline-demo` apply unchanged; `HEADLINE_DONOR=Nat.factorial_pos` gives sabotage (c) its donor proof. The `headline` job of `mathlib-survey.yml` runs the demo in the tower and with `--lowered`, on one 16 GB runner each.
+
+What stopped it, in order, and what was done (each run on `probe/mathlib…`):
+
+| Run | Tower | Plain ZFC (`--lowered`) | Fix |
+|---|---|---|---|
+| 46342697276 | crash: index out of range in `MemberUnion` (11 GB, 9 min) | "the union's variable v occurs in the hypotheses" | rename the union's variable apart in `BoundedIun` and `SubsetBound` (`AlphaIn`, `eqeltrd`, `eqsstrd`); a non-union type in `MemberUnion` is a refusal |
+| 46343994550 | `Lean.Syntax.node`: its type isn't a union of 4 parts (a nested block) | no bound for a union over `NPow` with a proof field | `CtorInLemma` types a block's constructors through `BlockIotaAt`'s membership; #75 (open) bounds the proof field |
+| 46345617490 | "no typing rule yet for StrLit" | the same | typing looks through `optParam`/`autoParam` (`MemCore`) |
+| 46347327800, 46348985401 (`TENET_DEBUG`) | the same, from a conversion: `Monoid.npow_zero._autoParam` ← `Nat.instCommMonoid` ← `Nat.instMonoid` ← `Nat.Prime` | the same | the conversion looks through the wrappers in one step (`ConvStep`) |
+| 46353258828 | (running) | `Nat.modCore.go` ← `Nat.modCore` ← `Nat.mod` ← `Nat.decidable_dvd` ← `Nat.minFac`: no proof that a dependent product `X_ t e. Nat ( Nat ^m ( t < v ) )` is in the weak universe around `(/)` (15.3 GB, 12 min) | open: milestone 4's reflection case 2 (docs/milestone4.md) |
+
+The `Syntax` values came from mathlib's structures with default proofs: every `Monoid` field written `npow_zero : … := by intros; rfl` is an `autoParam` whose second argument is the tactic script. Translation already looked through these wrappers (`Model.Unwrapped`); typing and conversion did not, so they typed the script. `tests/fixtures/AutoParam.lean` reproduces it in core Lean: on `main` both of its theorems crash; on this branch both prove in the tower and in plain ZFC, and pass all three checkers and `check-axioms` (CI).
