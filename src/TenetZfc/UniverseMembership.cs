@@ -462,8 +462,9 @@ public sealed partial class Model
                 pr.Apply("eqid", S(("A", fn)))));
             return pr.Apply("wunss", S(("ph", d.Ph), ("U", g), ("A", s), ("B", x)), LevelWU(d.Ph, g), UnivMem(d, s, g), valSub);
         }
-        catch (Refused)
+        catch (Refused ex)
         {
+            Debug($"BoundedMapValue: {x}: {ex.Message}");
             return null;
         }
     }
