@@ -46,7 +46,29 @@ On `main` (after #61 and #64), `headline.yml` run 46278591581 proves every theor
 
 The times are wall clock between the run's own log lines (each theorem's run includes proving what its cone needs). The blockers in the tables below, from earlier builds, no longer stop these theorems; this run doesn't say which change removed each. With the 12 GB heap limit of a probe run (46279179713), `infinitude_of_primes` runs out of memory instead, in conversions on `Nat.below`'s motive: a full runner is enough, and nothing smaller has been measured.
 
-What is left of Task E: step 2, `infinitude_of_primes` restated as `infpn` (`lean-nat-infprimes-stmt` and `lean-infpn-iff` from #61 are the bridge; a few glue steps remain), then plain ZFC (step 3).
+### `infpn` from Lean's proof, in plain ZFC, 30 November (Task E steps 2 and 3)
+
+`headline.yml` run 46327563059 (#72, at `358c346`) runs `scripts/headline-demo` twice on one 16 GB runner, in the tower and with `--lowered`, and both pass. `nat-bridge … Headline.infinitude_of_primes` proves the Lean theorem through the model, restates it through `lean-nat-infprimes-stmt` and `lean-infpn-iff` (#61), and specializes the `A. x e. NN` to `N`:
+
+```
+lean-infpn        $p |- ( U e. lean.-tower -> ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) ) )
+lean-infpn-setmm  $p   (the same statement, from set.mm's infpn)
+lean-zfc-infpn    $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )
+infpn             $p |- ( N e. NN -> E. j e. NN ( N < j /\ A. k e. NN ( ( j / k ) e. NN -> ( k = 1 \/ k = j ) ) ) )
+```
+
+`lean-zfc-infpn` is `infpn`'s statement token for token, with no hypothesis. `scripts/check-axioms` finds only ZF's axioms (no `ax-ac`) and the complex-number axioms `set.mm` derives from them: no `ax-groth`, no universe variable. It refuses `lean-infpn`, which keeps its tower hypothesis, as it must. In both runs three sabotages are rejected: a corrupted proof step and `N < j` changed to `N <_ j` (by metamath-exe and mmverify.py), and `infinitude_of_primes`'s proof term swapped for `fact_pos`'s (the translator refuses it).
+
+| | tower | plain ZFC (`--lowered`) |
+|---|---|---|
+| `infpn.mm` | 31,653,281 bytes, 485 theorems | 31,648,163 bytes, 498 theorems |
+| translate | 910.0 s (1,353.2 s in run 46309044595) | 1,086.9 s |
+| metamath-exe, mmverify.py, mmj2 | 15 s, 59 s, 58 s (59.8 s together) | 18 s, 58 s, 52 s (58.4 s together) |
+| the whole demo, sabotage included | 1,148.8 s | 1,331.6 s |
+
+The plain-ZFC run needs more memory than the tower's: without swap, the runner was shut down mid-translation (run 46309044595). `headline.yml` gives it 12 GB of swap and `DOTNET_GCConserveMemory=7`. The outputs are the run's `infpn-tower` and `primes-run` artifacts.
+
+What is left of Task E: step 4, publishing the outputs and the count of what needed universes.
 
 **All 32 not proved** (the four headline theorems above included), by reason:
 
