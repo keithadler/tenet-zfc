@@ -416,6 +416,8 @@ public sealed partial class Model
                 }
             case "csn":
                 return pr.Apply("wunsn", S(("ph", d.Ph), ("U", g), ("A", C(0))), Wu(), UnivMem(d, C(0), g));
+            case "cpw":
+                return pr.Apply("wunpw", S(("ph", d.Ph), ("U", g), ("A", C(0))), Wu(), UnivMem(d, C(0), g));
             case "cop":
                 return Two("wunop", C(0), C(1));
             case "cun":
