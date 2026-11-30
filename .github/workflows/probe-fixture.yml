@@ -17,6 +17,10 @@ jobs:
         with:
           ref: main
           path: main-src
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/mathlib-headline
+          path: branch-src
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -27,21 +31,21 @@ jobs:
           git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
           git -C "$RUNNER_TEMP/leanout" checkout -q "$LEANOUT_COMMIT"
           cd "$RUNNER_TEMP/leanout" && lake build leanout
-          mkdir -p "$RUNNER_TEMP/build" && cp "$GITHUB_WORKSPACE/tests/fixtures/AutoParam.lean" "$RUNNER_TEMP/build/"
-          lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o AutoParam.olean AutoParam.lean'
-          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/autoparam.ndjson" -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use'; }
+          mkdir -p "$RUNNER_TEMP/build" && cp "$GITHUB_WORKSPACE/branch-src/tests/fixtures/Headline2.lean" "$RUNNER_TEMP/build/"
+          lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o Headline2.olean Headline2.lean'
+          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt'; }
           ls -l "$RUNNER_TEMP/out"
       - name: Main vs this branch
         run: |
           curl -fsSL -o "$RUNNER_TEMP/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
-          dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q -nologo
+          dotnet build branch-src/src/TenetZfc.Cli -c Release -f net10.0 -v q -nologo
           dotnet build main-src/src/TenetZfc.Cli -c Release -f net10.0 -v q -nologo
           for side in main branch; do
-            dir=.; [ $side = main ] && dir=main-src
+            dir=branch-src; [ $side = main ] && dir=main-src
             for flags in "" "--lowered"; do
-              for th in AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf AutoParam.Assoc.assoc AutoParam.Assoc.use; do
+              for th in Headline2.rel_em Headline2.prop_family Headline2.id_lt; do
                 echo "== $side $flags $th"
-                dotnet $dir/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/out/autoparam.ndjson" "$RUNNER_TEMP/set.mm" "$RUNNER_TEMP/out/$side$flags-$th.mm" $th $flags 2>&1 | grep -v '^   at ' | cut -c1-300 | tee -a "$RUNNER_TEMP/out/$side$flags.txt" || true
+                dotnet $dir/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/out/headline2.ndjson" "$RUNNER_TEMP/set.mm" "$RUNNER_TEMP/out/$side$flags-$th.mm" $th $flags 2>&1 | grep -v '^   at ' | cut -c1-300 | tee -a "$RUNNER_TEMP/out/$side$flags.txt" || true
               done
             done
           done
