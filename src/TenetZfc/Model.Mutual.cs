@@ -430,6 +430,7 @@ public sealed partial class Model
             string pair = $"<. {ti.Ix} , {tag} >.";
             Proof tagInImg = pr.Apply("mpbird", S(("ph", small), ("ps", $"{tag} e. {img}"), ("ch", $"{pair} e. {fix}")), pairIn, ImgBi(small, fix, ti.Ix, tag));
             Proof tagIn = pr.Apply("eleqtrrd", S(("ph", small), ("A", tag), ("B", img), ("C", iapp)), tagInImg, eqT0);
+            _ctorIn = (tagIn, extraVars.ToList());   // for the theorem translator's constructor typing (CtorInLemma)
             vInSmall = pr.Apply("eqeltrd", S(("ph", small), ("A", v), ("B", tag), ("C", iapp)), eqV0, tagIn);
         }
         else

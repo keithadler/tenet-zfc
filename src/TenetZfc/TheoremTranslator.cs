@@ -1526,6 +1526,15 @@ public sealed partial class Model
             IotaCore(ctor.Name);
             tagIn = _ctorIn?.TagIn ?? throw new Refused($"no membership proof for {ctor.Name}");
         }
+        else if (IsMutualOrNested(ind, env))
+        {
+            // A type of a mutual or nested block (Lean.Syntax, over Array Syntax): the block's computation rule proves
+            // the tagged tuple is in the type's slice of the fixed point on the way (step 1 of BlockIotaAt).
+            Define(ind.Name);
+            _ctorIn = null;
+            BlockIota(ind.Name, ctor.Name);
+            tagIn = _ctorIn?.TagIn ?? throw new Refused($"no membership proof for {ctor.Name}");
+        }
         else
         {
             int np = ind.NumParams, nf = ctor.NumFields;
