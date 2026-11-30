@@ -8,7 +8,11 @@ What mathlib's infinitude-of-primes cone needed first (docs/mathlib.md), in core
   fixed-point slice (mathlib's cone reached `Lean.Syntax.node` the same way). Now its constructor is typed through the
   block's computation rule, and the theorem is refused one step later: the nested type isn't yet shown to be in the
   universe. CI proves the other two.
-Export: leanout AutoParam -o autoparam.ndjson -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf (Lean 4.36.0).
+- A structure's proof field read back, the projection theorem `Assoc.assoc` (as mathlib's `Preorder.le_trans` and
+  `Monoid.one_mul`): the field's proposition was written with other bound-variable names than the membership's, and
+  the proof failed inside (syl.2), the top error of the mathlib sample (239 of the cone's 1,586 theorems).
+Export: leanout AutoParam -o autoparam.ndjson -- AutoParam.mk_one AutoParam.val_pos AutoParam.rose_leaf
+  AutoParam.Assoc.assoc AutoParam.Assoc.use (Lean 4.36.0).
 -/
 namespace AutoParam
 
@@ -24,5 +28,11 @@ inductive Rose where
   | node : List Rose → Rose
 
 theorem rose_leaf : Rose.node [] = Rose.node [] := rfl
+
+structure Assoc (α : Type) where
+  op : α → α → α
+  assoc : ∀ a b c : α, op (op a b) c = op a (op b c)
+
+theorem Assoc.use {α : Type} (s : Assoc α) (a b c : α) : s.op (s.op a b) c = s.op a (s.op b c) := s.assoc a b c
 
 end AutoParam
