@@ -2359,6 +2359,13 @@ public sealed partial class Model
         {
             return null;
         }
+        if (e is App wrapped && Unwrapped(wrapped) is Expr inner)
+        {
+            // optParam, autoParam, outParam, semiOutParam: one step to the wrapped type, with the same text (Tr looks
+            // through them). Unfolding the wrapper and β-reducing would type its default value or tactic script, an
+            // autoParam's Lean.Syntax (mathlib's Monoid.npow_zero, against Nat.pow_zero's statement).
+            return (inner, _d.Refl(c.Ph, TrIn(c, e)));
+        }
         Expr head = Ops.Spine(e, out List<Expr> args);
         switch (head)
         {
