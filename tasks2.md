@@ -151,8 +151,8 @@ Tasks are lettered so they don't collide with the first round's numbers. Shares 
 
 **Do:**
 1. All 8 lemmas of `examples/Primes.lean` through the model, checked by all three checkers. `headline.yml` reports each one. **Done (29 November, #67):** all 8 prove on `main`, run 46278591581; `infinitude_of_primes` takes about 12 minutes on a 16 GB runner.
-2. Restated through the bridges as set.mm's `infpn`, next to set.mm's own proof: two independent proofs of one statement, with sabotage checks, as `scripts/demo` does for `ccatlen`.
-3. In plain ZFC, checked by `scripts/check-axioms`.
+2. Restated through the bridges as set.mm's `infpn`, next to set.mm's own proof: two independent proofs of one statement, with sabotage checks, as `scripts/demo` does for `ccatlen`. **Done (30 November, #72):** `lean-infpn`, `scripts/headline-demo`, run 46327563059.
+3. In plain ZFC, checked by `scripts/check-axioms`. **Done (30 November, #72):** `lean-zfc-infpn` is `infpn`'s statement token for token; no `ax-groth`, no `ax-ac`, no universe variable.
 4. Publish the outputs, sizes, times and the count of what needed universes. Update `docs/demo.md` and the README.
 
 **Done when:** `infinitude_of_primes` from Lean's proof is set.mm's `infpn` in plain ZFC.
