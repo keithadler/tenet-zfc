@@ -2147,7 +2147,7 @@ public sealed partial class Model
         // Structural recursion asks for the same few again and again (Nat.below's motive at Nat.zero: 2,028 times in
         // one theorem of mathlib's headline cone, which ran out of fuel; docs/mathlib.md).
         var key = (c.Ph, ta, tb);
-        if (_convMemo.TryGetValue(key, out Proof? known))
+        if (_convMemo.TryGetValue(key, out Proof known))
         {
             return known;
         }
