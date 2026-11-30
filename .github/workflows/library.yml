@@ -107,6 +107,8 @@ jobs:
           retention-days: 30
       - name: Check the library with metamath-exe, mmverify.py and mmj2's definitionCheck
         working-directory: ${{ runner.temp }}/mm/setmm
+        env:
+          TENET_ZFC_MMJ2_HEAP: 12g   # the library alone on the runner; 2 GB ran out at 216 MiB (#66)
         run: |
           out=$("$RUNNER_TEMP/mm/metamath" "read init-library.mm" "verify proof lean-*" "exit")
           echo "$out" | tail -2
