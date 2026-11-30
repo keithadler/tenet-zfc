@@ -155,8 +155,9 @@ jobs:
           # The headline: examples/MathlibPrimes.lean (mathlib's Nat.exists_infinite_primes restated with Headline.Prime),
           # with the constants the order bridge needs, as headline.yml exports examples/Primes.lean.
           mkdir -p "$RUNNER_TEMP/hl"
-          cp "$GITHUB_WORKSPACE/examples/MathlibPrimes.lean" "$RUNNER_TEMP/hl/"
-          lake env lean -o "$RUNNER_TEMP/hl/MathlibPrimes.olean" "$RUNNER_TEMP/hl/MathlibPrimes.lean"
+          # Inside the project's root folder, which lean requires of the file it compiles; the .olean goes to hl/.
+          cp "$GITHUB_WORKSPACE/examples/MathlibPrimes.lean" MathlibPrimes.lean
+          lake env lean -o "$RUNNER_TEMP/hl/MathlibPrimes.olean" MathlibPrimes.lean
           t headline env LEAN_PATH="$RUNNER_TEMP/hl:$(lake env printenv LEAN_PATH)" "$lo" MathlibPrimes -o "$out/headline.ndjson" --stats \
             -- Headline.infinitude_of_primes Headline.Prime Nat.lt_succ_self Nat.le.intro Nat.sub_add_cancel Nat.sub_eq_zero_of_le Nat.factorial_pos \
             2> "$out/headline.stats"
