@@ -15,7 +15,10 @@ namespace TenetZfc;
 public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool compress = true)
 {
     /// <summary>What happened to one constant.</summary>
-    public sealed record Outcome(string Name, string Kind, string Status, long EqSteps, string Iota, long IotaSteps, string Reason, double Seconds, string Label = "");
+    /// <remarks>With <see cref="Lowered"/>, <c>Plain</c> says whether the equation came out with no universe hypothesis
+    /// (ok, no, or - when there was no equation), and <c>PlainWhy</c> why not.</remarks>
+    public sealed record Outcome(string Name, string Kind, string Status, long EqSteps, string Iota, long IotaSteps, string Reason, double Seconds, string Label = "",
+        string Plain = "-", string PlainWhy = "");
 
     /// <summary>The constants the run targets, in export order: everything but theorems, axioms and unsafe constants.</summary>
     public List<ConstInfo> Targets() => env.All
@@ -31,6 +34,13 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
     /// define does; or false for one universe for every level (--single-universe).
     /// </summary>
     public bool Tower { get; init; } = true;
+
+    /// <summary>
+    /// Universe elimination (docs/milestone4.md, Task C step 3): translate in the lowered tower (weak universes, which
+    /// ZFC proves exist), and write each equation and computation rule again with no universe hypothesis
+    /// (<see cref="PlainTheorem"/>), lean-zfc-c-eq beside lean-c-eq. chunk-NNNN.plain lists each one's outcome.
+    /// </summary>
+    public bool Lowered { get; init; }
 
     /// <summary>The time budget for one constant: its equation and computation rule together.</summary>
     public double BudgetSeconds { get; init; } = 600;
@@ -56,7 +66,7 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
         var pr = new Prover(db) { Sharing = compress };
         // In tower mode a fresh monomorphization per chunk, like the model: chunks share nothing but the export.
         Monomorph? mono = Tower ? new Monomorph(t, env) : null;
-        var model = new Model(t, mono?.Env ?? env, pr, tower: Tower);
+        var model = new Model(t, mono?.Env ?? env, pr, tower: Tower, lowered: Lowered && Tower);
         string name = $"chunk-{index:D4}";
         var theorems = new Writer(Path.GetFileName(setmmPath),
             $"tenet-zfc define-all, {name}: {constants.Count} Lean constants translated by the model of docs/milestone3.md, with their equations and computation rules",
@@ -106,6 +116,43 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
             }
         }
         pr.Deadline = null;
+        var plainLog = new StringBuilder("name\tplain\tdetail\n");
+        var plain = new List<(string Label, string Comment, Metamath.Expr Statement, List<string> Proof)>();
+        if (Lowered && Tower)
+        {
+            // Each equation (and computation rule) again with no universe hypothesis. Its outcome goes on the constant's
+            // line by the equation's label; a computation rule's goes to the .plain file only.
+            var byEq = new Dictionary<string, (bool Ok, string Why)>();
+            pr.Deadline = DateTime.UtcNow.AddSeconds(BudgetSeconds);
+            try
+            {
+                plain = PlainTheorem.DischargeAll(pr, model, proved.Select(p => (p.Label, p.Label, p.Statement, p.Proof)),
+                    (l, zl, msg) =>
+                    {
+                        plainLog.Append($"{l}\t{zl ?? "no"}\t{msg.Replace('\t', ' ').Replace('\n', ' ')}\n");
+                        byEq[l] = (zl is not null, zl is null ? msg : "");
+                    },
+                    what: l => proved.First(p => p.Label == l).Comment.TrimEnd('.'),
+                    distinct: l => proved.First(p => p.Label == l).Distinct);
+            }
+            catch (TimeoutException)
+            {
+                plainLog.Append("-\tno\tover the time budget while discharging\n");
+            }
+            pr.Deadline = null;
+            for (int i = 0; i < outcomes.Count; i++)
+            {
+                Outcome o = outcomes[i];
+                if (o.Status != "ok")
+                {
+                    continue;
+                }
+                outcomes[i] = byEq.TryGetValue($"lean-{o.Label}-eq", out var r)
+                    ? o with { Plain = r.Ok ? "ok" : "no", PlainWhy = r.Why.Replace('\t', ' ').Replace('\n', ' ') }
+                    : o with { Plain = "no", PlainWhy = "not attempted (the run stopped first)" };
+            }
+            File.WriteAllText(Path.Combine(outDir, name + ".plain"), plainLog.ToString());
+        }
         foreach (Outcome o in outcomes.Where(o => o.Seconds > SlowSeconds))
         {
             Console.WriteLine($"  {name} slow: {o.Name} {o.Seconds:F0}s ({o.EqSteps} + {o.IotaSteps} steps, {o.Status})");
@@ -116,11 +163,17 @@ public sealed class DefineAll(Terms t, Environment env, string setmmPath, bool c
         {
             theorems.Theorem(p.Label, p.Comment, p.Statement, p.Proof, p.Distinct);
         }
+        foreach (var p in plain)
+        {
+            theorems.Theorem(p.Label, p.Comment, p.Statement, p.Proof, DistinctVars.Required(db, p.Proof).Select(d => $"{d.Item1} {d.Item2}").ToArray());
+        }
         File.WriteAllText(Path.Combine(outDir, name + ".mm"), theorems.ToString());
-        var tsv = new StringBuilder("name\tkind\tstatus\teq_steps\tiota\tiota_steps\tseconds\treason\tlabel\n");
+        // With --lowered, two more columns: the equation in plain ZFC (ok, no, -) and why not.
+        var tsv = new StringBuilder("name\tkind\tstatus\teq_steps\tiota\tiota_steps\tseconds\treason\tlabel" + (Lowered ? "\tplain\tplain_reason" : "") + "\n");
         foreach (Outcome o in outcomes)
         {
-            tsv.Append($"{o.Name}\t{o.Kind}\t{o.Status}\t{o.EqSteps}\t{o.Iota}\t{o.IotaSteps}\t{o.Seconds:F2}\t{o.Reason}\t{o.Label}\n");
+            tsv.Append($"{o.Name}\t{o.Kind}\t{o.Status}\t{o.EqSteps}\t{o.Iota}\t{o.IotaSteps}\t{o.Seconds:F2}\t{o.Reason}\t{o.Label}"
+                + (Lowered ? $"\t{o.Plain}\t{o.PlainWhy}" : "") + "\n");
         }
         File.WriteAllText(Path.Combine(outDir, name + ".tsv"), tsv.ToString());
         File.Delete(Path.Combine(outDir, name + ".progress"));

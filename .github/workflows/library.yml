@@ -20,6 +20,10 @@ on:
       labels:
         description: The labels to prove, in order
         default: libraries/init-labels.txt
+      lowered:
+        description: A library for lowered runs (the tower of weak universes, docs/milestone4.md)
+        type: boolean
+        default: false
   push:
     branches: ['probe/library**']
 
@@ -76,11 +80,14 @@ jobs:
           LAYER: ${{ inputs.layer || '16' }}
           BUDGET: ${{ inputs.budget || '600' }}
           LABELS: ${{ inputs.labels || 'libraries/init-labels.txt' }}
+          LOWERED: ${{ inputs.lowered || startsWith(github.ref_name, 'probe/library-lowered') }}
         run: |
+          # tenet-zfc reads --lowered anywhere on its command line.
+          lowered=""; [ "$LOWERED" = true ] && lowered="--lowered"
           scripts/build-library "$RUNNER_TEMP/init.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/init-library.mm" "$LABELS" \
-            --layer "$LAYER" --budget "$BUDGET" --minutes "$MINUTES" -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll
+            --layer "$LAYER" --budget "$BUDGET" --minutes "$MINUTES" -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered
           {
-            echo "### Init's lemma library"
+            echo "### Init's lemma library${lowered:+ (lowered)}"
             echo '```'
             tail -2 "$RUNNER_TEMP/mm/setmm/init-library.mm.log" || true
             echo "lemmas: $(grep -c ' \$p ' "$RUNNER_TEMP/mm/setmm/init-library.mm"), $(($(wc -c < "$RUNNER_TEMP/mm/setmm/init-library.mm") / 1048576)) MiB"

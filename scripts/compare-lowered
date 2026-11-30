@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Compare a theorem-all run in the Grothendieck tower with the same run lowered (--lowered), theorem by theorem
+(docs/milestone4.md, Task C steps 3 and 4).
+
+usage: scripts/compare-lowered <tower-outdir> <lowered-outdir>
+
+A theorem is plain ZFC when it was proved in the lowered tower, written again with no universe hypothesis
+(chunk-NNNN.plain), its chunk passed all three checkers (chunk-NNNN.verify), and check-axioms' rules accept it
+(chunk-NNNN.axioms, from scripts/check-axioms-all). A theorem proved in the tower but not lowered needs something
+of the Grothendieck tower that the lowered one doesn't have yet: those are listed with the lowered run's reason.
+"""
+import collections
+import glob
+import os
+import re
+import sys
+
+
+def rows(out):
+    res = {}
+    for f in sorted(glob.glob(os.path.join(out, "chunk-*.tsv"))):
+        chunk = os.path.basename(f)[:-4]
+        with open(f) as fh:
+            next(fh, None)
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) < 7:
+                    continue
+                res[cols[0]] = dict(chunk=chunk, status=cols[1], reason=cols[-1])
+    return res
+
+
+def verified(out):
+    """{chunk: (passed all three, labels metamath-exe named as failing)}"""
+    res = {}
+    for f in glob.glob(os.path.join(out, "chunk-*.verify")):
+        cols = open(f).read().rstrip("\n").split("\t")
+        res[cols[0]] = (cols[1] == "pass", set(cols[10].split()) if len(cols) > 10 else set())
+    return res
+
+
+def table(out, suffix, key=0, val=1):
+    res = {}
+    for f in glob.glob(os.path.join(out, f"chunk-*.{suffix}")):
+        with open(f) as fh:
+            next(fh, None)
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) > max(key, val):
+                    res[cols[key]] = cols[val:]
+    return res
+
+
+def label(name):
+    return "lean-thm-" + name.replace("{", "u").replace(",", "_").replace("}", "")
+
+
+def category(reason):
+    r = re.sub(r"lean\.\S+", "lean.X", reason)
+    r = re.sub(r"\(in [^)]*\)$", "", r)
+    return r.strip()[:140]
+
+
+def main(tower, lowered):
+    t, l = rows(tower), rows(lowered)
+    tv, lv = verified(tower), verified(lowered)
+    plain = table(lowered, "plain")
+    axioms = table(lowered, "axioms")
+
+    def ok(rs, vs, name):
+        r = rs.get(name)
+        if not r or r["status"] != "proved":
+            return False
+        v = vs.get(r["chunk"])
+        return bool(v) and v[0] and label(name) not in v[1]
+
+    names = sorted(set(t) | set(l))
+    t_ok = {n for n in names if ok(t, tv, n)}
+    l_ok = {n for n in names if ok(l, lv, n)}
+    disc = {n for n in l_ok if plain.get(n, ["no"])[0] != "no"}
+    zfc = {n for n in disc if axioms.get(plain[n][0], ["FAIL"])[0] == "ok"}
+    print(f"theorems: {len(names)} (tower run {len(t)}, lowered run {len(l)})")
+    print(f"  proved and verified in the Grothendieck tower: {len(t_ok)}")
+    print(f"  proved and verified in the lowered tower:      {len(l_ok)}")
+    print(f"  ... written with no universe hypothesis:      {len(disc)}")
+    print(f"  ... and passing check-axioms' rules:          {len(zfc)}   <- plain ZFC")
+    print(f"  proved in the tower, not in plain ZFC:          {len(t_ok - zfc)}")
+    print(f"  in plain ZFC, not proved in the tower:          {len(zfc - t_ok)}")
+
+    print("\nproved in the tower but not in plain ZFC, by the lowered run's reason:")
+    why = collections.Counter()
+    ex = collections.defaultdict(list)
+    for n in sorted(t_ok - zfc):
+        r = l.get(n)
+        if r is None:
+            k = "not in the lowered run"
+        elif n in l_ok and n not in disc:
+            p = plain.get(n)
+            k = "not discharged: " + category(p[1] if p and len(p) > 1 else "no line in .plain")
+        elif n in disc:
+            k = "check-axioms: " + category(axioms.get(plain[n][0], ["FAIL", "no result"])[-1])
+        elif r["status"] == "proved":
+            k = "proved but its chunk failed a checker"
+        else:
+            k = f"{r['status']}: {category(r['reason'])}"
+        why[k] += 1
+        ex[k].append(n)
+    for k, c in why.most_common():
+        print(f"  {c:4}  {k}\n        e.g. {', '.join(ex[k][:4])}")
+
+    print("\nnot proved in either, by the tower run's reason (what Task A owes, not universes):")
+    both = collections.Counter()
+    for n in names:
+        if n not in t_ok and n not in l_ok and n in t:
+            both[f"{t[n]['status']}: {category(t[n]['reason'])}"] += 1
+    for k, c in both.most_common(12):
+        print(f"  {c:4}  {k}")
+
+    print("\nplain ZFC:")
+    for n in sorted(zfc):
+        print(f"  {plain[n][0]}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(sys.argv[1], sys.argv[2])

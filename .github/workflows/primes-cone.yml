@@ -1,0 +1,169 @@
+name: Primes cone in plain ZFC
+
+# tasks2.md Task C step 4 (docs/milestone4.md, docs/milestone5.md): every theorem and definition behind
+# examples/Primes.lean's infinitude_of_primes, through the model twice: in the Grothendieck tower, and lowered to the
+# tower of weak universes (--lowered), where each proved theorem is written again with no universe hypothesis. Every
+# chunk is checked by metamath-exe, mmverify.py and mmj2's definitionCheck (scripts/verify-all), every plain theorem by
+# check-axioms' rules (scripts/check-axioms-all), and the last job compares the two: what lowers, what proves only in
+# the tower (so needs universes), and why.
+#
+# A measurement, not a gate: refusals are the result. A checker failure or a check-axioms failure fails the run.
+# By hand from the Actions tab; a push to a branch named probe/primes… runs it too.
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Seconds per theorem
+        default: '120'
+  push:
+    branches: ['probe/primes**']
+
+permissions:
+  contents: read
+
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  METAMATH_EXE_COMMIT: 580b4bd5ae6f2a0d746398b0033cddccba1b418b
+  MMVERIFY_COMMIT: 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
+  MMJ2_COMMIT: c8dd05548139c7003220caedde65a7abe44a00bf
+  LEANOUT_COMMIT: 0562d84c5bad6e94f6c330754d61e51324fc905e
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Primes.lean and export infinitude_of_primes' cone
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q "$LEANOUT_COMMIT"
+          cd "$RUNNER_TEMP/leanout"
+          lake build leanout
+          mkdir -p "$RUNNER_TEMP/build"
+          # Under leanout's toolchain, so that leanout reads the .olean (docs/milestone5.md, "To reproduce").
+          cp "$GITHUB_WORKSPACE/examples/Primes.lean" "$RUNNER_TEMP/build/"
+          lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o Primes.olean Primes.lean'
+          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout Primes -o "$RUNNER_TEMP/primes.ndjson" -- Headline.infinitude_of_primes'
+          ls -l "$RUNNER_TEMP/primes.ndjson"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primes-export
+          path: ${{ runner.temp }}/primes.ndjson
+          retention-days: 30
+
+  run:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: tower
+          - mode: lowered
+          - mode: definitions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '11'
+      - name: Fetch set.mm and the checkers
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"
+          git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$METAMATH_EXE_COMMIT"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"
+          git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$MMVERIFY_COMMIT"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$MMJ2_COMMIT/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - uses: actions/download-artifact@v4
+        with:
+          name: primes-export
+          path: ${{ runner.temp }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - name: Translate (${{ matrix.mode }})
+        env:
+          MODE: ${{ matrix.mode }}
+          BUDGET: ${{ inputs.budget || '120' }}
+        run: |
+          tz="dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          out="$RUNNER_TEMP/out"
+          if [ "$MODE" = definitions ]; then
+            $tz define-all "$RUNNER_TEMP/primes.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$out" --chunk-size 50 --jobs 2 --budget 600 --lowered
+            exit 0
+          fi
+          flags=""; [ "$MODE" = lowered ] && flags="--lowered"
+          : > "$RUNNER_TEMP/empty.mm"
+          line=$($tz theorem-all "$RUNNER_TEMP/primes.ndjson" "$RUNNER_TEMP/empty.mm" "$RUNNER_TEMP/plan" --chunk-size 10 --chunks 999999 | grep -m1 'theorems in')
+          echo "$line"
+          chunks=$(echo "$line" | sed -n 's/.* in \([0-9][0-9]*\) chunks.*/\1/p')
+          # One process per chunk, two at a time, as init-run.yml does (memory guard, a crashed chunk run again).
+          scripts/theorem-chunks 0 $((chunks - 1)) 2 "$out" -- $tz theorem-all $flags \
+            "$RUNNER_TEMP/primes.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$out" --chunk-size 10 --budget "$BUDGET" \
+            | grep -E '^chunk-|Unhandled|overflow|available' || true
+          ls "$out"/chunk-*.mm > /dev/null
+      - name: Check with metamath-exe, mmverify.py, mmj2's definitionCheck, and check-axioms' rules
+        env:
+          TENET_ZFC_SETMM: ${{ runner.temp }}/mm/setmm
+          TENET_ZFC_METAMATH: ${{ runner.temp }}/mm/metamath
+          TENET_ZFC_MMVERIFY: ${{ runner.temp }}/mm/mmverify/mmverify.py
+          TENET_ZFC_JAVA: java
+          TENET_ZFC_MMJ2: ${{ runner.temp }}/mm/mmj2
+          MODE: ${{ matrix.mode }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          status=0; scripts/verify-all -j 4 "$out" || status=$?
+          [ "$status" -le 1 ] || exit "$status"
+          if ls "$out"/chunk-*.plain > /dev/null 2>&1; then
+            python3 -I scripts/check-axioms-all "$RUNNER_TEMP/mm/metamath" "$out" | tee "$out/check-axioms.txt" || true
+          fi
+          {
+            echo "## Primes cone: $MODE"
+            echo '```'
+            python3 -I scripts/summarize-all "$out" || echo "summarize-all failed"
+            echo '```'
+          } | tee "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$out/set.mm" "$out/macros"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: primes-${{ matrix.mode }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
+  # The two theorem runs side by side: what lowers, what needs the Grothendieck tower, and why.
+  compare:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: primes-*
+          path: ${{ runner.temp }}/all
+      - name: Compare
+        run: |
+          python3 -I scripts/compare-lowered "$RUNNER_TEMP/all/primes-tower" "$RUNNER_TEMP/all/primes-lowered" | tee "$RUNNER_TEMP/compare.txt"
+          { echo "## Tower vs lowered"; echo '```'; cat "$RUNNER_TEMP/compare.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          ok=true
+          for d in "$RUNNER_TEMP"/all/primes-*/; do
+            if cat "$d"/verify-all.tsv 2>/dev/null | grep -q FAIL; then echo "::error::checker failure in $d"; ok=false; fi
+            if cat "$d"/chunk-*.axioms 2>/dev/null | grep -qP '\tFAIL\t'; then echo "::error::check-axioms failure in $d"; ok=false; fi
+          done
+          $ok
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primes-compare
+          path: ${{ runner.temp }}/compare.txt
