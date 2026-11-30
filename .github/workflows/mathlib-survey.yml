@@ -406,7 +406,7 @@ jobs:
   # mathlib's Nat.exists_infinite_primes as set.mm's infpn (docs/mathlib.md), through the bridges of docs/bridges.md.
   headline:
     needs: [config, export]
-    if: needs.config.outputs.headline == 'true'
+    if: needs.config.outputs.headline == 'true' || needs.config.outputs.headline == 'debug'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -458,14 +458,19 @@ jobs:
           HEADLINE_DONOR: Nat.factorial_pos
           DOTNET_GCConserveMemory: '7'
           MODE: ${{ matrix.mode }}
+          HEADLINE: ${{ needs.config.outputs.headline }}
         run: |
           set -o pipefail
+          # HEADLINE=debug: TENET_DEBUG's trace (which constant's typing was refused, innermost first).
+          [ "$HEADLINE" = debug ] && export TENET_DEBUG=1
           flags=""; [ "$MODE" = lowered ] && flags="--lowered"
           mkdir -p "$RUNNER_TEMP/infpn-out"
           status=0
           # shellcheck disable=SC2086
           /usr/bin/time -v scripts/headline-demo "$RUNNER_TEMP/export/headline.ndjson" "$RUNNER_TEMP/infpn" $flags 2>&1 | tee "$RUNNER_TEMP/infpn-out/infpn.txt" || status=$?
-          for f in infpn.mm translate.out translate.log; do [ -f "$RUNNER_TEMP/infpn/$f" ] && cp "$RUNNER_TEMP/infpn/$f" "$RUNNER_TEMP/infpn-out/"; done
+          [ -f "$RUNNER_TEMP/infpn/translate.log" ] && grep -a 'was refused\|refused:' "$RUNNER_TEMP/infpn/translate.log" | head -200 > "$RUNNER_TEMP/infpn-out/refusals.txt" || true
+          for f in infpn.mm translate.out; do [ -f "$RUNNER_TEMP/infpn/$f" ] && cp "$RUNNER_TEMP/infpn/$f" "$RUNNER_TEMP/infpn-out/"; done
+          [ -f "$RUNNER_TEMP/infpn/translate.log" ] && tail -c 20000000 "$RUNNER_TEMP/infpn/translate.log" | gzip > "$RUNNER_TEMP/infpn-out/translate.log.gz"
           { echo "## mathlib headline ($MODE): status $status"; echo '```'; grep -E 'PASS|FAIL|REJECTED|accepted|refused|translate:|Elapsed|Maximum resident' "$RUNNER_TEMP/infpn-out/infpn.txt" | head -40; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@v4
