@@ -6,7 +6,8 @@ name: Mathlib survey
 #    - cone:  Nat.exists_infinite_primes and everything it uses;
 #    - slice: mathlib's Nat and Int basics, the 23 files named Init, Basic, Defs or Notation under Mathlib/Data/Nat
 #             and Mathlib/Data/Int (subfolders included), with the names those files declare (scripts/mathlib-names.lean);
-#    - gate:  all of Mathlib/Data/Nat and Mathlib/Data/Int (milestone 4's gate), with its names.
+#    - gate:  all of Mathlib/Data/Nat and Mathlib/Data/Int (milestone 4's gate), with its names;
+#    - headline: examples/MathlibPrimes.lean, mathlib's proof restated with Headline.Prime for the infpn bridges.
 # 2. survey: tenet-zfc model-survey on each (definitions that translate with everything they use, the first refusal of
 #    each other), counting only the slice's own names for slice and gate; time and memory from /usr/bin/time -v.
 # 3. theorems: theorem-all on a sample of each target in THEOREM_TARGETS, citing Init's lemma library, every chunk checked
@@ -151,6 +152,14 @@ jobs:
             lake env lean --run "$GITHUB_WORKSPACE/scripts/mathlib-names.lean" $mods > "$out/$target-names.txt"
             echo "$target: $(wc -l < "$out/$target-names.txt") names declared"
           done
+          # The headline: examples/MathlibPrimes.lean (mathlib's Nat.exists_infinite_primes restated with Headline.Prime),
+          # with the constants the order bridge needs, as headline.yml exports examples/Primes.lean.
+          mkdir -p "$RUNNER_TEMP/hl"
+          cp "$GITHUB_WORKSPACE/examples/MathlibPrimes.lean" "$RUNNER_TEMP/hl/"
+          lake env lean -o "$RUNNER_TEMP/hl/MathlibPrimes.olean" "$RUNNER_TEMP/hl/MathlibPrimes.lean"
+          t headline env LEAN_PATH="$RUNNER_TEMP/hl:$(lake env printenv LEAN_PATH)" "$lo" MathlibPrimes -o "$out/headline.ndjson" --stats \
+            -- Headline.infinitude_of_primes Headline.Prime Nat.lt_succ_self Nat.le.intro Nat.sub_add_cancel Nat.sub_eq_zero_of_le Nat.factorial_pos \
+            2> "$out/headline.stats"
           cat "$out"/*.stats
           for f in "$out"/*.ndjson; do ls -l "$f"; gzip -1 "$f"; done
       - uses: actions/upload-artifact@v4
