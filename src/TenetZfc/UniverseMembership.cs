@@ -447,7 +447,14 @@ public sealed partial class Model
         string fn = pr.Render(mpt), q = pr.Render(mpt.Children[0]), dom = pr.Render(mpt.Children[1]), body = pr.Render(mpt.Children[2]);
         if (d.Ph.Split(' ').Contains(q))
         {
-            return null;
+            // The hypotheses use the map's letter: rename it apart (cbvmptv, through AlphaIn) and bound the renamed value.
+            string q2 = FreshFor(d.Ph, x, g);
+            string fn2 = $"( {q2} e. {dom} |-> {SubstFree(body, q, q2)} )", x2 = $"( {fn2} ` {arg} )";
+            if (BoundedMapValue(d, x2, g, pr.Parse("class", fn2.Split(' '))!, arg) is not Proof renamed)
+            {
+                return null;
+            }
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), renamed);
         }
         try
         {
@@ -776,6 +783,16 @@ public sealed partial class Model
         {
             // A proposition former applied (Bool.Reflects b p): through its typing lemma, argument by argument.
             return ConstAppMem(d, head, cargs, "2o");
+        }
+        // A relation variable applied, r a b with r e. ( ( 2o ^m B ) ^m A ) (DecidableRel, in mathlib's headline cone
+        // through Nat.instLinearOrder): down the application chain to its last map into 2o (elmapi, ffvelcdmd).
+        if (n.Rule.Label == "cfv" && FnType(d, pr.Render(n.Children[1])) is (Proof pf, string tyf)
+            && pr.Parse("class", tyf.Split(' ')) is { Rule.Label: "co" } tyn && pr.Render(tyn.Children[2]) == "^m" && pr.Render(tyn.Children[0]) == "2o")
+        {
+            string fn = pr.Render(n.Children[1]), arg = pr.Render(n.Children[0]), fdom = pr.Render(tyn.Children[1]);
+            Proof argIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom) ?? TextMem(d, arg, fdom);
+            Proof isF = _d.Syl(pf, pr.Apply("elmapi", S(("A", fn), ("B", "2o"), ("C", fdom))));
+            return pr.Apply("ffvelcdmd", S(("ph", d.Ph), ("F", fn), ("A", fdom), ("B", "2o"), ("C", arg)), isF, argIn);
         }
         throw new Refused($"no proof yet that {x} is a proposition");
     }
