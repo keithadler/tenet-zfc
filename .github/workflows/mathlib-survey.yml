@@ -417,8 +417,7 @@ jobs:
 
   # The headline's typing lemmas, proved once (docs/mathlib.md): the lean-ty-* labels the cone's theorems proved in a
   # theorem-all run, added to Init's library by scripts/build-library, in up to three jobs one after another, each
-  # resuming the last one's library with the labels it doesn't have yet. Tower only for now (the lowered cone stops
-  # earlier, at reflection).
+  # resuming the last one's library with the labels it doesn't have yet; the tower's and the lowered one.
   hlib:
     needs: [config, export]
     if: needs.config.outputs.hlib == 'build'
@@ -428,9 +427,12 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {stage: 1, prev: 0}
-          - {stage: 2, prev: 1}
-          - {stage: 3, prev: 2}
+          - {mode: tower, stage: 1, prev: 0}
+          - {mode: tower, stage: 2, prev: 1}
+          - {mode: tower, stage: 3, prev: 2}
+          - {mode: lowered, stage: 1, prev: 0}
+          - {mode: lowered, stage: 2, prev: 1}
+          - {mode: lowered, stage: 3, prev: 2}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -452,13 +454,14 @@ jobs:
       - uses: actions/download-artifact@v4
         if: matrix.stage > 1
         with:
-          name: headline-library-tower-stage${{ matrix.prev }}
+          name: headline-library-${{ matrix.mode }}-stage${{ matrix.prev }}
           path: ${{ runner.temp }}/prev
       - name: Set up the library and the labels
         env:
           GH_TOKEN: ${{ github.token }}
           LIBRARY_RUN: ${{ needs.config.outputs.library_run }}
           STAGE: ${{ matrix.stage }}
+          MODE: ${{ matrix.mode }}
           SETMM_URL: https://raw.githubusercontent.com/metamath/set.mm/${{ env.SETMM_COMMIT }}/set.mm
         run: |
           mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/out"
@@ -466,8 +469,12 @@ jobs:
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > "$RUNNER_TEMP/headline.ndjson"
           lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
           if [ "$STAGE" = 1 ]; then
-            gh run download "$LIBRARY_RUN" --repo "$GITHUB_REPOSITORY" -n init-library -D "$RUNNER_TEMP/initlib"
-            gunzip -c "$RUNNER_TEMP/initlib/init-library.mm.gz" > "$lib"
+            # The tower's starts from Init's library; the lowered one from set.mm alone (a lowered library can't cite the
+            # tower's lemmas, and the last lowered Init library predates main).
+            if [ "$MODE" = tower ]; then
+              gh run download "$LIBRARY_RUN" --repo "$GITHUB_REPOSITORY" -n init-library -D "$RUNNER_TEMP/initlib"
+              gunzip -c "$RUNNER_TEMP/initlib/init-library.mm.gz" > "$lib"
+            fi
             # The labels, in the order the chunks first proved them (a chunk proves what its theorems need first).
             find "$RUNNER_TEMP/sample" -name 'chunk-*.mm' -printf '%f\t%p\n' | sort | cut -f2 | xargs grep -ohE '^ *lean-ty-[^ ]+ \$p' | awk '{print $1}' | awk '!seen[$0]++' > "$RUNNER_TEMP/out/headline-labels.txt"
             rm -rf "$RUNNER_TEMP/sample"
@@ -477,30 +484,35 @@ jobs:
             cp "$RUNNER_TEMP/prev/headline-library.mm.log" "$lib.log" 2>/dev/null || true
           fi
           # Only what the library doesn't have yet (build-library would find the rest, one process per group).
-          grep -oE '^ *lean-ty-[^ ]+ \$p' "$lib" | awk '{print $1}' | sort -u > "$RUNNER_TEMP/have.txt"
+          : > "$RUNNER_TEMP/have.txt"
+          [ -f "$lib" ] && grep -oE '^ *lean-ty-[^ ]+ \$p' "$lib" | awk '{print $1}' | sort -u > "$RUNNER_TEMP/have.txt"
           awk 'NR == FNR {have[$0] = 1; next} !have[$0]' "$RUNNER_TEMP/have.txt" "$RUNNER_TEMP/out/headline-labels.txt" > "$RUNNER_TEMP/todo.txt"
           echo "stage $STAGE: $(wc -l < "$RUNNER_TEMP/out/headline-labels.txt") labels, $(wc -l < "$RUNNER_TEMP/todo.txt") still to prove; library $(wc -l < "$RUNNER_TEMP/have.txt") lemmas" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
-      - name: Build (stage ${{ matrix.stage }})
+      - name: Build (${{ matrix.mode }}, stage ${{ matrix.stage }})
+        env:
+          MODE: ${{ matrix.mode }}
         run: |
           lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
+          lowered=""; [ "$MODE" = lowered ] && lowered="--lowered"
           if [ -s "$RUNNER_TEMP/todo.txt" ]; then
+            # shellcheck disable=SC2086
             scripts/build-library "$RUNNER_TEMP/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$lib" "$RUNNER_TEMP/todo.txt" \
-              --layer 16 --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
+              --layer 16 --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           gzip -1 -c "$lib" > "$RUNNER_TEMP/out/headline-library.mm.gz"
           cp "$lib.log" "$RUNNER_TEMP/out/" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: headline-library-tower-stage${{ matrix.stage }}
+          name: headline-library-${{ matrix.mode }}-stage${{ matrix.stage }}
           path: ${{ runner.temp }}/out
           retention-days: 30
       # The last stage's library under the name the headline job fetches.
       - uses: actions/upload-artifact@v4
         if: matrix.stage == 3
         with:
-          name: headline-library-tower
+          name: headline-library-${{ matrix.mode }}
           path: ${{ runner.temp }}/out
           retention-days: 30
 
@@ -543,7 +555,7 @@ jobs:
           github-token: ${{ github.token }}
       - run: gunzip "$RUNNER_TEMP/export/headline.ndjson.gz"
       - name: Fetch the headline's lemma library
-        if: matrix.mode == 'tower' && (needs.config.outputs.hlib == 'build' || needs.config.outputs.hlib_run != '')
+        if: needs.config.outputs.hlib == 'build' || needs.config.outputs.hlib_run != ''
         uses: actions/download-artifact@v4
         with:
           name: headline-library-${{ matrix.mode }}
