@@ -76,7 +76,21 @@ What stops the rest (first reason; "error" is a bug, not a refusal):
 
 Cost: translation 32,728 s CPU for the cone, 7,011 s for the slice, 10,653 s for the gate; checking (metamath-exe + mmverify.py + definitionCheck) 43,729 s, 7,166 s and 12,599 s; outputs 757 MiB, 219 MiB and 308 MiB. Proof sizes of proved theorems: median 95,361 flat steps in the cone, 277,530 in the slice; the largest, `Int.zero_ediv`, 1.41 billion.
 
+### Again, with the conversion and proof-field fixes (run 46378367782)
+
+The same sample, exports and library, on `main` after #79 (both fixes in). All 225 chunks again pass all three checkers.
+
+| Target | Proved and checked, before | after |
+|---|---|---|
+| cone | 808 (50.9%) | **1,011 (63.7%)** |
+| slice | 39 (15.7%) | **50 (20.2%)** |
+| gate | 55 (13.6%) | **68 (16.8%)** |
+
+Errors fell from 248 / 60 / 85 (cone / slice / gate) to 1 / 2 / 2; the `syl` and StrLit reasons are gone. The theorems they freed mostly prove; the rest now meet time and memory (crashes 144 / 55 / 73, over the budget 206 / 39 / 74). After those, the first reasons are `Acc.{1}`'s recursor (119 / 24 / 55, #48), `List.Perm`'s premise unfolding to `if` (0 / 20 / 60), and "a membership the translator can't show" (5 / 25 / 31).
+
 ## The headline: mathlib's proof as `infpn` (in progress)
+
+**Where it stands.** Tower: every refusal met so far is fixed; the run is now limited by memory (one process holds the cone), and is being split so that the headline only cites a library of its whole cone. Plain ZFC: blocked at `WellFounded.Nat.fix.go`, a union over a family of types (`y ` p`, a motive's values) in a weak universe. That is milestone 4's reflection case proper (docs/milestone4.md, "Where reflection is needed"): not a bound like the ones above, but a schema. The cone reaches it through `Nat.minFac`, so mathlib's headline in plain ZFC waits on reflection, or on a proof that avoids well-founded recursion (as `examples/Primes.lean`'s does).
 
 `examples/MathlibPrimes.lean` restates mathlib's `Nat.exists_infinite_primes` at `n + 1` with `examples/Primes.lean`'s `Headline.Prime`, through mathlib's own `Nat.Prime.two_le` and `Nat.Prime.eq_one_or_self_of_dvd` (mathlib's `Nat.Prime p` is `Irreducible p` in the monoid `ℕ`; these two lemmas are its way back to the elementary statement). The mathematics is mathlib's: the file only repackages. Because the statement is `Headline.infinitude_of_primes`'s, the bridges of docs/bridges.md (`lean-nat-infprimes-stmt`, `lean-infpn-iff`) and `scripts/headline-demo` apply unchanged; `HEADLINE_DONOR=Nat.factorial_pos` gives sabotage (c) its donor proof. The `headline` job of `mathlib-survey.yml` runs the demo in the tower and with `--lowered`, on one 16 GB runner each.
 
@@ -88,6 +102,10 @@ What stopped it, in order, and what was done (each run on `probe/mathlib…`):
 | 46343994550 | `Lean.Syntax.node`: its type isn't a union of 4 parts (a nested block) | no bound for a union over `NPow` with a proof field | `CtorInLemma` types a block's constructors through `BlockIotaAt`'s membership; #75 (open) bounds the proof field |
 | 46345617490 | "no typing rule yet for StrLit" | the same | typing looks through `optParam`/`autoParam` (`MemCore`) |
 | 46347327800, 46348985401 (`TENET_DEBUG`) | the same, from a conversion: `Monoid.npow_zero._autoParam` ← `Nat.instCommMonoid` ← `Nat.instMonoid` ← `Nat.Prime` | the same | the conversion looks through the wrappers in one step (`ConvStep`) |
-| 46353258828 | (running) | `Nat.modCore.go` ← `Nat.modCore` ← `Nat.mod` ← `Nat.decidable_dvd` ← `Nat.minFac`: no proof that a dependent product `X_ t e. Nat ( Nat ^m ( t < v ) )` is in the weak universe around `(/)` (15.3 GB, 12 min) | open: milestone 4's reflection case 2 (docs/milestone4.md) |
+| 46353258828 | over the job's 350 minutes, proving the cone in one process (no log kept) | `Nat.modCore.go` ← `Nat.modCore` ← `Nat.mod` ← `Nat.decidable_dvd` ← `Nat.minFac`: a dependent product `X_ t e. Nat ( Nat ^m ( t < v ) )` in the weak universe around `(/)` (15.3 GB, 12 min) | tower: a library of the cone's typing lemmas first (`hlib`, below); lowered: `BoundedIxp` bounds the product by `( ~P ( 2o X. Nat ) ^m Nat )` |
+| 46399084353 (tower library: 923 lemmas in 37 min), 46405479335 | with the library: 4.5 min, 7.2 GB; conversion out of fuel in `Nat.sqrt.iter._proof_1` (43,649 conversions, one of them 2,028 times) | `~P ( 2o X. Nat )` not shown in the weak universe | conversions memoized by the statement they prove; `wunpw` |
+| 46413444162, 46409612324 | `DecidableRel`: `( ( z ` w ) ` v )` not shown to be a proposition (3.6 min, 9.0 GB) | `Nat.modCore.go.eq_1`: a map's value at a proof, `( ( q e. ( v < x ) |-> … ) ` (/) )`, in the weak universe | a relation variable applied is in `2o` (`PropIn2o`); a map's value is bounded by its body (`fvmptss`, `BoundedMapValue`) |
+| 46414726819, 46413531508 | `Nat.sqrt_isSqrt`: `( ( w e. Nat |-> w ) ` X ) e. Nat` (6.5 min, 11 GB) | `Nat.modCore.go.fuel_congr`: the bound didn't run (its variable is in the context) | `TextMem` β-reduces a map applied; `BoundedMapValue` renames apart |
+| 46418089883, 46460664298 (lowered library from `set.mm`) | stopped itself at 5 h 25 min, 15.8 GB, swapping: it still proves inline every theorem of the cone the sample never proved | with its library: 1 min 16 s, 2.5 GB; `WellFounded.Nat.fix.go` ← `Nat.minFacAux`: a union over a family, `U_ p … ( ( y ` p ) ^m ( ( z ` p ) < q ) )` with `y` a motive | tower: every theorem of the cone in the library (`HLIB_LABELS=theorems`); lowered: **open, reflection** |
 
 The `Syntax` values came from mathlib's structures with default proofs: every `Monoid` field written `npow_zero : … := by intros; rfl` is an `autoParam` whose second argument is the tactic script. Translation already looked through these wrappers (`Model.Unwrapped`); typing and conversion did not, so they typed the script. `tests/fixtures/AutoParam.lean` reproduces it in core Lean: on `main` both of its theorems crash; on this branch both prove in the tower and in plain ZFC, and pass all three checkers and `check-axioms` (CI).
