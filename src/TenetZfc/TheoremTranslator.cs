@@ -1538,7 +1538,15 @@ public sealed partial class Model
             (Proof eqV, _, _) = Unfold(small, ctok, ctorArgs, (i, dom) => Pick(i, $"{ctorArgs[i]} e. {dom}"));
             (Proof eqT, _, _) = Unfold(small, itok, ps, (i, dom) => Pick(i, $"{ps[i]} e. {dom}"));
             int j = Array.FindIndex(ind.Ctors, x => ReferenceEquals(x, ctor.Name));
-            Proof inSet = MemberUnion(small, Rhs(eqV), Rhs(eqT), ind.Ctors.Length, j, fields, Pick);
+            Proof inSet;
+            try
+            {
+                inSet = MemberUnion(small, Rhs(eqV), Rhs(eqT), ind.Ctors.Length, j, fields, Pick);
+            }
+            catch (Refused e) when (e.Message.StartsWith("a constructor's type isn't", StringComparison.Ordinal))
+            {
+                throw new Refused($"{ctor.Name} ({j + 1} of {ind.Ctors.Length}): {e.Message}");
+            }
             tagIn = pr.Apply("eleqtrrd", S(("ph", small), ("A", Rhs(eqV)), ("B", Rhs(eqT)), ("C", Lhs(eqT))), inSet, eqT);
         }
         EmitLemma(label, $"The value of the constructor {ctor.Name} is in its type.", tagIn);
