@@ -534,6 +534,12 @@ public sealed partial class Model
             (bound, sub) = SubsetBound(e, body);
             if (bound.Split(' ').Contains(v))
             {
+                // A component ranging over a proposition that depends on v (a subtype's proof field, as in Fin n's
+                // <. (/) , <. y , <. z , (/) >. >. >. with z e. ( y < n )): bounded by 1o instead.
+                (bound, sub) = SubsetBound(e, body, props: true);
+            }
+            if (bound.Split(' ').Contains(v))
+            {
                 throw new Refused($"no bound for the union {x} free of {v}");
             }
             boundIn = UnivMem(d, bound, g);
@@ -543,13 +549,14 @@ public sealed partial class Model
     }
 
     /// <summary>A set S with ( d.Ph -> body C_ S ), for body a singleton of a tuple, or a union of such (nested).</summary>
-    private (string, Proof) SubsetBound(PCtx d, string body)
+    /// With <paramref name="props"/>, a component whose set is a proposition of the model is bounded by 1o (<see cref="ElemBound"/>).
+    private (string, Proof) SubsetBound(PCtx d, string body, bool props = false)
     {
         SyntaxTree n = pr.Parse("class", body.Split(' '))!;
         if (n.Rule.Label == "csn")
         {
             string a = pr.Render(n.Children[0]);
-            (string s, Proof aIn) = ElemBound(d, a);
+            (string s, Proof aIn) = ElemBound(d, a, props);
             return (s, pr.Apply("snssd", S(("ph", d.Ph), ("A", a), ("B", s)), aIn));
         }
         if (n.Rule.Label == "ciun")
@@ -560,7 +567,11 @@ public sealed partial class Model
                 throw new Refused($"the union's variable {v} occurs in the hypotheses");
             }
             PCtx e = EnterText(d, v, dom);
-            (string s, Proof sub) = SubsetBound(e, inner);
+            (string s, Proof sub) = SubsetBound(e, inner, props);
+            if (!props && s.Split(' ').Contains(v))
+            {
+                (s, sub) = SubsetBound(e, inner, props: true);
+            }
             if (s.Split(' ').Contains(v))
             {
                 throw new Refused($"no bound for {body} free of {v}");
@@ -571,21 +582,37 @@ public sealed partial class Model
     }
 
     /// <summary>A set S with ( d.Ph -> a e. S ): a variable's domain, a product for a pair, a singleton for a closed term.</summary>
-    private (string, Proof) ElemBound(PCtx d, string a)
+    /// With <paramref name="props"/>, a member of a proposition of the model whose text mentions a set variable (one
+    /// that depends on a bound variable) is bounded by 1o: a proposition is (/) or 1o, so its member is (/) (lean-pf0).
+    private (string, Proof) ElemBound(PCtx d, string a, bool props = false)
     {
         foreach ((Proof p, string h) in Facts(d))
         {
             if (h.StartsWith(a + " e. ", StringComparison.Ordinal))
             {
-                return (h[(a.Length + 4)..], p);
+                string s = h[(a.Length + 4)..];
+                if (props && s.Split(' ').Any(tok => pr.Database.FloatOf(tok) is { Expr.Type: "setvar" }))
+                {
+                    try
+                    {
+                        Proof isProp = PropIn2o(d, s);
+                        EnsurePf0();
+                        Proof is0 = _d.Syl(_d.Jca(isProp, p), pr.Apply("lean-pf0", S(("A", s), ("B", a))));
+                        return ("1o", pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", a), ("B", "(/)"), ("C", "1o")), is0, _d.Lift(d.Ph, pr.Apply("0lt1o", S()))));
+                    }
+                    catch (Refused)
+                    {
+                    }
+                }
+                return (s, p);
             }
         }
         SyntaxTree n = pr.Parse("class", a.Split(' '))!;
         if (n.Rule.Label == "cop")
         {
             string l = pr.Render(n.Children[0]), r = pr.Render(n.Children[1]);
-            (string sl, Proof pl) = ElemBound(d, l);
-            (string sr, Proof pr2) = ElemBound(d, r);
+            (string sl, Proof pl) = ElemBound(d, l, props);
+            (string sr, Proof pr2) = ElemBound(d, r, props);
             return ($"( {sl} X. {sr} )", pr.Apply("opelxpd", S(("ph", d.Ph), ("A", l), ("B", r), ("C", sl), ("D", sr)), pl, pr2));
         }
         if (a.Split(' ').All(tok => pr.Database.FloatOf(tok) is null || pr.Database.FloatOf(tok)!.Expr.Type != "setvar"))
