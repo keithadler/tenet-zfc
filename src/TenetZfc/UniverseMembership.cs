@@ -871,6 +871,12 @@ public sealed partial class Model
                     }
                 }
             }
+            if (!level && xn.Rule.Label == "cfv" && xn.Children[1].Rule.Label == "cmpt" && BetaHead(d, x) is (Proof xeq, string xred))
+            {
+                // A map applied, ( ( w e. Nat |-> w ) ` X ) (well-founded recursion's InvImage id, in Nat.sqrt_isSqrt of
+                // mathlib's headline cone): β first, then the reduced term.
+                return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", xred), ("C", dom)), xeq, TextMem(d, xred, dom));
+            }
             if (!level && ConstApp(x) is (Name head, List<string> cargs))
             {
                 // Not a type in a universe but a term of an ordinary type (an instance, instLTNat : LT Nat): typed
