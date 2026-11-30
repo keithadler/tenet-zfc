@@ -74,6 +74,7 @@ jobs:
       every: ${{ steps.c.outputs.every }}
       headline: ${{ steps.c.outputs.headline }}
       hlib: ${{ steps.c.outputs.hlib }}
+      headline_modes: ${{ steps.c.outputs.headline_modes }}
       sample_run: ${{ steps.c.outputs.sample_run }}
       hlib_run: ${{ steps.c.outputs.hlib_run }}
       library_run: ${{ steps.c.outputs.library_run }}
@@ -107,6 +108,7 @@ jobs:
             echo "budget=${BUDGET:-120}"
             echo "headline=${HEADLINE:-}"
             echo "hlib=${HLIB:-}"
+            echo "headline_modes=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "${HEADLINE_MODES:-tower lowered}")"
             echo "sample_run=${SAMPLE_RUN:-}"
             echo "hlib_run=${HLIB_RUN:-}"
           } | tee -a "$GITHUB_OUTPUT"
@@ -511,7 +513,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [tower, lowered]
+        mode: ${{ fromJSON(needs.config.outputs.headline_modes) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

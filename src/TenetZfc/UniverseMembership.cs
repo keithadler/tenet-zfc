@@ -426,8 +426,72 @@ public sealed partial class Model
                 return Two("wunmap", C(0), C(1));
             case "ciun":
                 return BoundedIun(d, x, g, C(0), C(1), C(2));
+            case "cixp":
+                return BoundedIxp(d, x, g, C(0), C(1), C(2));
         }
         return null;
+    }
+
+    /// <summary>
+    /// ( d.Ph -> X_ v e. dom body e. G ) in a weak universe G, which isn't closed under dependent products: the product is
+    /// a subset of ( S ^m dom ) (ixpssmapg, mapss) for a set S, free of v, that holds every body (FamilyBound), and that
+    /// set of maps is in G (wunmap), so the product is (wunss). The shape well-founded recursion leaves in mathlib's
+    /// headline cone: Nat.modCore.go's X_ t e. Nat ( Nat ^m ( t < v ) ), a function on the proofs of a proposition.
+    /// </summary>
+    private Proof BoundedIxp(PCtx d, string x, string g, string v, string dom, string body)
+    {
+        if (d.Ph.Split(' ').Contains(v))
+        {
+            // As in BoundedIun: rename the product's variable apart first.
+            string v2 = FreshFor(d.Ph, x, g);
+            string body2 = SubstFree(body, v, v2), x2 = $"X_ {v2} e. {dom} {body2}";
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", x2), ("C", g)), AlphaIn(d.Ph, x, x2), BoundedIxp(d, x2, g, v2, dom, body2));
+        }
+        PCtx e = EnterText(d, v, dom);
+        (string s, Proof sub) = FamilyBound(e, body, v);   // ( e.Ph -> body C_ s )
+        if (s.Split(' ').Contains(v))
+        {
+            throw new Refused($"no bound for the product {x} free of {v}");
+        }
+        Proof sIn = UnivMem(d, s, g);
+        Proof bodySet = pr.Apply("ssexd", S(("ph", e.Ph), ("A", body), ("B", s), ("C", g)), UnivMem(e, s, g), sub);
+        Proof allSet = pr.Apply("ralrimiva", S(("ph", d.Ph), ("ps", $"{body} e. _V"), ("x", v), ("A", dom)), bodySet);
+        string iun = $"U_ {v} e. {dom} {body}";
+        Proof toMap = _d.Syl(allSet, pr.Apply("ixpssmapg", S(("x", v), ("A", dom), ("B", body), ("V", "_V"))));
+        Proof iunSub = pr.Apply("iunssd", S(("ph", d.Ph), ("x", v), ("A", dom), ("B", body), ("C", s)), sub);
+        Proof mapSub = _d.Syl(_d.Jca(sIn, iunSub), pr.Apply("mapss", S(("B", s), ("V", g), ("A", iun), ("C", dom))));
+        string map = $"( {s} ^m {dom} )";
+        Proof xSub = pr.Apply("sstrd", S(("ph", d.Ph), ("A", x), ("B", $"( {iun} ^m {dom} )"), ("C", map)), toMap, mapSub);
+        Proof mapIn = pr.Apply("wunmap", S(("ph", d.Ph), ("U", g), ("A", s), ("B", dom)), LevelWU(d.Ph, g), sIn, UnivMem(d, dom, g));
+        return pr.Apply("wunss", S(("ph", d.Ph), ("U", g), ("A", map), ("B", x)), LevelWU(d.Ph, g), mapIn, xSub);
+    }
+
+    /// <summary>
+    /// A set S free of v with ( e.Ph -> body C_ S ): body itself when it doesn't mention v; for maps ( C ^m P ) from a
+    /// proposition P of the model (a member of 2o, so a subset of it, onelss) into a C free of v, ~P ( 2o X. C )
+    /// (mapsspw, xpss1, sspwd).
+    /// </summary>
+    private (string, Proof) FamilyBound(PCtx e, string body, string v)
+    {
+        if (!body.Split(' ').Contains(v))
+        {
+            return (body, pr.Apply("ssidd", S(("ph", e.Ph), ("A", body))));
+        }
+        SyntaxTree n = pr.Parse("class", body.Split(' '))!;
+        if (n.Rule.Label == "co" && pr.Render(n.Children[2]) == "^m" && !pr.Render(n.Children[0]).Split(' ').Contains(v))
+        {
+            string c = pr.Render(n.Children[0]), p = pr.Render(n.Children[1]);
+            Proof pIn = PropIn2o(e, p);
+            Proof onel = pr.Apply("ax-mp", S(("ph", "2o e. On"), ("ps", $"( {p} e. 2o -> {p} C_ 2o )")), pr.Apply("2on", S()),
+                pr.Apply("onelss", S(("A", "2o"), ("B", p))));
+            Proof pSs = _d.Syl(pIn, onel);
+            Proof xpSs = _d.Syl(pSs, pr.Apply("xpss1", S(("A", p), ("B", "2o"), ("C", c))));
+            Proof pwSs = pr.Apply("sspwd", S(("ph", e.Ph), ("A", $"( {p} X. {c} )"), ("B", $"( 2o X. {c} )")), xpSs);
+            Proof toPw = _d.Lift(e.Ph, pr.Apply("mapsspw", S(("A", c), ("B", p))));
+            string bound = $"~P ( 2o X. {c} )";
+            return (bound, pr.Apply("sstrd", S(("ph", e.Ph), ("A", body), ("B", $"~P ( {p} X. {c} )"), ("C", bound)), toPw, pwSs));
+        }
+        return SubsetBound(e, body);
     }
 
     /// <summary>
