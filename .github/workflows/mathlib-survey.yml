@@ -77,6 +77,8 @@ jobs:
       headline_modes: ${{ steps.c.outputs.headline_modes }}
       sample_run: ${{ steps.c.outputs.sample_run }}
       hlib_run: ${{ steps.c.outputs.hlib_run }}
+      hlib_labels: ${{ steps.c.outputs.hlib_labels }}
+      hlib_matrix: ${{ steps.c.outputs.hlib_matrix }}
       library_run: ${{ steps.c.outputs.library_run }}
       budget: ${{ steps.c.outputs.budget }}
     steps:
@@ -109,8 +111,11 @@ jobs:
             echo "headline=${HEADLINE:-}"
             echo "hlib=${HLIB:-}"
             echo "headline_modes=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "${HEADLINE_MODES:-tower lowered}")"
+            # The library's stages, one mode after the other, for the headline's modes only.
+            echo "hlib_matrix=$(python3 -c 'import json,sys; print(json.dumps([{"mode": m, "stage": k, "prev": k - 1} for m in sys.argv[1].split() for k in (1, 2, 3)]))' "${HEADLINE_MODES:-tower lowered}")"
             echo "sample_run=${SAMPLE_RUN:-}"
             echo "hlib_run=${HLIB_RUN:-}"
+            echo "hlib_labels=${HLIB_LABELS:-sample}"
           } | tee -a "$GITHUB_OUTPUT"
 
   export:
@@ -426,13 +431,7 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        include:
-          - {mode: tower, stage: 1, prev: 0}
-          - {mode: tower, stage: 2, prev: 1}
-          - {mode: tower, stage: 3, prev: 2}
-          - {mode: lowered, stage: 1, prev: 0}
-          - {mode: lowered, stage: 2, prev: 1}
-          - {mode: lowered, stage: 3, prev: 2}
+        include: ${{ fromJSON(needs.config.outputs.hlib_matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -462,6 +461,7 @@ jobs:
           LIBRARY_RUN: ${{ needs.config.outputs.library_run }}
           STAGE: ${{ matrix.stage }}
           MODE: ${{ matrix.mode }}
+          HLIB_LABELS: ${{ needs.config.outputs.hlib_labels }}
           SETMM_URL: https://raw.githubusercontent.com/metamath/set.mm/${{ env.SETMM_COMMIT }}/set.mm
         run: |
           mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/out"
@@ -476,8 +476,27 @@ jobs:
               gunzip -c "$RUNNER_TEMP/initlib/init-library.mm.gz" > "$lib"
             fi
             # The labels, in the order the chunks first proved them (a chunk proves what its theorems need first).
+            # HLIB_LABELS=theorems adds, after them, every theorem of the headline's export in export (dependency) order,
+            # so that the headline itself proves none of its cone and only cites.
             find "$RUNNER_TEMP/sample" -name 'chunk-*.mm' -printf '%f\t%p\n' | sort | cut -f2 | xargs grep -ohE '^ *lean-ty-[^ ]+ \$p' | awk '{print $1}' | awk '!seen[$0]++' > "$RUNNER_TEMP/out/headline-labels.txt"
             rm -rf "$RUNNER_TEMP/sample"
+            if [ "$HLIB_LABELS" = theorems ]; then
+              python3 -I - "$RUNNER_TEMP/headline.ndjson" >> "$RUNNER_TEMP/out/headline-labels.txt" <<'PYEOF'
+          import json, sys
+          names, out = {}, []
+          for line in open(sys.argv[1]):
+              o = json.loads(line)
+              if 'in' in o:
+                  names[o['in']] = o
+              elif 'thm' in o:
+                  i, parts = o['thm']['name'], []
+                  while i:
+                      n = names[i]; k = 'str' if 'str' in n else 'num'
+                      parts.append(str(n[k].get('str', n[k].get('i')))); i = n[k]['pre']
+                  out.append('.'.join(reversed(parts)))
+          print('\n'.join(out))
+          PYEOF
+            fi
           else
             gunzip -c "$RUNNER_TEMP/prev/headline-library.mm.gz" > "$lib"
             cp "$RUNNER_TEMP/prev/headline-labels.txt" "$RUNNER_TEMP/out/"
@@ -497,13 +516,14 @@ jobs:
       - name: Build (${{ matrix.mode }}, stage ${{ matrix.stage }})
         env:
           MODE: ${{ matrix.mode }}
+          LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || '16' }}
         run: |
           lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
           lowered=""; [ "$MODE" = lowered ] && lowered="--lowered"
           if [ -s "$RUNNER_TEMP/todo.txt" ]; then
             # shellcheck disable=SC2086
             scripts/build-library "$RUNNER_TEMP/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$lib" "$RUNNER_TEMP/todo.txt" \
-              --layer 16 --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
+              --layer "$LAYER" --budget 600 --minutes 300 -- dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll $lowered | tail -5 | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           gzip -1 -c "$lib" > "$RUNNER_TEMP/out/headline-library.mm.gz"
           cp "$lib.log" "$RUNNER_TEMP/out/" 2>/dev/null || true
