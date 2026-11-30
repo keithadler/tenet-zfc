@@ -33,7 +33,7 @@ jobs:
           cd "$RUNNER_TEMP/leanout" && lake build leanout
           mkdir -p "$RUNNER_TEMP/build" && cp "$GITHUB_WORKSPACE/branch-src/tests/fixtures/Headline2.lean" "$RUNNER_TEMP/build/"
           lake env sh -c 'cd "$RUNNER_TEMP/build" && lean -o Headline2.olean Headline2.lean'
-          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout AutoParam -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt'; }
+          lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout Headline2 -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt' || { mkdir -p "$RUNNER_TEMP/out"; lake env sh -c 'LEAN_PATH="$RUNNER_TEMP/build:$LEAN_PATH" .lake/build/bin/leanout Headline2 -o "$RUNNER_TEMP/out/headline2.ndjson" -- Headline2.rel_em Headline2.prop_family Headline2.id_lt'; }
           ls -l "$RUNNER_TEMP/out"
       - name: Main vs this branch
         run: |
