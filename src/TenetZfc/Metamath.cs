@@ -379,11 +379,19 @@ public sealed class Prover
         CheckDeadline();   // a single parse of a long expression can outlast the budget
         var results = new List<(int, SyntaxTree)>();
         memo[(type, pos)] = results;   // a left-recursive call sees no results yet
-        if (type == "class" && pos < syms.Count && syms[pos] == "(" && _close[pos] > pos
-            && _parsed.TryGetValue("class " + string.Join(' ', syms.Skip(pos).Take(_close[pos] - pos + 1)), out SyntaxTree? span))
+        // A term starting with "(" whose span to the matching ")" is a known parse is that parse. For a class, as before.
+        // For a formula too (#66): deduction proofs take ( H -> X ) apart again and again, with the same long H each
+        // time, and Render has cached H; without this, each time H was parsed again, and parsing was a third of the
+        // translator's time in the sample's slow chunks. Safe only if no formula starts with a formula variable (then a
+        // formula could run past the span), and only if the span isn't a class too.
+        if ((type == "class" || (type == "wff" && WffSpansClose())) && pos < syms.Count && syms[pos] == "(" && _close[pos] > pos)
         {
-            results.Add((_close[pos] + 1, span));
-            return results;
+            string text = string.Join(' ', syms.Skip(pos).Take(_close[pos] - pos + 1));
+            if (_parsed.TryGetValue(type + " " + text, out SyntaxTree? span) && (type == "class" || !_parsed.ContainsKey("class " + text)))
+            {
+                results.Add((_close[pos] + 1, span));
+                return results;
+            }
         }
         // A variable of this typecode.
         if (pos < syms.Count && _db.FloatOf(syms[pos]) is Statement f && f.Expr.Type == type)
@@ -408,6 +416,28 @@ public sealed class Prover
             }
         }
         return results;
+    }
+
+    private bool? _wffSpansClose;
+    private int _wffRulesSeen = -1;
+
+    /// <summary>
+    /// True if no formula syntax rule starts with a formula variable, so that a formula starting with "(" ends at the
+    /// matching ")" or is a class's start (set.mm's grammar: every connective is inside parentheses or after a keyword).
+    /// </summary>
+    private bool WffSpansClose()
+    {
+        if (!_db.SyntaxByType.TryGetValue("wff", out List<Statement>? rules))
+        {
+            return false;
+        }
+        if (_wffSpansClose is bool known && _wffRulesSeen == rules.Count)
+        {
+            return known;
+        }
+        _wffRulesSeen = rules.Count;
+        _wffSpansClose = !rules.Any(r => r.Expr.Symbols.Count > 0 && _db.FloatOf(r.Expr.Symbols[0]) is Statement f && f.Expr.Type == "wff");
+        return _wffSpansClose.Value;
     }
 
     private sealed record RuleIndex(int Count, Dictionary<string, List<(int, Statement)>> ByFirst, List<(int, Statement)> VarFirst);

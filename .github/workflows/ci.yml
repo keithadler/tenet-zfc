@@ -226,6 +226,19 @@ jobs:
           printf 'name\tplain\tdetail\nx\tlean-Nat-eq\t-\n' > "$RUNNER_TEMP/axneg/chunk-0000.plain"
           if python3 -I scripts/check-axioms-all "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/axneg"; then exit 1; fi
           scripts/summarize-all "$RUNNER_TEMP/defallzfc"
+      # The lowered tower and subtypes (#69): Fin n, Char and BitVec are structures whose proof field ranges over a
+      # proposition that depends on the value field, a union U_ y e. A U_ z e. B(y) with no bound free of y in a weak
+      # universe. A member of a proposition is (/), so the field lies in 1o. Fixture cut from Init (scripts/subset-export).
+      - name: Prove theorems about subtypes (Fin, Char) in plain ZFC, verify, and check them with check-axioms
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/subzfc.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/subtypes.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" Fin.val_mk Fin.ext Char.ext_iff --lowered | cut -c1-300
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read subzfc.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then echo "$res" | grep -A8 '?Error' | head -40; exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" subzfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-zfc-thm-Fin.val_mk lean-zfc-thm-Fin.ext lean-zfc-thm-Char.ext_iff
       # The multiplication bridge (docs/bridges.md): the model's Nat.mul is x. through F, its rules proved from its
       # definition; Nat.mul_zero, Nat.zero_mul and Nat.mul_succ restated in NN0, and 2 * 2 = 4 by set.mm's 2t2e4.
       - name: Prove the Nat.mul bridge, restate Lean's mul theorems in NN0, and verify

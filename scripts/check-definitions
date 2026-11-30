@@ -14,6 +14,9 @@
 # variables, so the bound-variable table definitionCheck builds has nothing to learn from the excluded ones.
 # --all: check the included libraries' definitions too.
 #
+# TENET_ZFC_MMJ2_HEAP: mmj2's Java heap (default 2048M). A file that includes Init's library needs more: the library of
+# #66 (216 MiB) ran mmj2 out of 2 GB.
+#
 # --long-proofs-ok: mmj2 can't hold a proof step longer than 32,000 symbols (A-PR-0002, "wExpr array overflow"); with
 # this flag such theorems are listed but don't fail the check, since metamath-exe and mmverify.py check those proofs.
 # The definition check itself still has to run and pass. scripts/verify-all uses it for the Init-wide run.
@@ -59,7 +62,7 @@ printf 'LoadFile,%s\nSetParser,mmj.verify.LRParser\nVerifyProof,*\nParse,*\nRunM
 # The command after RunMacro changes nothing: mmj2 echoes each command as it starts it, so its echo in the log shows
 # that definitionCheck returned (the echo of RunMacro itself only shows that it started).
 status=0
-"$java" -Xms512M -Xmx2048M -jar "$mmj2/mmj2.jar" "$params" n > "$log" 2>&1 || status=$?
+"$java" -Xms512M -Xmx"${TENET_ZFC_MMJ2_HEAP:-2048M}" -jar "$mmj2/mmj2.jar" "$params" n > "$log" 2>&1 || status=$?
 rm -f "$params"
 # 126 and above: java couldn't start, or was killed. mmj2's own failures are read from its log, below.
 [ "$status" -lt 126 ] || { echo "check-definitions: java ended with status $status on $file"; tail -5 "$log"; rm -f "$log"; exit 1; }
