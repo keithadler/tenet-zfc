@@ -440,16 +440,18 @@ jobs:
       # second argument is the tactic script, a Lean.Syntax value. mk_one converts Nat.zero_lt_one's type against the
       # field's autoParam type, and types the constructor through it; on main both typed the script and crashed (an index
       # out of range in MemberUnion, from Lean.Syntax.node), as mathlib's Monoid.npow_zero did in the cone of
-      # Nat.exists_infinite_primes. In the tower and lowered; the plain theorems pass check-axioms. The export is
+      # Nat.exists_infinite_primes. Assoc.assoc, a structure's proof field read back, failed on main inside the proof (syl.2:
+      # the field's proposition with other bound-variable names), the top error of the mathlib sample; Assoc.use proved
+      # on main too and stays as a check. In the tower and lowered; the plain theorems pass check-axioms. The export is
       # tests/fixtures/AutoParam.lean's (README).
       - name: Prove theorems through structures with default proofs (autoParam), tower and plain ZFC, and verify
         run: |
           for mode in tower lowered; do
             flags=""; f=autoparam; [ $mode = lowered ] && { flags="--lowered"; f=autoparamzfc; }
             dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/autoparam.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/$f.mm" \
-              AutoParam.mk_one AutoParam.val_pos $flags | tee "$RUNNER_TEMP/$f.log"
+              AutoParam.mk_one AutoParam.val_pos AutoParam.Assoc.assoc AutoParam.Assoc.use $flags | tee "$RUNNER_TEMP/$f.log"
             if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/$f.log"; then exit 1; fi
-            for l in lean-thm-AutoParam.mk_one lean-thm-AutoParam.val_pos; do grep -qE "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/$f.mm" || { echo "no $l"; exit 1; }; done
+            for l in lean-thm-AutoParam.mk_one lean-thm-AutoParam.val_pos lean-thm-AutoParam.Assoc.assoc lean-thm-AutoParam.Assoc.use; do grep -qE "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/$f.mm" || { echo "no $l"; exit 1; }; done
             out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
             echo "$out" | tail -2
             if echo "$out" | grep -q '?Error'; then exit 1; fi
@@ -457,6 +459,7 @@ jobs:
           done
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.mk_one
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.val_pos
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.Assoc.assoc
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
           for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
