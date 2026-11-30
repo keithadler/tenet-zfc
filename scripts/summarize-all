@@ -44,8 +44,11 @@ def main(out):
                 name, kind, status, eq, iota, isteps, secs, reason = cols[:8]
                 # The label define-all gave the constant's theorems (older runs' files don't have the column).
                 label = cols[8] if len(cols) > 8 else None
+                # A lowered run (--lowered): the equation with no universe hypothesis (ok, no, -), and why not.
+                plain = cols[9] if len(cols) > 9 else None
+                plain_why = cols[10] if len(cols) > 10 else ""
                 rows.append(dict(chunk=chunk, name=name, kind=kind, status=status, eq=int(eq), iota=iota,
-                                 isteps=int(isteps), secs=float(secs), reason=reason, label=label))
+                                 isteps=int(isteps), secs=float(secs), reason=reason, label=label, plain=plain, plain_why=plain_why))
     verify = {}
     for f in glob.glob(os.path.join(out, "chunk-*.verify")):
         cols = open(f).read().rstrip("\n").split("\t")
@@ -94,6 +97,19 @@ def main(out):
     if unlabelled:
         print(f"  (failed chunks written before define-all recorded labels count as unverified: {' '.join(sorted(unlabelled))})")
 
+    if any(r["plain"] is not None for r in rows):
+        axioms = read_axioms(out)
+        def zfc_ok(r):
+            l = f"lean-zfc-{r['label']}-eq"
+            return r["plain"] == "ok" and verified(r, "eq") and axioms.get(l) == "ok"
+        lowered = [r for r in eqs if r["plain"] == "ok"]
+        print(f"\nplain ZFC (lowered run): {len(lowered)} of {len(eqs)} equations discharged; "
+              f"{sum(zfc_ok(r) for r in eqs)} also verified by all three checkers and passing check-axioms' rules"
+              + (f" ({sum(1 for v in axioms.values() if v != 'ok')} labels failed check-axioms)" if axioms else " (check-axioms-all not run)"))
+        why = collections.Counter(category(r["plain_why"]) for r in eqs if r["plain"] != "ok")
+        for k, n in why.most_common(10):
+            print(f"  {n:6}  not discharged: {k}")
+
     long_ = sorted({re.search(r"Theorem (\S+):", l).group(1) for f in glob.glob(os.path.join(out, "chunk-*.mmj2-long"))
                     for l in open(f) if "Theorem " in l})
     print(f"proofs too long for mmj2 (checked by metamath-exe and mmverify.py only): {len(long_)}"
@@ -125,6 +141,32 @@ def main(out):
     print("slowest constants:")
     for r in sorted(rows, key=lambda r: -r["secs"])[:10]:
         print(f"  {r['secs']:7.0f}s  {r['name']} ({r['eq']:,} + {r['isteps']:,} steps, {r['status']})")
+
+
+def read_axioms(out):
+    """scripts/check-axioms-all's results: {lean-zfc-... label: ok or FAIL}."""
+    res = {}
+    for f in glob.glob(os.path.join(out, "chunk-*.axioms")):
+        with open(f) as fh:
+            next(fh, None)
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) >= 2:
+                    res[cols[0]] = cols[1]
+    return res
+
+
+def read_plain(out):
+    """A lowered run's chunk-NNNN.plain files: {name or label: (lean-zfc label or None, reason)}."""
+    res = {}
+    for f in glob.glob(os.path.join(out, "chunk-*.plain")):
+        with open(f) as fh:
+            next(fh, None)
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if len(cols) >= 3:
+                    res[cols[0]] = (None if cols[1] == "no" else cols[1], cols[2])
+    return res
 
 
 def read_verify(out):
@@ -214,6 +256,23 @@ def theorems(out):
         k = sum(r["status"] == st for r in rows)
         print(f"  {st:<8} {k:6}  {pct(k)}")
     print(f"  proved and in a chunk that passed all three checkers: {len(ok)} ({pct(len(ok))}); proved, chunk not yet checked: {len(proved) - len(checked)}")
+    plain = read_plain(out)
+    if plain:
+        # A lowered run (--lowered): each proved theorem written again with no universe hypothesis. It counts as plain
+        # ZFC when it was discharged, its chunk passed all three checkers, and check-axioms' rules accept it.
+        axioms = read_axioms(out)
+        disc = [r for r in proved if plain.get(r["name"], (None, ""))[0]]
+        zfc = [r for r in ok if plain.get(r["name"], (None, ""))[0] and axioms.get(plain[r["name"]][0]) == "ok"]
+        print(f"\nplain ZFC (lowered run): {len(disc)} of {len(proved)} proved theorems discharged; "
+              f"{len(zfc)} ({pct(len(zfc))} of all) verified by all three checkers and passing check-axioms' rules"
+              + ("" if axioms else " (check-axioms-all not run)"))
+        bad = sorted(l for l, v in axioms.items() if v != "ok")
+        if bad:
+            print(f"  check-axioms failures: {len(bad)}, e.g. {' '.join(bad[:5])}")
+        why = collections.Counter(category(plain.get(r["name"], (None, "no line in chunk-NNNN.plain"))[1]) for r in proved
+                                  if not plain.get(r["name"], (None, ""))[0])
+        for k, cnt in why.most_common(10):
+            print(f"  {cnt:6}  not discharged: {k}")
     print(f"\nchecker failures: {len(failing)} labels named")
     for l in sorted(failing)[:40]:
         print(f"  {l}")
