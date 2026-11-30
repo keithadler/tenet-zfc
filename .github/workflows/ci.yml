@@ -226,6 +226,19 @@ jobs:
           printf 'name\tplain\tdetail\nx\tlean-Nat-eq\t-\n' > "$RUNNER_TEMP/axneg/chunk-0000.plain"
           if python3 -I scripts/check-axioms-all "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/axneg"; then exit 1; fi
           scripts/summarize-all "$RUNNER_TEMP/defallzfc"
+      # The lowered tower and subtypes (#69): Fin n, Char and BitVec are structures whose proof field ranges over a
+      # proposition that depends on the value field, a union U_ y e. A U_ z e. B(y) with no bound free of y in a weak
+      # universe. A member of a proposition is (/), so the field lies in 1o. Fixture cut from Init (scripts/subset-export).
+      - name: Prove theorems about subtypes (Fin, Char) in plain ZFC, verify, and check them with check-axioms
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/subzfc.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/subtypes.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" Fin.val_mk Fin.ext Char.ext_iff --lowered | cut -c1-300
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read subzfc.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then echo "$res" | grep -A8 '?Error' | head -40; exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" subzfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out"
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" lean-zfc-thm-Fin.val_mk lean-zfc-thm-Fin.ext lean-zfc-thm-Char.ext_iff
       # The multiplication bridge (docs/bridges.md): the model's Nat.mul is x. through F, its rules proved from its
       # definition; Nat.mul_zero, Nat.zero_mul and Nat.mul_succ restated in NN0, and 2 * 2 = 4 by set.mm's 2t2e4.
       - name: Prove the Nat.mul bridge, restate Lean's mul theorems in NN0, and verify
@@ -423,9 +436,33 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gaps.mm)
+      # Structures with default proofs (docs/mathlib.md): a field `val_pos : 0 < val := by decide` is an autoParam whose
+      # second argument is the tactic script, a Lean.Syntax value. mk_one converts Nat.zero_lt_one's type against the
+      # field's autoParam type, and types the constructor through it; on main both typed the script and crashed (an index
+      # out of range in MemberUnion, from Lean.Syntax.node), as mathlib's Monoid.npow_zero did in the cone of
+      # Nat.exists_infinite_primes. Assoc.assoc, a structure's proof field read back, failed on main inside the proof (syl.2:
+      # the field's proposition with other bound-variable names), the top error of the mathlib sample; Assoc.use proved
+      # on main too and stays as a check. In the tower and lowered; the plain theorems pass check-axioms. The export is
+      # tests/fixtures/AutoParam.lean's (README).
+      - name: Prove theorems through structures with default proofs (autoParam), tower and plain ZFC, and verify
+        run: |
+          for mode in tower lowered; do
+            flags=""; f=autoparam; [ $mode = lowered ] && { flags="--lowered"; f=autoparamzfc; }
+            dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/autoparam.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/$f.mm" \
+              AutoParam.mk_one AutoParam.val_pos AutoParam.Assoc.assoc AutoParam.Assoc.use $flags | tee "$RUNNER_TEMP/$f.log"
+            if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+            for l in lean-thm-AutoParam.mk_one lean-thm-AutoParam.val_pos lean-thm-AutoParam.Assoc.assoc lean-thm-AutoParam.Assoc.use; do grep -qE "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/$f.mm" || { echo "no $l"; exit 1; }; done
+            out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
+          done
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.mk_one
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.val_pos
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/autoparamzfc.mm" lean-zfc-thm-AutoParam.Assoc.assoc
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.
