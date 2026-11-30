@@ -22,9 +22,13 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
     /// </summary>
     public sealed record Outcome(string Name, string Status, long Steps, int Lemmas, long LemmaSteps, string Reason, double Seconds, double Cpu = 0);
 
-    /// <summary>Every theorem of the export that isn't unsafe, in export order; with every > 1, every Nth of them.</summary>
-    public List<ConstInfo> Targets(int every = 1) => env.All
+    /// <summary>
+    /// Every theorem of the export that isn't unsafe, in export order; with every > 1, every Nth of them; with only, just
+    /// the theorems it names (sampled after the selection).
+    /// </summary>
+    public List<ConstInfo> Targets(int every = 1, IReadOnlySet<string>? only = null) => env.All
         .Where(c => c.Kind == ConstKind.Theorem && !c.Unsafe && c.Value is not null)
+        .Where(c => only is null || only.Contains(c.Name.ToString()))
         .Where((_, i) => i % every == 0)
         .ToList();
 
