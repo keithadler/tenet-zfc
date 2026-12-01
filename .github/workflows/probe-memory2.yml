@@ -1,0 +1,53 @@
+name: Probe memory stages
+on:
+  push:
+    branches: ['probe/memstages**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [A-setmm-only, B-with-library, C-library-and-theorem]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: 46341741405
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: headline-library-tower
+          path: ${{ runner.temp }}/lib
+          run-id: 46478944729
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - name: ${{ matrix.stage }}
+        env:
+          STAGE: ${{ matrix.stage }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          gunzip -c "$RUNNER_TEMP/lib/headline-library.mm.gz" > headline-library.mm
+          gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
+          ls -l set.mm headline-library.mm headline.ndjson
+          tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          case "$STAGE" in
+            A-setmm-only) cmd="$tz library headline.ndjson set.mm part.mm lean-ty-Unit.unit" ;;
+            B-with-library) cmd="$tz library headline.ndjson set.mm part.mm lean-ty-Unit.unit --library headline-library.mm" ;;
+            C-library-and-theorem) cmd="$tz theorem headline.ndjson set.mm out.mm Nat.le_succ --library headline-library.mm" ;;
+          esac
+          # shellcheck disable=SC2086
+          /usr/bin/time -v $cmd > out.txt 2> time.txt || true
+          cut -c1-200 out.txt | tail -5
+          grep -E "Elapsed|Maximum resident" time.txt
+          { echo "## $STAGE"; echo '```'; cut -c1-200 out.txt | tail -5; grep -E "Elapsed|Maximum resident" time.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
