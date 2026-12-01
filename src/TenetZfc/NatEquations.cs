@@ -40,7 +40,7 @@ public sealed partial class Model
             var forms = new Dictionary<int, (bool Succ, Expr? Pred)>();
             foreach (int i in which)
             {
-                if (ToCtor(c, shaped[i]) is not (Expr ctor, Proof pc, bool isSucc, Expr? pred))
+                if (ToCtor(c, shaped[i]) is not (Expr ctor, Proof pc, bool isSucc, var pred))
                 {
                     return null;
                 }
