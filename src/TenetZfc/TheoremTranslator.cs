@@ -2428,6 +2428,12 @@ public sealed partial class Model
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {
+                    if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt")
+                    {
+                        // The numeral fast path's question (docs/mathlib.md): are the arguments numerals when these unfold?
+                        static string Shape(Expr x) => x is NatLit ? "lit" : Ops.Spine(x, out _) is Const hc ? $"{hc.Name}" : x.HasFVar ? "var" : x.GetType().Name;
+                        Debug($"arith-unfold {BaseName(k.Name)} [{string.Join(", ", args.Select(Shape))}]");
+                    }
                     Define(k.Name);
                     Proof delta = DeltaEq(c.Ph, Token(k.Name)!);
                     Expr r = t.MkApp(_ops.InstantiateLevels(v, ci.LevelParams, k.Levels), args);
