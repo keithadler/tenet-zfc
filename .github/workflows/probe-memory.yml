@@ -1,0 +1,57 @@
+name: Probe memory
+on:
+  push:
+    branches: ['probe/memory**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [main, branch]
+        label: [Nat.sqrt_le, Int.emod_self, Lean.Omega.Constraint.add_sat]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.side == 'main' && 'main' || 'claude/memory-wall' }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: 46341741405
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: headline-library-tower-stage2
+          path: ${{ runner.temp }}/lib
+          run-id: 46478944729
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+      - name: library ${{ matrix.label }} (${{ matrix.side }})
+        env:
+          DOTNET_GCConserveMemory: '7'
+          LABEL: ${{ matrix.label }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm"
+          curl -fsSL -o "$RUNNER_TEMP/mm/set.mm" https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          gunzip -c "$RUNNER_TEMP/lib/headline-library.mm.gz" > "$RUNNER_TEMP/mm/headline-library.mm"
+          gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > "$RUNNER_TEMP/headline.ndjson"
+          cd "$RUNNER_TEMP/mm"
+          ( while sleep 30; do echo "$(date -u +%T) $(free -m | awk '/Mem/ {print "used", $3} /Swap/ {print "swap", $3}' | tr '\n' ' ')"; done ) > mem.log &
+          timeout -s INT 160m /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library "$RUNNER_TEMP/headline.ndjson" set.mm part.mm "$LABEL" \
+            --library headline-library.mm --budget 9000 > out.txt 2> time.txt || echo "exit $?"
+          cat out.txt | cut -c1-300
+          grep -E "Elapsed|Maximum resident|Exit status" time.txt
+          tail -3 mem.log
+          { echo "## $LABEL ($SIDE_NAME)"; echo '```'; cut -c1-300 out.txt; grep -E "Elapsed|Maximum resident|Exit status" time.txt; tail -3 mem.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
