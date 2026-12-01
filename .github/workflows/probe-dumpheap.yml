@@ -50,9 +50,7 @@ jobs:
             done
             kill -0 $pid 2>/dev/null || break
             echo "$(date -u +%T) RSS ${gb} GB reached: dumping"
-            kill -STOP $pid
             dotnet-dump collect -p $pid --type Heap -o /mnt/core.dmp > /dev/null 2>&1 || echo "dump failed"
-            kill -CONT $pid
             dotnet-dump analyze /mnt/core.dmp -c "dumpheap -stat" -c "exit" 2>/dev/null | tail -40 > "$RUNNER_TEMP/dumps/at-${gb}gb.txt" || true
             sudo rm -f /mnt/core.dmp
             cat "$RUNNER_TEMP/dumps/at-${gb}gb.txt" | cut -c1-200
