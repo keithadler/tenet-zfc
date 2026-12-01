@@ -2151,6 +2151,41 @@ public sealed partial class Model
         {
             return known;
         }
+        // A closed conversion (no local variable on either side) doesn't need the context's hypotheses: prove it once
+        // under the universe hypothesis alone, with the same binders (so its fresh names avoid the context's), and
+        // carry it into each context by syl. Structural recursion on numerals asks for the same few in hundreds of
+        // contexts (Nat.sqrt_le: Nat.add's and Nat.ble's steps 700 times in 600 s; docs/mathlib.md).
+        if (!a.HasFVar && !b.HasFVar && c.Ph != UHyp && Hyp(c.Ph, UHyp) is Proof uIn)
+        {
+            string binders = string.Join(' ', c.Binders);
+            var ckey = (binders, ta, tb);
+            Proof? closed = _closedConv.TryGetValue(ckey, out Proof cached) ? cached : null;
+            if (closed is null && !_closedConvFailed.Contains(ckey))
+            {
+                var c0 = new PCtx { Ph = UHyp };
+                c0.Binders.AddRange(c.Binders);
+                try
+                {
+                    closed = Conv(c0, a, b);
+                    if (_closedConv.Count > 100_000)
+                    {
+                        _closedConv.Clear();
+                    }
+                    _closedConv[ckey] = closed.Value;
+                }
+                catch (Refused)
+                {
+                    _closedConvFailed.Add(ckey);
+                    closed = null;
+                }
+            }
+            if (closed is Proof cp && Eq(cp) is (string l0, string r0) && l0 == ta && r0 == tb)
+            {
+                Proof lifted = _d.Syl(uIn, cp);
+                _convMemo[key] = lifted;
+                return lifted;
+            }
+        }
         if (++_convFuel > 20000)
         {
             throw new Refused("conversion ran out of fuel");
@@ -2166,6 +2201,8 @@ public sealed partial class Model
     }
 
     private readonly Dictionary<(string Ph, string A, string B), Proof> _convMemo = new();
+    private readonly Dictionary<(string Binders, string A, string B), Proof> _closedConv = new();
+    private readonly HashSet<(string Binders, string A, string B)> _closedConvFailed = new();
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
     {
