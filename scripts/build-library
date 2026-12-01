@@ -60,7 +60,8 @@ group() {
     out="$("$@" library "$export" "$setmm" "$part" "${names[@]}" --budget "$budget" 2>&1)" || rc=$?
   fi
   [ -f "$part" ] || return 1   # the process ended before it wrote anything (stopped for memory, or crashed)
-  printf '%s\n' "$out" | grep -E '^lean-ty-[^ ]*: ' >> "$log" || true
+  # One line per label or name given (a theorem's name as well as a lean-ty label), so a later run can resume.
+  printf '%s\n' "$out" | grep -E '^[^ ]+: (lean-ty-|refused: |timeout: |failed: )' >> "$log" || true
   if [ -f "$lib" ]; then
     # The group's file includes the library; the library takes its statements, without that line.
     grep -v -E '^\$\[ [^ ]* \$\]$' "$part" >> "$lib"
