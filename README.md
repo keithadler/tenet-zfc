@@ -132,7 +132,7 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 - [ ] **Release v0.2.0** with the headline outputs and the count of what needed universes attached (Task E step 4).
 - [ ] **Well-founded recursion (`Acc.rec`)**, the top blocker of the sample at 1,116 theorems ([#48](https://github.com/keithadler/tenet-zfc/issues/48)).
 - [ ] **Lowering as the default**, with the universe tower as a fallback reported per declaration.
-- [ ] **Mathlib's headline:** mathlib's own proof of the infinitude of primes as `infpn` ([#78](https://github.com/keithadler/tenet-zfc/issues/78)). In the tower no refusal is left and memory is the limit, so its cone is being proved into a library first. In plain ZFC it stops at `WellFounded.Nat.fix`, which needs reflection (a union over a family of types in a weak universe).
+- [ ] **Mathlib's headline:** mathlib's own proof of the infinitude of primes as `infpn` ([#78](https://github.com/keithadler/tenet-zfc/issues/78)). In the tower no refusal is left; the cone's library has been built in three stages on GitHub's runners (4,204 lemmas, as of 1 December 2026), and the headline itself is running on top of it. What's left is cost, on the path through `Nat.minFac`: the `Nat.sqrt`, `Nat.log2` and `Int` division lemmas it needs ran out of a 16 GB runner's memory. Swap proves the lighter ones (`Int.emod_self`, `Lean.Omega.Constraint.add_sat`); `Nat.sqrt_le` still runs past 2½ hours, and profiling put most of that in comparing the same terms up to bound-variable names, now being cached. In plain ZFC it stops at `WellFounded.Nat.fix`, which needs reflection (a union over a family of types in a weak universe).
 - [ ] **The rest of `Init`:** the definitions too large for mmj2's check ([why](docs/milestone3.md#inits-definitions-the-leftovers-built-task-b-54)), `Int.mul_one` and `Int.le_refl` (out of memory), and the next blockers in the ranking.
 
 Runs of this size happen on GitHub's runners: `.github/workflows/init-run.yml` translates and checks all of `Init` across parallel jobs, and `headline.yml` runs the headline demo. The plan and who is working on what are in [tasks2.md](tasks2.md).
@@ -303,7 +303,9 @@ tests/                 unit tests and fixtures exported from Lean 4.36.0
 examples/              Primes.lean: the candidate headline theorem, the infinitude of primes in core Lean
 scripts/               check-definitions (mmj2's definitionCheck), check-axioms (plain ZFC), verify-all and
                        summarize-all (Init-wide runs), demo (the ccatlen demo with its sabotage checks)
-.github/workflows/     ci.yml (every push), release.yml (on a v* tag), headline.yml (the primes proof through the model)
+.github/workflows/     ci.yml (every push), release.yml (on a v* tag), headline.yml (the primes proof through the model),
+                       primes-cone.yml (the primes proof's cone in plain ZFC), init-run.yml and library.yml (Init-wide
+                       runs, the shared lemma library), mathlib-survey.yml (mathlib through the model)
 docs/                  spec, design and status
 ```
 
@@ -312,6 +314,8 @@ docs/                  spec, design and status
 - [docs/spec.md](docs/spec.md): goals, architecture, milestones and risks
 - [docs/milestone3.md](docs/milestone3.md): the generic model, step by step, with measurements
 - [docs/milestone4.md](docs/milestone4.md): universe elimination: what the outputs use from universes, and the plain-ZFC route
+- [docs/milestone5.md](docs/milestone5.md): the headline, `infinitude_of_primes` as `infpn` in plain ZFC
+- [docs/mathlib.md](docs/mathlib.md): mathlib through the model: the survey, the headline's cone, and what blocks it
 - [docs/demo.md](docs/demo.md): the headline demo, `List.length_append` as `ccatlen`, with sabotage checks
 - [docs/bridges.md](docs/bridges.md): bridge theorems from the model to `set.mm`'s vocabulary
 - [docs/interpretation.md](docs/interpretation.md): milestone 2's interpretation and the universe question
