@@ -1,0 +1,66 @@
+name: Probe dumpheap
+on:
+  push:
+    branches: ['probe/dumpheap**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: 46341741405
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: headline-library-tower
+          path: ${{ runner.temp }}/lib
+          run-id: 46478944729
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - run: dotnet tool install -g dotnet-dump
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo chmod 777 /mnt
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+      - name: The headline's translation, heap dumped at 4, 8 and 12 GB
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          mkdir -p "$RUNNER_TEMP/mm" "$RUNNER_TEMP/dumps" && cd "$RUNNER_TEMP/mm"
+          curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          gunzip -c "$RUNNER_TEMP/lib/headline-library.mm.gz" > headline-library.mm
+          gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
+          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" nat-bridge headline.ndjson headline-library.mm infpn.mm 2 Headline.infinitude_of_primes > tr.out 2> tr.log &
+          pid=$!
+          for gb in 4 8; do
+            while kill -0 $pid 2>/dev/null; do
+              rss=$(awk '/VmRSS/ {print int($2 / 1048576)}' /proc/$pid/status 2>/dev/null || echo 0)
+              [ "${rss:-0}" -ge "$gb" ] && break
+              sleep 10
+            done
+            kill -0 $pid 2>/dev/null || break
+            echo "$(date -u +%T) RSS ${gb} GB reached: dumping"
+            kill -STOP $pid
+            dotnet-dump collect -p $pid --type Heap -o /mnt/core.dmp > /dev/null 2>&1 || echo "dump failed"
+            kill -CONT $pid
+            dotnet-dump analyze /mnt/core.dmp -c "dumpheap -stat" -c "exit" 2>/dev/null | tail -40 > "$RUNNER_TEMP/dumps/at-${gb}gb.txt" || true
+            sudo rm -f /mnt/core.dmp
+            cat "$RUNNER_TEMP/dumps/at-${gb}gb.txt" | cut -c1-200
+          done
+          kill $pid 2>/dev/null || true
+          tail -3 tr.log | cut -c1-200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gcdump
+          path: ${{ runner.temp }}/dumps/*.txt
