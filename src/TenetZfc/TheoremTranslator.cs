@@ -2426,6 +2426,8 @@ public sealed partial class Model
                 return ProjStep(c, pj, args);
             case Const k when args.Count >= 6 && BaseName(k.Name) == "Quot.lift" && env.Find(k.Name) is { Kind: ConstKind.Quot }:
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
+            case Const nk when NatEqStep(c, nk, args) is { } byEquation:
+                return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {
                     if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt")
