@@ -513,8 +513,16 @@ jobs:
           fi
           echo "stage $STAGE: $(wc -l < "$RUNNER_TEMP/out/headline-labels.txt") labels, $(wc -l < "$RUNNER_TEMP/todo.txt") still to prove; library $(wc -l < "$RUNNER_TEMP/have.txt") lemmas" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      # The cone's heaviest theorems ran out of the runner's 16 GB proved one at a time (78 skips in run 46478944729):
+      # swap and a conserving GC, with the memory guard counting free swap, as headline-demo's job has.
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
       - name: Build (${{ matrix.mode }}, stage ${{ matrix.stage }})
         env:
+          DOTNET_GCConserveMemory: '7'
+          TENET_ZFC_GUARD_SWAP: '1'
           MODE: ${{ matrix.mode }}
           LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || '16' }}
           MINUTES: ${{ needs.config.outputs.hlib_labels == 'theorems' && '240' || '300' }}

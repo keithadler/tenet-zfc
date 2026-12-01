@@ -31,8 +31,11 @@ dir="$(cd "$(dirname "$lib")" && pwd)"; lib="$dir/$(basename "$lib")"
 log="$lib.log"; part="$dir/.$(basename "$lib" .mm).part.mm"; floor="${TENET_ZFC_GUARD_MB:-1500}"
 start=$SECONDS
 
+# TENET_ZFC_GUARD_SWAP=1: count free swap as available too, on a machine given swap for the heaviest lemmas.
 available_mb() {
-  if [ -r /proc/meminfo ]; then awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; else echo 999999; fi
+  if [ -r /proc/meminfo ]; then
+    awk -v swap="${TENET_ZFC_GUARD_SWAP:-0}" '/MemAvailable/ {m = $2} /SwapFree/ {s = $2} END {print int((m + (swap == 1 ? s : 0)) / 1024)}' /proc/meminfo
+  else echo 999999; fi
 }
 (
   while sleep 5; do

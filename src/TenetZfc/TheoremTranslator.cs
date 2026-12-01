@@ -2068,6 +2068,10 @@ public sealed partial class Model
         if (_convDepth == 0)
         {
             _convFuel = 0;
+            // The memo too: it held up to 200,000 proofs across conversions, failed attempts' included, and the cone's
+            // heaviest theorems ran out of a 16 GB runner proved one at a time (docs/mathlib.md). The repetition it
+            // removes is within one conversion.
+            _convMemo.Clear();
         }
         _convDepth++;
         Proof p2;
