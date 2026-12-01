@@ -210,6 +210,12 @@ public sealed class Terms
     private readonly Dictionary<(Name, ulong), Name> _num = new();
     private readonly Dictionary<object, Level> _levels = new();
     private readonly Dictionary<object, Expr> _exprs = new();
+    // The kinds made by the million (applications, fresh variables, binders) get tables of their own, keyed by value
+    // tuples: in the object-keyed table each key was a boxed tuple, 7.8 million (String, Expr, Expr) and 6.3 million
+    // (String, UInt64) objects in mathlib's headline (dotnet-dump, docs/mathlib.md). Same keys, same sharing.
+    private readonly Dictionary<(Expr, Expr), Expr> _apps = new();
+    private readonly Dictionary<ulong, Expr> _fvars = new();
+    private readonly Dictionary<(bool, Expr, Expr), Expr> _binders = new();
     private readonly Dictionary<Name, Level> _params = new(ReferenceEqualityComparer.Instance);
 
     public readonly Level Zero = new LZero();
@@ -259,16 +265,16 @@ public sealed class Terms
     public Level Param(Name n) => Get(_params, n, () => new LParam(n));
 
     public Expr BVar(int i) => GetE(("bvar", i), () => new BVar(i));
-    public Expr FVar(ulong id) => GetE(("fvar", id), () => new FVar(id));
+    public Expr FVar(ulong id) => Get(_fvars, id, () => new FVar(id));
     public Expr Sort(Level l) => GetE(("sort", l), () => new Sort(l));
 
     public Expr Const(Name n, Level[] us) =>
         GetE(("const", n, new LevelList(us)), () => new Const(n, us));
 
-    public Expr App(Expr f, Expr a) => GetE(("app", f, a), () => new App(f, a));
+    public Expr App(Expr f, Expr a) => Get(_apps, (f, a), () => new App(f, a));
 
     public Expr Binding(bool isPi, Name name, BinderKind info, Expr dom, Expr body) =>
-        GetE((isPi ? "pi" : "lam", dom, body), () => new Binder(isPi, name, info, dom, body));
+        Get(_binders, (isPi, dom, body), () => new Binder(isPi, name, info, dom, body));
 
     public Expr Let(Name name, Expr type, Expr value, Expr body) =>
         GetE(("let", type, value, body), () => new Let(name, type, value, body));
