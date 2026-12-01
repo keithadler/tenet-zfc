@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gc: [default, hard6g, hard10g]
+        gc: [hard6g]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -51,7 +51,7 @@ jobs:
           ( while sleep 30; do echo "$(date -u +%T) $(free -m | awk '/Mem/ {print "used", $3} /Swap/ {print "swap", $3}' | tr '\n' ' ')"; done ) > mem.log &
           /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm Int.emod_self \
             --library headline-library.mm --budget 4000 > out.txt 2> time.txt || true
-          cut -c1-200 out.txt | head -3
-          grep -E "Elapsed|Maximum resident|Exit status" time.txt
+          echo "--- out.txt"; cut -c1-300 out.txt | tail -20
+          echo "--- time.txt (stderr)"; grep -av "^\s*\(Average\|Page size\|Socket\|Signals\|Swaps\|File system\|Voluntary\|Involuntary\|Major\|Minor\|Percent\|User time\|System time\)" time.txt | cut -c1-300 | tail -40
           sort -k3 -n mem.log | tail -1
           { echo "## $GCMODE"; echo '```'; cut -c1-200 out.txt | head -3; grep -E "Elapsed|Maximum resident" time.txt; echo "peak used/swap: $(awk '{print $3, $5}' mem.log | sort -n | tail -1)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
