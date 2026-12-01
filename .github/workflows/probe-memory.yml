@@ -1,7 +1,7 @@
 name: Probe memory
 on:
   push:
-    branches: ['probe/cut2**']
+    branches: ['probe/eqn**']
 permissions:
   contents: read
   actions: read
@@ -13,11 +13,11 @@ jobs:
       fail-fast: false
       matrix:
         side: [branch]
-        label: [Int.emod_self]
+        label: [Nat.sqrt_le, Int.emod_self]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.side == 'main' && 'main' || 'claude/memory-cut-2' }}
+          ref: ${{ matrix.side == 'main' && 'main' || 'claude/numeral-fastpath' }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
