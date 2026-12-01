@@ -31,8 +31,11 @@ dir="$(cd "$(dirname "$lib")" && pwd)"; lib="$dir/$(basename "$lib")"
 log="$lib.log"; part="$dir/.$(basename "$lib" .mm).part.mm"; floor="${TENET_ZFC_GUARD_MB:-1500}"
 start=$SECONDS
 
+# TENET_ZFC_GUARD_SWAP=1: count free swap as available too, on a machine given swap for the heaviest lemmas.
 available_mb() {
-  if [ -r /proc/meminfo ]; then awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo; else echo 999999; fi
+  if [ -r /proc/meminfo ]; then
+    awk -v swap="${TENET_ZFC_GUARD_SWAP:-0}" '/MemAvailable/ {m = $2} /SwapFree/ {s = $2} END {print int((m + (swap == 1 ? s : 0)) / 1024)}' /proc/meminfo
+  else echo 999999; fi
 }
 (
   while sleep 5; do
@@ -57,7 +60,8 @@ group() {
     out="$("$@" library "$export" "$setmm" "$part" "${names[@]}" --budget "$budget" 2>&1)" || rc=$?
   fi
   [ -f "$part" ] || return 1   # the process ended before it wrote anything (stopped for memory, or crashed)
-  printf '%s\n' "$out" | grep -E '^lean-ty-[^ ]*: ' >> "$log" || true
+  # One line per label or name given (a theorem's name as well as a lean-ty label), so a later run can resume.
+  printf '%s\n' "$out" | grep -E '^[^ ]+: (lean-ty-|refused: |timeout: |failed: )' >> "$log" || true
   if [ -f "$lib" ]; then
     # The group's file includes the library; the library takes its statements, without that line.
     grep -v -E '^\$\[ [^ ]* \$\]$' "$part" >> "$lib"

@@ -505,6 +505,12 @@ jobs:
           # Only what the library doesn't have yet (build-library would find the rest, one process per group).
           : > "$RUNNER_TEMP/have.txt"
           [ -f "$lib" ] && grep -oE '^ *lean-ty-[^ ]+ \$p' "$lib" | awk '{print $1}' | sort -u > "$RUNNER_TEMP/have.txt"
+          # And every name the last stage's log settled (proved, refused, over the budget or failed; a skipped one, stopped for
+          # memory, is tried again with swap): a theorem's
+          # name isn't a lean-ty label, so the grep above doesn't see it (run 46478944729's stage 3 began again at 0).
+          if [ -f "$lib.log" ]; then
+            grep -oE '^[^ ]+: (lean-ty-|refused: |timeout: |failed: )' "$lib.log" | sed 's/: .*//' >> "$RUNNER_TEMP/have.txt" || true
+          fi
           # (Not awk's NR == FNR idiom: with an empty have.txt it reads the labels as had.)
           if [ -s "$RUNNER_TEMP/have.txt" ]; then
             grep -vxF -f "$RUNNER_TEMP/have.txt" "$RUNNER_TEMP/out/headline-labels.txt" > "$RUNNER_TEMP/todo.txt" || true
@@ -513,8 +519,16 @@ jobs:
           fi
           echo "stage $STAGE: $(wc -l < "$RUNNER_TEMP/out/headline-labels.txt") labels, $(wc -l < "$RUNNER_TEMP/todo.txt") still to prove; library $(wc -l < "$RUNNER_TEMP/have.txt") lemmas" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      # The cone's heaviest theorems ran out of the runner's 16 GB proved one at a time (78 skips in run 46478944729):
+      # swap and a conserving GC, with the memory guard counting free swap, as headline-demo's job has.
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
       - name: Build (${{ matrix.mode }}, stage ${{ matrix.stage }})
         env:
+          DOTNET_GCConserveMemory: '7'
+          TENET_ZFC_GUARD_SWAP: '1'
           MODE: ${{ matrix.mode }}
           LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || '16' }}
           MINUTES: ${{ needs.config.outputs.hlib_labels == 'theorems' && '240' || '300' }}
