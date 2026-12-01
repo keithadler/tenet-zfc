@@ -136,6 +136,39 @@ public sealed partial class Model
     /// <summary>( T. -> a = b ) or ( T. -> ( a <-> b ) ), or null when the texts are equal.</summary>
     private Proof? Alpha(string type, string a, string b)
     {
+        if (a == b)
+        {
+            return null;
+        }
+        // A closed proof of a statement fixed by its inputs: cite it again. Nat.sqrt_le asked 2.7 million times, nearly
+        // all re-parsing the same long texts (TENET_PROFILE, docs/mathlib.md). Refusals too: TextAlpha's callers try
+        // the same failing pairs again under try/catch.
+        var key = (type, a, b);
+        if (_alphaMemo.TryGetValue(key, out (Proof? P, string? Why) known))
+        {
+            return known.Why is string why ? throw new Refused(why) : known.P;
+        }
+        if (_alphaMemo.Count > 200_000)
+        {
+            _alphaMemo.Clear();
+        }
+        try
+        {
+            Proof? p = AlphaUncached(type, a, b);
+            _alphaMemo[key] = (p, null);
+            return p;
+        }
+        catch (Refused e)
+        {
+            _alphaMemo[key] = (null, e.Message);
+            throw;
+        }
+    }
+
+    private readonly Dictionary<(string Type, string A, string B), (Proof? P, string? Why)> _alphaMemo = new();
+
+    private Proof? AlphaUncached(string type, string a, string b)
+    {
         using var prof = Prof.Time("Alpha");
         if (a == b)
         {
