@@ -9,6 +9,12 @@ namespace TenetZfc.Metamath;
 /// <summary>An expression: a typecode and its symbols, as Metamath writes it.</summary>
 public sealed record Expr(string Type, IReadOnlyList<string> Symbols)
 {
+    // Each symbol shared through one pool (Tokens): an expression is usually made from a text just split, whose
+    // strings are fresh copies. Kept by the thousands (SharedProofs keeps one per shared subproof), those copies were
+    // 124 million strings, 4.8 GB of an 8.8 GB heap in mathlib's headline (dotnet-dump, docs/mathlib.md).
+    public string Type { get; init; } = Tokens.Intern(Type);
+    public IReadOnlyList<string> Symbols { get; init; } = Tokens.InternAll(Symbols);
+
     public static Expr Of(string text)
     {
         string[] t = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -18,6 +24,24 @@ public sealed record Expr(string Type, IReadOnlyList<string> Symbols)
     public override string ToString() => Type + " " + string.Join(' ', Symbols);
     public bool Equals(Expr? o) => o is not null && Type == o.Type && Symbols.SequenceEqual(o.Symbols);
     public override int GetHashCode() => HashCode.Combine(Type, string.Join(' ', Symbols));
+}
+
+/// <summary>One shared copy of each symbol: a small vocabulary (set.mm's constants and variables, the translator's labels).</summary>
+public static class Tokens
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pool = new(StringComparer.Ordinal);
+
+    public static string Intern(string s) => Pool.GetOrAdd(s, s);
+
+    public static string[] InternAll(IReadOnlyList<string> syms)
+    {
+        var r = new string[syms.Count];
+        for (int i = 0; i < r.Length; i++)
+        {
+            r[i] = Pool.GetOrAdd(syms[i], syms[i]);
+        }
+        return r;
+    }
 }
 
 /// <summary>An $f, $e, $a or $p statement.</summary>
