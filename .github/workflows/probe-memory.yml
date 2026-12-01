@@ -1,7 +1,7 @@
 name: Probe memory
 on:
   push:
-    branches: ['probe/eqn**']
+    branches: ['probe/speed**']
 permissions:
   contents: read
   actions: read
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.side == 'main' && 'main' || 'claude/numeral-fastpath' }}
+          ref: ${{ matrix.side == 'main' && 'main' || 'claude/conv-speed' }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
