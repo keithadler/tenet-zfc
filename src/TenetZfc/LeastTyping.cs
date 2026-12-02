@@ -458,6 +458,7 @@ public sealed partial class Model
                     string v = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), body = pr.Render(n.Children[2]);
                     if (ctx.Split(' ').Contains(v) || set.Split(' ').Contains(v) || v == e)
                     {
+                        Debug($"MemberOfParts: {v} occurs in the context {ctx} or the set {set}");
                         throw new Refused($"the step's bound variable {v} occurs in its context or the set");
                     }
                     Proof inner = MemberOfParts($"( {ctx} /\\ {v} e. {dom} )", body, set, e, tupleIn);
