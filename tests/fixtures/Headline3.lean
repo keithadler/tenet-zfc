@@ -5,6 +5,7 @@ What mathlib's headline cone needed after the speed work (docs/mathlib.md), in c
   compares the values at (/), and every point of the domain is (/).
 - `countUp_eq`: a definition by well-founded recursion and its unfolding equation, whose sides differ by
   wfParam (Nat.sqrt.iter.eq_def), an identity marker like optParam.
+CI proves funext_prop (refused on main, run 46795755595). countUp_eq stops at Acc.rec's typing on main and here (#48).
 Export: leanout Headline3 -o headline3.ndjson -- Headline3.funext_prop Headline3.countUp_eq (Lean 4.36.0).
 -/
 namespace Headline3
