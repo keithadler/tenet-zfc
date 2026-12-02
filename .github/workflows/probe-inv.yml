@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/acc-least
+          ref: claude/acc-rec-typing
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -36,16 +36,16 @@ jobs:
           git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           git clone -q https://github.com/david-a-wheeler/mmverify.py mv && git -C mv checkout -q 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
-          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'iota:Acc.intro.{1}' > out.txt 2> err.txt || true
+          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'WellFounded.fixF.{1,0}' > out.txt 2> err.txt || true
           cat out.txt | cut -c1-300
           grep -a "refused\|Refused\|Unhandled\|Exception" err.txt | head -10 | cut -c1-600
-          grep -a "iota\|LeastIota\|\[debug\] lemma lean-least" err.txt | head -5 | cut -c1-300
+          grep -a "LeastRecTy\|recty\|\[debug\] lemma lean-least" err.txt | head -5 | cut -c1-300
           if [ -s part.mm ]; then
-            grep -o "lean-iota[^ ]* \$p .\{0,300\}" part.mm | head -2
+            grep -o "lean-(recty|ty)-[^ ]* \$p .\{0,300\}" part.mm | head -2
             ./metamath "read part.mm" "verify proof *" "exit" | tail -3
             python3 -I mv/mmverify.py part.mm && echo "mmverify ok"
             mkdir -p mmj2/macros && raw=https://raw.githubusercontent.com/digama0/mmj2/c8dd05548139c7003220caedde65a7abe44a00bf/mmj2jar
             curl -sSfL -o mmj2/mmj2.jar "$raw/mmj2.jar" && for m in definitionCheck init; do curl -sSfL -o "mmj2/macros/$m.js" "$raw/macros/$m.js"; done
             "$GITHUB_WORKSPACE/scripts/check-definitions" java mmj2 part.mm --long-proofs-ok 2>&1 | tail -8 && echo "mmj2 definitionCheck ok"
-            "$GITHUB_WORKSPACE/scripts/check-axioms" ./metamath part.mm --axioms-only lean-iota-Acc.intro.u1 2>&1 | tail -5 | cut -c1-400 && echo "check-axioms ok"
+            "$GITHUB_WORKSPACE/scripts/check-axioms" ./metamath part.mm --axioms-only lean-recty-Acc.u1 2>&1 | tail -5 | cut -c1-400 && echo "check-axioms ok"
           fi
