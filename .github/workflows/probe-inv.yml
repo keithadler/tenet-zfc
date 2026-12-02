@@ -16,6 +16,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '11'
       - uses: actions/download-artifact@v4
         with:
           name: mathlib-export
@@ -40,4 +44,8 @@ jobs:
             grep -o "lean-least-inv[^ ]* \$p .\{0,300\}" part.mm | head -2
             ./metamath "read part.mm" "verify proof *" "exit" | tail -3
             python3 -I mv/mmverify.py part.mm && echo "mmverify ok"
+            mkdir -p mmj2/macros && raw=https://raw.githubusercontent.com/digama0/mmj2/c8dd05548139c7003220caedde65a7abe44a00bf/mmj2jar
+            curl -sSfL -o mmj2/mmj2.jar "$raw/mmj2.jar" && for m in definitionCheck init; do curl -sSfL -o "mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+            "$GITHUB_WORKSPACE/scripts/check-definitions" java mmj2 part.mm --long-proofs-ok 2>&1 | tail -8 && echo "mmj2 definitionCheck ok"
+            "$GITHUB_WORKSPACE/scripts/check-axioms" ./metamath part.mm --axioms-only lean-least-inv-Acc.u1 2>&1 | tail -5 | cut -c1-400 && echo "check-axioms ok"
           fi
