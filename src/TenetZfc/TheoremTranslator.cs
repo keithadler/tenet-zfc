@@ -2191,7 +2191,27 @@ public sealed partial class Model
             throw new Refused("conversion ran out of fuel");
         }
         Debug($"conv #{_convFuel}: {a}  ==  {b}");
-        Proof result = ConvUncached(c, a, b, ta, tb);
+        Proof result;
+        int skipsBefore = _natNeutralSkips;
+        try
+        {
+            result = ConvUncached(c, a, b, ta, tb);
+        }
+        catch (Refused) when (NatNeutral && !_natNeutralOff && _natNeutralSkips > skipsBefore)
+        {
+            // A stuck Nat call was left neutral on the way and the conversion failed: it may have needed that call
+            // unfolded. Once more, unfolding everything (docs/mathlib.md, experiment a).
+            Debug("NatEqStep: neutral failed, unfolding");
+            _natNeutralOff = true;
+            try
+            {
+                result = ConvUncached(c, a, b, ta, tb);
+            }
+            finally
+            {
+                _natNeutralOff = false;
+            }
+        }
         if (_convMemo.Count > 200_000)
         {
             _convMemo.Clear();
@@ -2465,8 +2485,9 @@ public sealed partial class Model
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
-            case Const when NatNeutral && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
+            case Const when NatNeutral && !_natNeutralOff && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
                 Debug("NatEqStep: stuck, left neutral");
+                _natNeutralSkips++;
                 return null;
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {

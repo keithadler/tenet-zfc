@@ -23,6 +23,8 @@ public sealed partial class Model
     /// </summary>
     private static readonly bool NatNeutral = System.Environment.GetEnvironmentVariable("TENET_NAT_NEUTRAL") is not null;
     private bool _natStuck;
+    private bool _natNeutralOff;
+    private int _natNeutralSkips;
 
     /// <summary>One step of f args by f's recursion equation, with ( ph -> ⟦f args⟧ = ⟦next⟧ ), or null.</summary>
     private (Expr, Proof)? NatEqStep(PCtx c, Const k, List<Expr> args)
