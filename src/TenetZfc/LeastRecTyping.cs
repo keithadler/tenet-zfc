@@ -57,7 +57,7 @@ public sealed partial class Model
         _known[(ph, least)] = leastSet;
         Proof lqSet = _d.Syl(leastSet, pr.Apply("inex1g", S(("A", least), ("B", q), ("V", "_V"))));
         _known[(ph, lq)] = lqSet;
-        string avoid = $"{q} {tv}";
+        string avoid = $"{q} {tv} {ph}";   // the hypotheses' domains bind letters too (MemberOfParts wants the step's out of them)
 
         // What the step adds over ( L i^i Q ) is in L.
         (Proof eqW, string partsW) = StepAt(ph, steptok, packed, lq, avoid, renameFromAvoid: true);
