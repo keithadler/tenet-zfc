@@ -204,9 +204,9 @@ public sealed partial class Model
                 string mid0 = string.Join(' ', na.Rule.Expr.Symbols.Select(sym => Idx(sym) is int vi and >= 0 ? kidsA[vi] : sym));
                 if (mid0 != a)
                 {
-                    Proof q1 = Alpha(type, a, mid0) ?? throw new Refused("renaming inner binders apart changed nothing");
-                    Proof? q2 = Alpha(type, mid0, b);
-                    return q2 is Proof r2 ? TransT(type, q1, r2) : q1;
+                    Proof innerA = Alpha(type, a, mid0) ?? throw new Refused("renaming inner binders apart changed nothing");
+                    Proof? innerB = Alpha(type, mid0, b);
+                    return innerB is Proof innerR ? TransT(type, innerA, innerR) : innerA;
                 }
             }
             if (a.Split(' ').Contains(xb))
