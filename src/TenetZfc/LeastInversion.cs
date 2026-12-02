@@ -28,6 +28,7 @@ public sealed partial class Model
             return label;
         }
         Define(ind);
+        EnsureTowerLemmas();   // lean-prop, which the premises' carrying cites
         string steptok = tok + ".-step", ltok = tok + ".-least";
         if (!_values.ContainsKey(steptok) || !_values.ContainsKey(ltok))
         {
