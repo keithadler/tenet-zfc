@@ -160,17 +160,7 @@ public sealed partial class Model
         long size = sh.Size(p.Proof);
         Debug($"lemma {label}: {size} steps");
         comment = NameEscape.CommentText(comment);
-        try
-        {
-            p = RenameInternal(p);
-        }
-        catch (Exception e) when (e is Refused or InvalidOperationException)
-        {
-            // The renaming only keeps a lemma's $d away from the letters contexts use; the proof is valid without it.
-            // It can fail when a renamed letter meets the same letter bound inside a cited text (#48's least-set
-            // inversion: cbvralvw at w inside the step's family ( w e. _V |-> … )).
-            Debug($"lemma {label}: kept its variables ({e.Message})");
-        }
+        p = RenameInternal(p);
         var dv = DistinctVars.Required(pr.Database, p.Proof);
         // Written compressed straight from the shared proof (it is never expanded).
         var mandatory = pr.Database.MandatoryHyps(p.Proves).Select(h => h.Label).ToList();
