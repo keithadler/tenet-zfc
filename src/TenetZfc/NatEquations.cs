@@ -17,11 +17,12 @@ public sealed partial class Model
     private readonly HashSet<string> _natEqInProgress = new();
 
     /// <summary>
-    /// Experiment (TENET_NAT_NEUTRAL): a covered call whose recursion argument is stuck (not zero, succ or a literal)
-    /// isn't unfolded at all, as a stuck recursor isn't reduced. Without a fallback: a measurement of how much those
-    /// unfoldings cost and whether conversions need them (docs/mathlib.md).
+    /// A covered call whose recursion argument is stuck (not zero, succ or a literal) is first left as it is, as a
+    /// stuck recursor isn't reduced; a conversion that fails after leaving one so is redone unfolding everything (Conv).
+    /// Nat.sqrt_le (docs/mathlib.md) reached the same point in 4.5 minutes instead of 92, with the fallback taken 3
+    /// times. TENET_NAT_UNFOLD_STUCK turns it off.
     /// </summary>
-    private static readonly bool NatNeutral = System.Environment.GetEnvironmentVariable("TENET_NAT_NEUTRAL") is not null;
+    private static readonly bool NatNeutral = System.Environment.GetEnvironmentVariable("TENET_NAT_UNFOLD_STUCK") is null;
     private bool _natStuck;
     private bool _natNeutralOff;
     private int _natNeutralSkips;
