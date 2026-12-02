@@ -2151,12 +2151,67 @@ public sealed partial class Model
         {
             return known;
         }
+        // A closed conversion (no local variable on either side) doesn't need the context's hypotheses: prove it once
+        // under the universe hypothesis alone, with the same binders (so its fresh names avoid the context's), and
+        // carry it into each context by syl. Structural recursion on numerals asks for the same few in hundreds of
+        // contexts (Nat.sqrt_le: Nat.add's and Nat.ble's steps 700 times in 600 s; docs/mathlib.md).
+        if (!a.HasFVar && !b.HasFVar && c.Ph != UHyp && Hyp(c.Ph, UHyp) is Proof uIn)
+        {
+            string binders = string.Join(' ', c.Binders);
+            var ckey = (binders, ta, tb);
+            Proof? closed = _closedConv.TryGetValue(ckey, out Proof cached) ? cached : null;
+            if (closed is null && !_closedConvFailed.Contains(ckey))
+            {
+                var c0 = new PCtx { Ph = UHyp };
+                c0.Binders.AddRange(c.Binders);
+                try
+                {
+                    closed = Conv(c0, a, b);
+                    if (_closedConv.Count > 100_000)
+                    {
+                        _closedConv.Clear();
+                    }
+                    _closedConv[ckey] = closed.Value;
+                }
+                catch (Refused)
+                {
+                    _closedConvFailed.Add(ckey);
+                    closed = null;
+                }
+            }
+            if (closed is Proof cp && Eq(cp) is (string l0, string r0) && l0 == ta && r0 == tb)
+            {
+                Proof lifted = _d.Syl(uIn, cp);
+                _convMemo[key] = lifted;
+                return lifted;
+            }
+        }
         if (++_convFuel > 20000)
         {
             throw new Refused("conversion ran out of fuel");
         }
         Debug($"conv #{_convFuel}: {a}  ==  {b}");
-        Proof result = ConvUncached(c, a, b, ta, tb);
+        Proof result;
+        int skipsBefore = _natNeutralSkips;
+        try
+        {
+            result = ConvUncached(c, a, b, ta, tb);
+        }
+        catch (Refused) when (NatNeutral && !_natNeutralOff && _natNeutralSkips > skipsBefore)
+        {
+            // A stuck Nat call was left neutral on the way and the conversion failed: it may have needed that call
+            // unfolded. Once more, unfolding everything (docs/mathlib.md, experiment a).
+            Debug("NatEqStep: neutral failed, unfolding");
+            _natNeutralOff = true;
+            try
+            {
+                result = ConvUncached(c, a, b, ta, tb);
+            }
+            finally
+            {
+                _natNeutralOff = false;
+            }
+        }
         if (_convMemo.Count > 200_000)
         {
             _convMemo.Clear();
@@ -2166,6 +2221,8 @@ public sealed partial class Model
     }
 
     private readonly Dictionary<(string Ph, string A, string B), Proof> _convMemo = new();
+    private readonly Dictionary<(string Binders, string A, string B), Proof> _closedConv = new();
+    private readonly HashSet<(string Binders, string A, string B)> _closedConvFailed = new();
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
     {
@@ -2428,6 +2485,10 @@ public sealed partial class Model
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
+            case Const when NatNeutral && !_natNeutralOff && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
+                Debug("NatEqStep: stuck, left neutral");
+                _natNeutralSkips++;
+                return null;
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {
                     if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt")

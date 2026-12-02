@@ -16,9 +16,21 @@ public sealed partial class Model
 {
     private readonly HashSet<string> _natEqInProgress = new();
 
+    /// <summary>
+    /// A covered call whose recursion argument is stuck (not zero, succ or a literal) is first left as it is, as a
+    /// stuck recursor isn't reduced; a conversion that fails after leaving one so is redone unfolding everything (Conv).
+    /// Nat.sqrt_le (docs/mathlib.md) reached the same point in 4.5 minutes instead of 92, with the fallback taken 3
+    /// times. TENET_NAT_UNFOLD_STUCK turns it off.
+    /// </summary>
+    private static readonly bool NatNeutral = System.Environment.GetEnvironmentVariable("TENET_NAT_UNFOLD_STUCK") is null;
+    private bool _natStuck;
+    private bool _natNeutralOff;
+    private int _natNeutralSkips;
+
     /// <summary>One step of f args by f's recursion equation, with ( ph -> ⟦f args⟧ = ⟦next⟧ ), or null.</summary>
     private (Expr, Proof)? NatEqStep(PCtx c, Const k, List<Expr> args)
     {
+        _natStuck = false;
         string f = BaseName(k.Name);
         int arity = f == "Nat.pred" ? 1 : 2;
         if (f is not ("Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.pred" or "Nat.ble" or "Nat.beq") || args.Count != arity || k.Levels.Length != 0)
@@ -42,6 +54,7 @@ public sealed partial class Model
             {
                 if (ToCtor(c, shaped[i]) is not (Expr ctor, Proof pc, bool isSucc, var pred))
                 {
+                    _natStuck = true;
                     return null;
                 }
                 if (!ReferenceEquals(ctor, shaped[i]))
