@@ -607,9 +607,9 @@ public sealed partial class Model
             string mt = Rhs(eqM);
             Proof inMt2 = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", elem), ("B", mt0), ("C", mt)), inMt, eqM);
             // The motive's value there is a proposition: the motive applied to the indices and (/).
-            string have = Conjuncts(d.Ph).First(x => x.StartsWith($"{motive} e. ", StringComparison.Ordinal))[(motive.Length + 4)..];
-            Proof m = HypIn(d, $"{motive} e. {have}");
-            string f0 = motive, ty = have;
+            string mhave = Conjuncts(d.Ph).First(x => x.StartsWith($"{motive} e. ", StringComparison.Ordinal))[(motive.Length + 4)..];
+            Proof m = HypIn(d, $"{motive} e. {mhave}");
+            string f0 = motive, ty = mhave;
             foreach (string a in idx.Append("(/)"))
             {
                 string dom = DomainOf(ty);
