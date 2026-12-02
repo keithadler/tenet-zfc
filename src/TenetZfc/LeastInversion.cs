@@ -219,8 +219,7 @@ public sealed partial class Model
                 ApplyId("lean-prop", S(("ph", alla))), ApplyId("lean-prop", S(("ph", allb))));
         }
         // The leaf: the family at an index over sa against the same over sb.
-        var cx = new PCtx { Ph = ctx };
-        if (BetaHead(cx, a) is (Proof eqA, string ifA) && BetaHead(cx, b) is (Proof eqB, string ifB))
+        if (LeafIf(ctx, a) is (Proof eqA, string ifA) && LeafIf(ctx, b) is (Proof eqB, string ifB))
         {
             SyntaxTree ln = pr.Parse("class", ifA.Split(' '))!, yn = pr.Parse("class", ifB.Split(' '))!;
             if (ln.Rule.Label != "cif" || yn.Rule.Label != "cif")
@@ -252,5 +251,24 @@ public sealed partial class Model
             return pr.Apply("3imtr4d", S(("ph", ctx), ("ps", inA), ("ch", inB), ("th", $"(/) e. {a}"), ("ta", $"(/) e. {b}")), inc, biA, biB);
         }
         throw new Refused($"can't carry a premise from one set to a larger one: {a}  to  {b}");
+    }
+
+    /// <summary>
+    /// ( ctx -> x = if ( idx e. S , 1o , (/) ) ) for a premise's leaf: the step's family at an index (BetaHead), or the
+    /// proposition itself applied, ⟦I params idx⟧, unfolded. Null when x is neither.
+    /// </summary>
+    private (Proof Eq, string To)? LeafIf(string ctx, string x)
+    {
+        var cx = new PCtx { Ph = ctx };
+        if (BetaHead(cx, x) is (Proof eq, string to))
+        {
+            return (eq, to);
+        }
+        if (ConstApp(x) is (Name head, List<string> cargs) && Token(head) is string tok && _values.ContainsKey(tok + ".-least"))
+        {
+            (Proof eqA, _, _) = Unfold(ctx, tok, cargs, (i, dm) => TryHyp(cx, $"{cargs[i]} e. {dm}") ?? HypAlpha(cx, cargs[i], dm) ?? TextMem(cx, cargs[i], dm));
+            return (eqA, Rhs(eqA));
+        }
+        return null;
     }
 }

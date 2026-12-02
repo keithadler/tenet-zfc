@@ -1826,6 +1826,11 @@ public sealed partial class Model
                     Name iname = n is StrName { Value: "rec" } rn ? rn.Prefix : throw new Refused($"{n} isn't a type's recursor");
                     ConstInfo ind = env.Find(iname)!;
                     Define(iname);
+                    if (_leastRecursors.Contains(Token(n)!))
+                    {
+                        p = LeastRecTyping(c, n, ci, ind, text, ty);   // #48 step 6
+                        break;
+                    }
                     string rl = RecTyLemma(ind);
                     string rtok = Token(n)!;
                     Proof unfold = DeltaEq(c.Ph, rtok);

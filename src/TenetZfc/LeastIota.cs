@@ -337,14 +337,11 @@ public sealed partial class Model
             }
             cur = bodyZ[7..];
         }
-        // The leaf: ⟦I params e⃗⟧, unfolded to if ( <. e⃗ >. e. L , 1o , (/) ).
-        if (ConstApp(cur) is not (Name head, List<string> cargs))
+        // The leaf: ⟦I params e⃗⟧ (or the step's family at e⃗), unfolded to if ( <. e⃗ >. e. L , 1o , (/) ).
+        if (LeafIf(ctx, cur) is not (Proof eqA, _))
         {
             throw new Refused($"the premise's leaf isn't the proposition applied: {cur}");
         }
-        string tok = Token(head)!;
-        var cx = new PCtx { Ph = ctx };
-        (Proof eqA, _, _) = Unfold(ctx, tok, cargs, (i, dm) => TryHyp(cx, $"{cargs[i]} e. {dm}") ?? HypAlpha(cx, cargs[i], dm) ?? TextMem(cx, cargs[i], dm));
         string ifL = Rhs(eqA);
         string inL = pr.Render(pr.Parse("class", ifL.Split(' '))!.Children[0]);
         Proof inH = pr.Apply("mpbid", S(("ph", ctx), ("ps", $"(/) e. {ifL}"), ("ch", inL)),
