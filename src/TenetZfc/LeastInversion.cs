@@ -180,11 +180,13 @@ public sealed partial class Model
         {
             return pr.Apply("idd", S(("ph", ctx), ("ps", $"(/) e. {a}")));
         }
-        if (Projections(ctx, a) is Proof ea)
+        // The step reads its parameters and the set through its packed argument: evaluate those projections, anywhere
+        // in the text (binders' domains included), on both sides first.
+        if ((Simp(ctx, a) ?? Projections(ctx, a)) is Proof ea && Rhs(ea) != a)
         {
             return Then(ctx, Holds(ctx, ea), OverSets(ctx, Rhs(ea), b, sa, sb, sub));
         }
-        if (Projections(ctx, b) is Proof eb)
+        if ((Simp(ctx, b) ?? Projections(ctx, b)) is Proof eb && Rhs(eb) != b)
         {
             return Then(ctx, OverSets(ctx, a, Rhs(eb), sa, sb, sub), Holds(ctx, _d.Symm(eb)));
         }
