@@ -438,7 +438,7 @@ public sealed partial class Model
         string rtok = Token(n)!, itok = Token(ind.Name)!;
         int np = ind.NumParams, nb = np + ci.NumMotives + ci.NumMinors, ni = ind.NumIndices;
         Proof unfold = DeltaEq(c.Ph, rtok);
-        Proof inMap = MapMem(c, Rhs(unfold), ci.Type, ty, nb + ni + 1, (d, body, _, target) =>
+        Proof inMap = MapMem(c, Rhs(unfold), ci.Type, ty, nb + ni + 1, (d, body, bodyLean, target) =>
         {
             var vs = d.Binders.TakeLast(nb + ni + 1).ToList();
             var others = vs.Take(nb).ToList();
