@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/acc-least
+          ref: main
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
