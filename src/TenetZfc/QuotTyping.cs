@@ -202,10 +202,12 @@ public sealed partial class Model
             {
                 (at, psi) = TextApplyProp(e.Ph, here, h[7..], z, dm => TryHyp(e, $"{z} e. {dm}") ?? HypAlpha(e, z, dm) ?? throw new Refused($"{z} isn't in {dm}"));
             }
-            catch (Refused)
+            catch (Refused ex)
             {
+                Debug($"FunctionsEqual: {h}: at {z}: {ex.Message}");
                 continue;
             }
+            Debug($"FunctionsEqual: {h}: at {z}: {psi} (want {fz} and {gz})");
             // psi: (/) e. ( ( ( lean.Eq ` T ) ` ( f ` z ) ) ` ( g ` z ) ), or the two the other way round.
             if (!psi.StartsWith("(/) e. ", StringComparison.Ordinal) || ConstApp(psi[7..]) is not (Name eqn, List<string> eargs) || eargs.Count != 3
                 || !(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
@@ -224,6 +226,7 @@ public sealed partial class Model
             Proof values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
+        Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
     }
 
