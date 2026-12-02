@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/stuck-neutral
+          ref: claude/wf-combo-probe-src
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
