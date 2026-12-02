@@ -225,7 +225,37 @@ public sealed partial class Model
                 }
                 atZero = true;
             }
-            (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) => TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm) ?? TextMem(e, eargs[i], dm));
+            // At (/): (/) is in the domain (z is in it and is (/)), so the values at (/) are in the family's type there
+            // (fvixp, or elmapi and ffvelcdmd for maps).
+            Proof? zIs0 = null;
+            if (atZero)
+            {
+                EnsurePf0();
+                zIs0 = _d.Syl(_d.Jca(TryHyp(e, $"{dom} e. 2o")!.Value, TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}")),
+                    pr.Apply("lean-pf0", S(("A", dom), ("B", z))));
+            }
+            Proof AtZeroIn(string h, string dm)
+            {
+                Proof zeroIn = pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("C", dom)), zIs0!.Value,
+                    TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}"));
+                Proof hIn = TryHyp(e, $"{h} e. {ty}") ?? HypAlpha(e, h, ty) ?? throw new Refused($"no hypothesis that {h} is in {ty}");
+                string fam = pr.Render(tn.Children[dep ? 2 : 0]);
+                if (dep)
+                {
+                    string bv = pr.Render(tn.Children[0]);
+                    if (fam.Split(' ').Contains(bv) || fam != dm)
+                    {
+                        throw new Refused($"the family {fam} depends on {bv}");
+                    }
+                    Proof same = pr.Apply("a1i", S(("ph", $"{fam} = {fam}"), ("ps", $"{bv} = (/)")), pr.Apply("eqid", S(("A", fam))));
+                    return _d.Syl(_d.Jca(hIn, zeroIn), pr.Apply("fvixp", S(("x", bv), ("C", "(/)"), ("B", fam), ("D", fam), ("F", h), ("A", dom)), same));
+                }
+                Proof isF = _d.Syl(hIn, pr.Apply("elmapi", S(("A", h), ("B", fam), ("C", dom))));
+                return pr.Apply("ffvelcdmd", S(("ph", e.Ph), ("F", h), ("A", dom), ("B", fam), ("C", "(/)")), isF, zeroIn);
+            }
+            (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
+                TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
+                ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
             {
@@ -238,11 +268,8 @@ public sealed partial class Model
             if (atZero)
             {
                 Proof at0 = cond == $"{f0} = {g0}" ? holds : cond == $"{g0} = {f0}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
-                EnsurePf0();
-                Proof zIs0 = _d.Syl(_d.Jca(TryHyp(e, $"{dom} e. 2o")!.Value, TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}")),
-                    pr.Apply("lean-pf0", S(("A", dom), ("B", z))));
-                Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0);
-                Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0);
+                Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0!.Value);
+                Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0!.Value);
                 values = _d.Trans(_d.Trans(fAt, at0), _d.Symm(gAt));
             }
             else
