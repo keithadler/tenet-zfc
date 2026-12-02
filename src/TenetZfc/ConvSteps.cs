@@ -102,7 +102,9 @@ public sealed partial class Model
         }
         ConstInfo ind = env.Find(cci.Induct!)!;
         int np = ind.NumParams, nrec = np + rci.NumMotives + rci.NumMinors;
-        if (ind.NumIndices > 0)
+        // A recursor on a least fixed point (Acc.rec) takes the constructor's indices: its rule (LeastIota) states them
+        // over the fields, and the major premise's type says the arguments' are those (up to the translation).
+        if (ind.NumIndices > 0 && !_leastRecursors.Contains(Token(rci.Name) ?? ""))
         {
             throw new Refused($"iota for the indexed type {ind.Name} isn't supported yet");
         }

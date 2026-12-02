@@ -259,50 +259,8 @@ public sealed partial class Model
         string casetok = itok + ".-case";
         const string ha = "ZZA", hf = "ZZF";
 
-        // The constructor's fields at the parameters pfv, each with a fresh fvar (not yet translated).
-        List<LeastField> Fields(Scope sc, IReadOnlyList<Expr> pfv, out List<Expr> resultIndices)
-        {
-            Expr cty = c.Type;
-            for (int i = 0; i < np; i++)
-            {
-                cty = _ops.Instantiate(((Binder)cty).Body, [pfv[i]]);
-            }
-            var fs = new List<LeastField>();
-            for (int k = 0; k < c.NumFields; k++)
-            {
-                var b = (Binder)cty;
-                Expr fv = t.FVar(_fresh++);
-                sc.Types[((FVar)fv).Id] = b.Domain;
-                fs.Add(new LeastField(fv, b.Domain, MentionsConst(b.Domain, n)));
-                cty = _ops.Instantiate(b.Body, [fv]);
-            }
-            Ops.Spine(cty, out List<Expr> result);
-            resultIndices = result.Skip(np).ToList();
-            return fs;
-        }
-
-        // A recursive premise Π zs, I params e⃗: binds zs over their domains (active) and returns them with ⟦e⃗⟧.
-        (List<(string Var, string Dom)> Zs, string Index) Premise(Scope sc, Expr type, IReadOnlyList<Expr> pfv)
-        {
-            var zs = new List<(string, string)>();
-            while (type is Binder { IsPi: true } b)
-            {
-                if (MentionsConst(b.Domain, n))
-                {
-                    throw new Refused($"{c.Name} has a premise with {n} in a binder's domain; not in the model yet");
-                }
-                string dom = Tr(b.Domain, sc);
-                var (fv, v) = BindFresh(sc, b.Domain, dom);
-                zs.Add((v, dom));
-                type = _ops.Instantiate(b.Body, [fv]);
-            }
-            if (Ops.Spine(type, out List<Expr> args) is not Const h || !ReferenceEquals(h.Name, n) || args.Count != np + ind.NumIndices
-                || !args.Take(np).Zip(pfv).All(z => ReferenceEquals(z.First, z.Second)))
-            {
-                throw new Refused($"{c.Name} has a premise mentioning {n} other than as Π …, {n} params indices; not in the model yet");
-            }
-            return (zs, Tuple(args.Skip(np).Select(e => Tr(e, sc)).ToList()));
-        }
+        List<LeastField> Fields(Scope sc, IReadOnlyList<Expr> pfv, out List<Expr> resultIndices) => LeastFields(ind, c, sc, pfv, out resultIndices);
+        (List<(string Var, string Dom)> Zs, string Index) Premise(Scope sc, Expr type, IReadOnlyList<Expr> pfv) => LeastPremise(ind, c, sc, type, pfv);
 
         // The case analysis, over w = <. <. q , a >. , f >. with q = <. u , params , motive , minor >.: the minor premise at
         // the fields (data fields read from the index tuple a, proofs (/)) and the induction hypotheses ( zs |-> ( f ` e⃗ ) ).
@@ -356,48 +314,7 @@ public sealed partial class Model
             string idx = Tuple(bs.Skip(nb).Take(ind.NumIndices).Select(b => b.Var).ToList());
             string leastSet = least(sc, ps);
 
-            // R: U_ (each other field) ( U_ zs { <. e⃗ , result indices >. } u. … ), over the recursive premises.
-            var fs = Fields(sc, bfv.Take(np).ToList(), out List<Expr> resIdx);
-            var outer = new List<(string Var, string Dom)>();
-            foreach (LeastField f in fs)
-            {
-                ulong id = ((FVar)f.Fv).Id;
-                if (f.Recursive)
-                {
-                    sc.Vars[id] = "(/)";   // a proof; R ranges over its premise's binders instead
-                    continue;
-                }
-                string dom = Tr(f.Type, sc);
-                string v = Fresh(sc, dom);
-                sc.Vars[id] = v;
-                if (!sc.Bound.Contains(v))
-                {
-                    sc.Bound.Add(v);
-                }
-                sc.Active.Add(v);
-                outer.Add((v, dom));
-            }
-            string result = Tuple(resIdx.Select(e => Tr(e, sc)).ToList());
-            var pairs = new List<string>();
-            foreach (LeastField f in fs.Where(f => f.Recursive))
-            {
-                var (zs, index) = Premise(sc, f.Type, bfv.Take(np).ToList());
-                pairs.Add(zs.AsEnumerable().Reverse().Aggregate($"{{ <. {index} , {result} >. }}", (acc, z) => $"U_ {z.Var} e. {z.Dom} {acc}"));
-                foreach (var z in zs)
-                {
-                    sc.Active.Remove(z.Var);
-                }
-            }
-            if (pairs.Count == 0)
-            {
-                throw new Refused($"{c.Name} has no recursive premise");
-            }
-            string inner = pairs.Skip(1).Aggregate(pairs[0], (acc, p) => $"( {acc} u. {p} )");
-            string rel = outer.AsEnumerable().Reverse().Aggregate(inner, (acc, o) => $"U_ {o.Var} e. {o.Dom} {acc}");
-            foreach (var o in outer)
-            {
-                sc.Active.Remove(o.Var);
-            }
+            string rel = LeastRelation(ind, c, sc, bfv.Take(np).ToList()).Rel;
             string a = PickRecursionVar(sc), f2 = PickRecursionVar(sc);
             string g = $"( {a} e. _V , {f2} e. _V |-> ( {casetok} ` <. <. {q} , {a} >. , {f2} >. ) )";
             _defined.Add(rec.Name);
@@ -405,5 +322,104 @@ public sealed partial class Model
             Emit(rec.Name, Token(rec.Name)!, Maps(bs, $"( frecs ( {rel} , {leastSet} , {g} ) ` {idx} )"), sc,
                 "recursor (well-founded recursion on a least fixed point)");
         }
+    }
+
+    /// <summary>The constructor's fields at the parameters pfv, each with a fresh fvar (not yet translated).</summary>
+    private List<LeastField> LeastFields(ConstInfo ind, ConstInfo c, Scope sc, IReadOnlyList<Expr> pfv, out List<Expr> resultIndices)
+    {
+        int np = ind.NumParams;
+        Expr cty = c.Type;
+        for (int i = 0; i < np; i++)
+        {
+            cty = _ops.Instantiate(((Binder)cty).Body, [pfv[i]]);
+        }
+        var fs = new List<LeastField>();
+        for (int k = 0; k < c.NumFields; k++)
+        {
+            var b = (Binder)cty;
+            Expr fv = t.FVar(_fresh++);
+            sc.Types[((FVar)fv).Id] = b.Domain;
+            fs.Add(new LeastField(fv, b.Domain, MentionsConst(b.Domain, ind.Name)));
+            cty = _ops.Instantiate(b.Body, [fv]);
+        }
+        Ops.Spine(cty, out List<Expr> result);
+        resultIndices = result.Skip(np).ToList();
+        return fs;
+    }
+
+    /// <summary>A recursive premise Π zs, I params e⃗: binds zs over their domains (active) and returns them with ⟦e⃗⟧.</summary>
+    private (List<(string Var, string Dom)> Zs, string Index) LeastPremise(ConstInfo ind, ConstInfo c, Scope sc, Expr type, IReadOnlyList<Expr> pfv)
+    {
+        Name n = ind.Name;
+        int np = ind.NumParams;
+        var zs = new List<(string, string)>();
+        while (type is Binder { IsPi: true } b)
+        {
+            if (MentionsConst(b.Domain, n))
+            {
+                throw new Refused($"{c.Name} has a premise with {n} in a binder's domain; not in the model yet");
+            }
+            string dom = Tr(b.Domain, sc);
+            var (fv, v) = BindFresh(sc, b.Domain, dom);
+            zs.Add((v, dom));
+            type = _ops.Instantiate(b.Body, [fv]);
+        }
+        if (Ops.Spine(type, out List<Expr> args) is not Const h || !ReferenceEquals(h.Name, n) || args.Count != np + ind.NumIndices
+            || !args.Take(np).Zip(pfv).All(z => ReferenceEquals(z.First, z.Second)))
+        {
+            throw new Refused($"{c.Name} has a premise mentioning {n} other than as Π …, {n} params indices; not in the model yet");
+        }
+        return (zs, Tuple(args.Skip(np).Select(e => Tr(e, sc)).ToList()));
+    }
+
+    /// <summary>
+    /// The recursor's relation R on index tuples, at the parameters pfv (bound in sc): U_ (each other field)
+    /// ( U_ zs { &lt;. e⃗ , result indices &gt;. } u. … ), over the recursive premises. Also the other fields (the outer
+    /// binders) and the result's index tuple.
+    /// </summary>
+    private (string Rel, List<(string Var, string Dom)> Outer, string Result) LeastRelation(ConstInfo ind, ConstInfo c, Scope sc, IReadOnlyList<Expr> pfv)
+    {
+        var fs = LeastFields(ind, c, sc, pfv, out List<Expr> resIdx);
+        var outer = new List<(string Var, string Dom)>();
+        foreach (LeastField f in fs)
+        {
+            ulong id = ((FVar)f.Fv).Id;
+            if (f.Recursive)
+            {
+                sc.Vars[id] = "(/)";   // a proof; R ranges over its premise's binders instead
+                continue;
+            }
+            string dom = Tr(f.Type, sc);
+            string v = Fresh(sc, dom);
+            sc.Vars[id] = v;
+            if (!sc.Bound.Contains(v))
+            {
+                sc.Bound.Add(v);
+            }
+            sc.Active.Add(v);
+            outer.Add((v, dom));
+        }
+        string result = Tuple(resIdx.Select(e => Tr(e, sc)).ToList());
+        var pairs = new List<string>();
+        foreach (LeastField f in fs.Where(f => f.Recursive))
+        {
+            var (zs, index) = LeastPremise(ind, c, sc, f.Type, pfv);
+            pairs.Add(zs.AsEnumerable().Reverse().Aggregate($"{{ <. {index} , {result} >. }}", (acc, z) => $"U_ {z.Var} e. {z.Dom} {acc}"));
+            foreach (var z in zs)
+            {
+                sc.Active.Remove(z.Var);
+            }
+        }
+        if (pairs.Count == 0)
+        {
+            throw new Refused($"{c.Name} has no recursive premise");
+        }
+        string inner = pairs.Skip(1).Aggregate(pairs[0], (acc, p) => $"( {acc} u. {p} )");
+        string rel = outer.AsEnumerable().Reverse().Aggregate(inner, (acc, o) => $"U_ {o.Var} e. {o.Dom} {acc}");
+        foreach (var o in outer)
+        {
+            sc.Active.Remove(o.Var);
+        }
+        return (rel, outer, result);
     }
 }

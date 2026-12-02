@@ -49,6 +49,22 @@ public sealed partial class TheoremTranslator
     {
         string name = given;
         int[]? levels = null;
+        // least-inv:I.{levels}: the least set's inversion for an inductive defined as a least fixed point (#48 step 2,
+        // LeastInversion.cs), on its own, so that it can be checked before the steps that use it.
+        // least-fr:I.{levels}: its recursor's relation is well-founded on it (#48 step 3, LeastWellFounded.cs).
+        // iota:c.{levels}: a constructor's computation rule on its own (#48 step 4, LeastIota.cs).
+        if (given.StartsWith("least-inv:", StringComparison.Ordinal) || given.StartsWith("least-fr:", StringComparison.Ordinal)
+            || given.StartsWith("iota:", StringComparison.Ordinal))
+        {
+            string rest = given[(given.IndexOf(':') + 1)..];
+            var li = System.Text.RegularExpressions.Regex.Match(rest, @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
+            string iname = li.Success ? li.Groups[1].Value : rest;
+            int[]? ilv = li.Success ? li.Groups[2].Value.Split(',').Select(int.Parse).ToArray() : null;
+            ConstInfo ic = _mono.Source.All.FirstOrDefault(x => $"{x.Name}" == iname) ?? throw new Model.Refused($"{iname} is not in the export");
+            Name inst = Instance(ic.Name, ilv);
+            return given.StartsWith("iota:", StringComparison.Ordinal) ? _model.IotaLemmaFor(inst)
+                : given.StartsWith("least-fr:", StringComparison.Ordinal) ? _model.LeastFrLemma(inst) : _model.LeastInversionLemma(inst);
+        }
         if (given.StartsWith("lean-ty-", StringComparison.Ordinal))
         {
             _byLabel ??= _mono.Source.All.GroupBy(c => Model.LabelOf(c.Name)).ToDictionary(g => g.Key, g => g.First().Name);
@@ -1301,6 +1317,11 @@ public sealed partial class Model
         if (LeastCond(cond) is not null)
         {
             holds = HoldsRecursiveCtor(d, ind, j, cond, need.Select(m => m.P).ToList());
+        }
+        else if (IntLeastCond(cond) is not null)
+        {
+            // A least fixed point taken as an intersection (Acc): LeastTyping.cs.
+            holds = HoldsLeastCtor(d, ind, j, cond, need.Select(m => m.P).ToList());
         }
         else
         {

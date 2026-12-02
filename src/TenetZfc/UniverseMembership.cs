@@ -957,7 +957,7 @@ public sealed partial class Model
         SyntaxTree fn = n.Children[1];
         string w = pr.Render(fn.Children[0]), wd = pr.Render(fn.Children[1]), body = pr.Render(fn.Children[2]);
         string arg = pr.Render(n.Children[0]), f = pr.Render(fn);
-        Proof? argIn = TryHyp(d, $"{arg} e. {wd}") ?? HypAlpha(d, arg, wd);
+        Proof? argIn = wd == "_V" ? Exists(d.Ph, arg) : TryHyp(d, $"{arg} e. {wd}") ?? HypAlpha(d, arg, wd);
         if (argIn is null)
         {
             try

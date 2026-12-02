@@ -190,6 +190,25 @@ public sealed partial class Model
         if (sv >= 0 && KidA(sv) != KidB(sv))
         {
             string xa = KidA(sv), xb = KidB(sv);
+            // An inner binder that reuses the outer one's letter: the renaming's cbv* lemma wants the old letter out of
+            // the renamed body altogether, bound or not. Rename those inner binders apart first, inside the outer
+            // binder's scope (#48's least-set inversion: A. w e. … over a body with the step's family ( w e. _V |-> … )).
+            var inner = Enumerable.Range(0, vars.Count).Where(i => i != sv && IsScope(na.Rule.Label, vars[i].Var!) && BoundIn(KidA(i)).Contains(xa)).ToList();
+            if (inner.Count > 0)
+            {
+                var kidsA = Enumerable.Range(0, vars.Count).Select(KidA).ToList();
+                foreach (int i in inner)
+                {
+                    kidsA[i] = RenameApart(kidsA[i], new HashSet<string> { xa }, b);
+                }
+                string mid0 = string.Join(' ', na.Rule.Expr.Symbols.Select(sym => Idx(sym) is int vi and >= 0 ? kidsA[vi] : sym));
+                if (mid0 != a)
+                {
+                    Proof innerA = Alpha(type, a, mid0) ?? throw new Refused("renaming inner binders apart changed nothing");
+                    Proof? innerB = Alpha(type, mid0, b);
+                    return innerB is Proof innerR ? TransT(type, innerA, innerR) : innerA;
+                }
+            }
             if (a.Split(' ').Contains(xb))
             {
                 // b's name occurs in a: only as an inner binder, or a and b aren't alpha-equivalent. Rename those
