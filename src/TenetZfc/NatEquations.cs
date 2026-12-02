@@ -16,9 +16,18 @@ public sealed partial class Model
 {
     private readonly HashSet<string> _natEqInProgress = new();
 
+    /// <summary>
+    /// Experiment (TENET_NAT_NEUTRAL): a covered call whose recursion argument is stuck (not zero, succ or a literal)
+    /// isn't unfolded at all, as a stuck recursor isn't reduced. Without a fallback: a measurement of how much those
+    /// unfoldings cost and whether conversions need them (docs/mathlib.md).
+    /// </summary>
+    private static readonly bool NatNeutral = System.Environment.GetEnvironmentVariable("TENET_NAT_NEUTRAL") is not null;
+    private bool _natStuck;
+
     /// <summary>One step of f args by f's recursion equation, with ( ph -> ⟦f args⟧ = ⟦next⟧ ), or null.</summary>
     private (Expr, Proof)? NatEqStep(PCtx c, Const k, List<Expr> args)
     {
+        _natStuck = false;
         string f = BaseName(k.Name);
         int arity = f == "Nat.pred" ? 1 : 2;
         if (f is not ("Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.pred" or "Nat.ble" or "Nat.beq") || args.Count != arity || k.Levels.Length != 0)
@@ -42,6 +51,7 @@ public sealed partial class Model
             {
                 if (ToCtor(c, shaped[i]) is not (Expr ctor, Proof pc, bool isSucc, var pred))
                 {
+                    _natStuck = true;
                     return null;
                 }
                 if (!ReferenceEquals(ctor, shaped[i]))
