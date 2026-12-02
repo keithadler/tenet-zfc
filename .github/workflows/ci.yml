@@ -475,9 +475,27 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" propfam.mm)
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/propfam.mm" lean-zfc-thm-Headline2.prop_family
+      # funext over a proposition's proofs (docs/mathlib.md: funext.{0,1}, used by WellFounded.Nat.fix_eq in mathlib's
+      # headline cone). A variable of a proposition is translated as the proof (/), so the hypothesis compares the
+      # values at (/); every point of the domain is (/) (lean-pf0), and the values there are in the family (fvixp).
+      # Refused on main (run 46795755595). In the tower and lowered; the export is tests/fixtures/Headline3.lean's.
+      - name: Prove funext over a proposition, tower and plain ZFC, and verify
+        run: |
+          for mode in tower lowered; do
+            flags=""; f=funprop; [ $mode = lowered ] && { flags="--lowered"; f=funpropzfc; }
+            dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/headline3.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/$f.mm" \
+              Headline3.funext_prop $flags | tee "$RUNNER_TEMP/$f.log"
+            if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+            grep -qE "^ *lean-thm-Headline3.funext_prop \\\$p" "$RUNNER_TEMP/mm/setmm/$f.mm" || { echo "no lean-thm-Headline3.funext_prop"; exit 1; }
+            out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
+          done
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/funpropzfc.mm" lean-zfc-thm-Headline3.funext_prop
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc propfam; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc propfam funprop funpropzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.
