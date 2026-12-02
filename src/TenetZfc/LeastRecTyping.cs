@@ -517,4 +517,126 @@ public sealed partial class Model
         }
         return string.Join(' ', toks);
     }
+
+    /// <summary>
+    /// lean-ind-I for a least fixed point (Acc.rec at a motive into Prop, which is (/)): (/) e. ⟦its type⟧. Under its
+    /// binders, lean-recty-I with the minor premise replaced by its witness (the map that is (/) everywhere, as
+    /// PropRecLemma does) puts the recursor's value at the index tuple in the motive there, a proposition, which so
+    /// holds (lean-pf); the major premise is (/).
+    /// </summary>
+    private (string Label, string Ty) LeastPropRecLemma(Const k, ConstInfo rec, ConstInfo ind, Name iname)
+    {
+        string rl = LeastRecTyLemma(ind);
+        string itok = Token(iname)!;
+        EnsureTowerLemmas();
+        EnsurePf();
+        var c = new PCtx { Ph = UHyp };
+        Expr ty0 = _ops.InstantiateLevels(rec.Type, rec.LevelParams, k.Levels);
+        string tyText = TrIn(c, ty0);
+        int np = ind.NumParams, nb = np + 2, ni = ind.NumIndices;
+        Proof p = IntroPiProp(c, ty0, (d, body) =>
+        {
+            var vs = d.Binders.TakeLast(nb + ni + 1).ToList();
+            string motive = vs[np], minorVar = vs[np + 1], maj = vs[^1];
+            var idx = vs.Skip(nb).Take(ni).ToList();
+            var ps = vs.Take(np).ToList();
+            Statement st = pr.Database[rl];
+            (string lante, _) = _d.Split(st.Expr);
+            var lhyps = Conjuncts(lante).Reverse().ToList();
+            var sub = new Dictionary<string, string> { ["U"] = "U" };
+            for (int i = 0; i < np; i++)
+            {
+                sub[ClassVars[i]] = vs[i];
+            }
+            sub[ClassVars[np]] = motive;
+            string Inst(string text) => string.Join(' ', text.Split(' ').Select(tok => sub.TryGetValue(tok, out string? v) && pr.Parse("class", [tok]) is { Rule.Kind: 'f' } ? v : tok));
+            var proofs = new List<Proof>();
+            foreach (string h in lhyps)
+            {
+                string hv = h.Split(' ')[0];
+                int ai = Array.IndexOf(ClassVars, hv);
+                if (h == UHyp || ai < 0 || ai < np)
+                {
+                    proofs.Add(HypIn(d, Inst(h)));
+                    continue;
+                }
+                string dom = Inst(h[(hv.Length + 4)..]);
+                if (ai == np)
+                {
+                    string have = Conjuncts(d.Ph).First(x => x.StartsWith($"{motive} e. ", StringComparison.Ordinal))[(motive.Length + 4)..];
+                    proofs.Add(Cumulate(d.Ph, motive, have, dom, HypIn(d, $"{motive} e. {have}")));
+                    continue;
+                }
+                string holdsTy = Conjuncts(d.Ph).First(x => x.StartsWith($"{minorVar} e. ", StringComparison.Ordinal))[(minorVar.Length + 4)..];
+                Proof holds = HypIn(d, $"(/) e. {holdsTy}");
+                string w = Witness(dom, d.Ph);
+                sub[hv] = w;
+                proofs.Add(WitnessMem(d, w, dom, holds, holdsTy, motive, []));
+            }
+            Proof all = proofs.Skip(1).Aggregate(proofs[0], (acc, q) => _d.Jca(acc, q));
+            foreach (Statement fh in st.Hyps.Where(h => h.Kind == 'f'))
+            {
+                sub.TryAdd(fh.Var!, fh.Var!);
+            }
+            Proof lSubQ = _d.Syl(all, pr.Apply(rl, sub));
+            SyntaxTree sn = pr.Parse("wff", _d.Split(lSubQ.Proves).X.Split(' '))!;
+            var sv = sn.Rule.Hyps.Where(h => h.Kind == 'f').Select(h => h.Var!).ToList();
+            string least = pr.Render(sn.Children[sv.IndexOf("A")]), q = pr.Render(sn.Children[sv.IndexOf("B")]);
+
+            // The major premise puts the index tuple in L.
+            (Proof eqI, _, _) = Unfold(d.Ph, itok, ps.Concat(idx).ToList(), (i, dom) => HypIn(d, $"{ps.Concat(idx).ElementAt(i)} e. {dom}"));
+            string iapp = Lhs(eqI), iff = Rhs(eqI);
+            Proof majIn = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", maj), ("B", iapp), ("C", iff)), HypIn(d, $"{maj} e. {iapp}"), eqI);
+            Proof in2o = UnivMem(d, iff, "2o");
+            Proof zeroIn = maj == "(/)" ? majIn : _d.Syl(_d.Jca(in2o, majIn), ApplyId("lean-pf", S(("A", iff), ("B", maj))));
+            string cond = pr.Render(pr.Parse("class", iff.Split(' '))!.Children[0]);
+            Proof condH = pr.Apply("mpbid", S(("ph", d.Ph), ("ps", $"(/) e. {iff}"), ("ch", cond)), zeroIn, _d.Lift(d.Ph, ApplyId("lean-prop", S(("ph", cond)))));
+            string tup = Tuple(idx);
+            string condSet = pr.Render(pr.Parse("wff", cond.Split(' '))!.Children[1]);
+            Proof tInL = condSet == least ? condH : pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", tup), ("B", condSet), ("C", least)), condH, TextEq(d.Ph, condSet, least));
+            Proof tInQ = pr.Apply("sseldd", S(("ph", d.Ph), ("A", least), ("B", q), ("C", tup)), lSubQ, tInL);
+            SyntaxTree qn = pr.Parse("class", q.Split(' '))!;
+            string qv = pr.Render(qn.Children[1]), qb = pr.Render(qn.Children[0]);
+            string pt = Subst(qb, qv, tup);
+            Proof bi = _d.Syl(Exists(d.Ph, tup), pr.Apply("elabg", S(("x", qv), ("ph", qb), ("ps", pt), ("A", tup), ("V", "_V")),
+                _d.Congruence("wff", Subst(qb, qv, "Z"), "Z", pr.Apply("id", S(("ph", $"{qv} = {tup}"))))));
+            Proof inMt = pr.Apply("mpbid", S(("ph", d.Ph), ("ps", $"{tup} e. {q}"), ("ch", pt)), tInQ, bi);
+            SyntaxTree pn = pr.Parse("wff", pt.Split(' '))!;
+            string elem = pr.Render(pn.Children[0]), mt0 = pr.Render(pn.Children[1]);
+            Proof eqM = PairProjections(d.Ph, mt0);
+            string mt = Rhs(eqM);
+            Proof inMt2 = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", elem), ("B", mt0), ("C", mt)), inMt, eqM);
+            // The motive's value there is a proposition: the motive applied to the indices and (/).
+            string have = Conjuncts(d.Ph).First(x => x.StartsWith($"{motive} e. ", StringComparison.Ordinal))[(motive.Length + 4)..];
+            Proof m = HypIn(d, $"{motive} e. {have}");
+            string f0 = motive, ty = have;
+            foreach (string a in idx.Append("(/)"))
+            {
+                string dom = DomainOf(ty);
+                Proof aIn = a == "(/)" ? pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", iapp), ("C", dom)), pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", iff), ("C", iapp)), zeroIn, eqI), TextEq(d.Ph, dom, iapp))
+                    : HypIn(d, $"{a} e. {dom}");
+                (m, ty) = ApplyText(d.Ph, m, f0, ty, a, aIn);
+                f0 = $"( {f0} ` {a} )";
+            }
+            Proof mtIn2o = ty == "2o" ? m : Cumulate(d.Ph, f0, ty, "2o", m);
+            if (f0 != mt)
+            {
+                mtIn2o = pr.Apply("eqeltrrd", S(("ph", d.Ph), ("A", mt), ("B", f0), ("C", "2o")), TextEq(d.Ph, mt, f0), mtIn2o);
+            }
+            Proof r = _d.Syl(_d.Jca(mtIn2o, inMt2), pr.Apply("lean-pf", S(("A", mt), ("B", elem))));
+            // The body as written: the motive at the indices and the major premise.
+            string want = TrIn(d, body);
+            if (want != mt)
+            {
+                Proof eqW = maj == "(/)" ? TextEq(d.Ph, mt, want)
+                    : _d.Trans(TextEq(d.Ph, mt, SubstLast(want, maj, "(/)")), _d.Symm(_d.Congruence("class", SubstLast(want, maj, "Z"), "Z",
+                        _d.Syl(_d.Jca(in2o, majIn), pr.Apply("lean-pf0", S(("A", iff), ("B", maj)))))));
+                r = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", mt), ("C", want)), r, eqW);
+            }
+            return r;
+        });
+        string label = $"lean-ind-{LabelOf(iname)}";
+        EmitLemma(label, $"Induction on {iname}: its recursor at a motive into Prop (a least fixed point, #48).", p);
+        return (label, tyText);
+    }
 }

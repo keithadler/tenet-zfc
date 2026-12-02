@@ -47,6 +47,10 @@ public sealed partial class Model
         {
             return RecPropRecLemma(k, rec, ind, iname);   // RecPropInduction.cs: Nat.le
         }
+        if (IsProposition(ind) && _leastRecursors.Contains(Token(t.Str(iname, "rec")) ?? ""))
+        {
+            return _propRec[k.Name] = LeastPropRecLemma(k, rec, ind, iname);   // LeastRecTyping.cs: Acc
+        }
         if (IsProposition(ind) && ind.Ctors.Length >= 2)
         {
             // Its set is if ( cases , 1o , (/) ), not a union of constructors' parts: RecTyLemma doesn't apply.
