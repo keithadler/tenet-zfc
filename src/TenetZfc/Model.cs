@@ -292,10 +292,10 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     }
 
     /// <summary>
-    /// The type inside an optParam, autoParam, outParam or semiOutParam wrapper, or null. The kernel strips these from
-    /// an inductive's locals when it makes the recursor (Recursors.ConsumeAnnotations), so a recursor's binder types
-    /// lack them while its constructors' keep them, and a computation rule, which matches hypotheses as text, fails
-    /// (HAdd.mk, found by the Init-wide run). Each is the identity on its first argument, so translating through it
+    /// The type inside an optParam, autoParam, outParam or semiOutParam wrapper, the value inside wfParam, or null. The
+    /// kernel strips the first four from an inductive's locals when it makes the recursor (Recursors.ConsumeAnnotations),
+    /// so a recursor's binder types lack them while its constructors' keep them, and a computation rule, which matches
+    /// hypotheses as text, fails (HAdd.mk, found by the Init-wide run). Each is an identity, so translating through it
     /// changes no value. Like the kernel, only a wrapper the export defines as that identity is looked through.
     /// </summary>
     private Expr? Unwrapped(App a)
@@ -304,7 +304,9 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
         // In tower mode the head is an instance, outParam.{2}: its name is the original's with a level suffix.
         Name? hn = head is Const c ? c.Name is StrName { Value: var lv } inst && NameEscape.IsLevelSuffix(lv) ? inst.Prefix : c.Name : null;
         string n = hn is null ? "" : $"{hn}";
-        int arity = n is "optParam" or "autoParam" ? 2 : n is "outParam" or "semiOutParam" ? 1 : 0;
+        // wfParam a = a marks a well-founded recursion's arguments (Nat.sqrt.iter's equation; docs/mathlib.md): like the
+        // others an identity, but on its second argument (its first is the type).
+        int arity = n is "optParam" or "autoParam" or "wfParam" ? 2 : n is "outParam" or "semiOutParam" ? 1 : 0;
         if (arity == 0 || args.Count != arity || env.Find(((Const)head).Name) is not { Kind: ConstKind.Definition, Value: Expr v })
         {
             return null;
@@ -317,7 +319,8 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
             }
             v = lam.Body;
         }
-        return v is BVar b && b.Idx == arity - 1 ? args[0] : null;
+        // The argument the body returns: the first for optParam and the others (λ α _, α), the last for wfParam (λ _ a, a).
+        return v is BVar b && b.Idx < arity ? args[arity - 1 - b.Idx] : null;
     }
 
     private Scope NewScope()

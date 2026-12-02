@@ -202,17 +202,60 @@ public sealed partial class Model
             {
                 (at, psi) = TextApplyProp(e.Ph, here, h[7..], z, dm => TryHyp(e, $"{z} e. {dm}") ?? HypAlpha(e, z, dm) ?? throw new Refused($"{z} isn't in {dm}"));
             }
-            catch (Refused)
+            catch (Refused ex)
+            {
+                Debug($"FunctionsEqual: {h}: at {z}: {ex.Message}");
+                continue;
+            }
+            Debug($"FunctionsEqual: {h}: at {z}: {psi} (want {fz} and {gz})");
+            // psi: (/) e. ( ( ( lean.Eq ` T ) ` ( f ` z ) ) ` ( g ` z ) ), or the two the other way round. Over a
+            // proposition's proofs (funext.{0,1}: WellFounded.Nat.fix_eq, in mathlib's headline cone), a variable of the
+            // domain is translated as the proof (/), so the values compared are at (/), and z is (/) (lean-pf0).
+            string f0 = $"( {f} ` (/) )", g0 = $"( {g} ` (/) )";
+            bool atZero = false;
+            if (!psi.StartsWith("(/) e. ", StringComparison.Ordinal) || ConstApp(psi[7..]) is not (Name eqn, List<string> eargs) || eargs.Count != 3)
             {
                 continue;
             }
-            // psi: (/) e. ( ( ( lean.Eq ` T ) ` ( f ` z ) ) ` ( g ` z ) ), or the two the other way round.
-            if (!psi.StartsWith("(/) e. ", StringComparison.Ordinal) || ConstApp(psi[7..]) is not (Name eqn, List<string> eargs) || eargs.Count != 3
-                || !(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
+            if (!(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
             {
-                continue;
+                if (!(eargs[1] == f0 && eargs[2] == g0 || eargs[1] == g0 && eargs[2] == f0) || TryHyp(e, $"{dom} e. 2o") is null)
+                {
+                    continue;
+                }
+                atZero = true;
             }
-            (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) => TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm) ?? TextMem(e, eargs[i], dm));
+            // At (/): (/) is in the domain (z is in it and is (/)), so the values at (/) are in the family's type there
+            // (fvixp, or elmapi and ffvelcdmd for maps).
+            Proof? zIs0 = null;
+            if (atZero)
+            {
+                EnsurePf0();
+                zIs0 = _d.Syl(_d.Jca(TryHyp(e, $"{dom} e. 2o")!.Value, TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}")),
+                    pr.Apply("lean-pf0", S(("A", dom), ("B", z))));
+            }
+            Proof AtZeroIn(string h, string dm)
+            {
+                Proof zeroIn = pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("C", dom)), zIs0!.Value,
+                    TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}"));
+                Proof hIn = TryHyp(e, $"{h} e. {ty}") ?? HypAlpha(e, h, ty) ?? throw new Refused($"no hypothesis that {h} is in {ty}");
+                string fam = pr.Render(tn.Children[dep ? 2 : 0]);
+                if (dep)
+                {
+                    string bv = pr.Render(tn.Children[0]);
+                    if (fam.Split(' ').Contains(bv) || fam != dm)
+                    {
+                        throw new Refused($"the family {fam} depends on {bv}");
+                    }
+                    Proof same = pr.Apply("a1i", S(("ph", $"{fam} = {fam}"), ("ps", $"{bv} = (/)")), pr.Apply("eqid", S(("A", fam))));
+                    return _d.Syl(_d.Jca(hIn, zeroIn), pr.Apply("fvixp", S(("x", bv), ("C", "(/)"), ("B", fam), ("D", fam), ("F", h), ("A", dom)), same));
+                }
+                Proof isF = _d.Syl(hIn, pr.Apply("elmapi", S(("A", h), ("B", fam), ("C", dom))));
+                return pr.Apply("ffvelcdmd", S(("ph", e.Ph), ("F", h), ("A", dom), ("B", fam), ("C", "(/)")), isF, zeroIn);
+            }
+            (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
+                TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
+                ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
             {
@@ -221,9 +264,21 @@ public sealed partial class Model
             string cond = pr.Render(it.Children[0]);
             Proof inIf = pr.Apply("eleqtrd", S(("ph", e.Ph), ("A", "(/)"), ("B", psi[7..]), ("C", Rhs(eqAt))), at, eqAt);
             Proof holds = _d.Syl(inIf, Bi1(ApplyId("lean-prop", S(("ph", cond)))));
-            Proof values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+            Proof values;
+            if (atZero)
+            {
+                Proof at0 = cond == $"{f0} = {g0}" ? holds : cond == $"{g0} = {f0}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0!.Value);
+                Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0!.Value);
+                values = _d.Trans(_d.Trans(fAt, at0), _d.Symm(gAt));
+            }
+            else
+            {
+                values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+            }
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
+        Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
     }
 
