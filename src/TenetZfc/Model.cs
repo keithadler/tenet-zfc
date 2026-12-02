@@ -1718,7 +1718,7 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
         }
         if (_leastRecursors.Contains(rtok))
         {
-            throw new Refused($"{rec.Name} is well-founded recursion on a least fixed point; its computation rule is not in the model yet");
+            return LeastIota(ctor, ind, rec);   // LeastIota.cs (#48 step 4)
         }
         int np = ind.NumParams, nrec = np + rec.NumMotives + rec.NumMinors;
         List<string> recArgs = ClassVarsFor(nrec, "more arguments than class variables");

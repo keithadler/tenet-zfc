@@ -16,6 +16,9 @@ public sealed partial class Model
     /// <summary>set.mm's own set variables, which every output has declared.</summary>
     private static readonly string[] QuantLetters = "x y z w v t s r q p o n m k j i h g f e d c b a".Split(' ');
 
+    /// <summary>lean-iota-c on its own (the iota: entry point).</summary>
+    public string IotaLemmaFor(Name ctor) => IotaLemma(ctor);
+
     /// <summary>lean-iota-c: the computation rule of a constructor, written into the output once.</summary>
     private string IotaLemma(Name ctor)
     {

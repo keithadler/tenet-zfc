@@ -52,7 +52,9 @@ public sealed partial class TheoremTranslator
         // least-inv:I.{levels}: the least set's inversion for an inductive defined as a least fixed point (#48 step 2,
         // LeastInversion.cs), on its own, so that it can be checked before the steps that use it.
         // least-fr:I.{levels}: its recursor's relation is well-founded on it (#48 step 3, LeastWellFounded.cs).
-        if (given.StartsWith("least-inv:", StringComparison.Ordinal) || given.StartsWith("least-fr:", StringComparison.Ordinal))
+        // iota:c.{levels}: a constructor's computation rule on its own (#48 step 4, LeastIota.cs).
+        if (given.StartsWith("least-inv:", StringComparison.Ordinal) || given.StartsWith("least-fr:", StringComparison.Ordinal)
+            || given.StartsWith("iota:", StringComparison.Ordinal))
         {
             string rest = given[(given.IndexOf(':') + 1)..];
             var li = System.Text.RegularExpressions.Regex.Match(rest, @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
@@ -60,7 +62,8 @@ public sealed partial class TheoremTranslator
             int[]? ilv = li.Success ? li.Groups[2].Value.Split(',').Select(int.Parse).ToArray() : null;
             ConstInfo ic = _mono.Source.All.FirstOrDefault(x => $"{x.Name}" == iname) ?? throw new Model.Refused($"{iname} is not in the export");
             Name inst = Instance(ic.Name, ilv);
-            return given.StartsWith("least-fr:", StringComparison.Ordinal) ? _model.LeastFrLemma(inst) : _model.LeastInversionLemma(inst);
+            return given.StartsWith("iota:", StringComparison.Ordinal) ? _model.IotaLemmaFor(inst)
+                : given.StartsWith("least-fr:", StringComparison.Ordinal) ? _model.LeastFrLemma(inst) : _model.LeastInversionLemma(inst);
         }
         if (given.StartsWith("lean-ty-", StringComparison.Ordinal))
         {
