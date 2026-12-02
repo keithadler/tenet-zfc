@@ -276,8 +276,9 @@ public sealed partial class Model
             eqRel = _d.Trans(eqRel, AlphaIn(ph, Rhs(eqRel), rel));
         }
         Proof eqL = lA == lset ? _d.Refl(ph, lA) : (Simp(ph, lA) is Proof sl && Rhs(sl) == lset ? sl : AlphaIn(ph, lA, lset));
-        Proof bi1 = _d.Congruence("wff", $"Z Fr {lA}", "Z", eqRel);
-        Proof bi2 = _d.Congruence("wff", $"{rel} Fr Z", "Z", eqL);
+        // The congruences have no rule for Fr: freq1 and freq2.
+        Proof bi1 = _d.Syl(eqRel, pr.Apply("freq1", S(("R", relA), ("S", rel), ("A", lA))));
+        Proof bi2 = _d.Syl(eqL, pr.Apply("freq2", S(("A", lA), ("B", lset), ("R", rel))));
         Proof fr1 = pr.Apply("mpbid", S(("ph", ph), ("ps", $"{relA} Fr {lA}"), ("ch", $"{rel} Fr {lA}")), fr0, bi1);
         return pr.Apply("mpbid", S(("ph", ph), ("ps", $"{rel} Fr {lA}"), ("ch", $"{rel} Fr {lset}")), fr1, bi2);
     }
