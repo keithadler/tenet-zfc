@@ -164,8 +164,12 @@ public class TowerTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine($"{n}: {s} ({p.Count} steps)");
             proved.Add(($"lean-test-{Model.LabelOf(n)}-eq", s, p, d));
         }
-        // The computation rule needs the well-foundedness of R on the least set, not proved yet.
-        Assert.Contains("computation rule is not in the model yet", Assert.Throws<Model.Refused>(() => m.Iota(intro)).Message);
+        // The computation rule (#48 step 4, LeastIota.cs): frr2 with R well-founded on the least set (lean-least-fr,
+        // written into the declarations), checked with the rest below.
+        var (si, pi, di) = m.Iota(intro);
+        output.WriteLine($"iota {intro}: {si} ({pi.Count} steps)");
+        Assert.Contains("lean-least-fr-", m.Declarations);
+        proved.Add(($"lean-test-{Model.LabelOf(intro)}-iota", si, pi, di));
 
         string? metamath = System.Environment.GetEnvironmentVariable("TENET_ZFC_METAMATH");
         string? mmverify = System.Environment.GetEnvironmentVariable("TENET_ZFC_MMVERIFY");
