@@ -38,10 +38,13 @@ public sealed partial class Model
         string ph = $"( {UHyp} /\\ {p} e. _V )";
         string least = $"( {ltok} ` {p} )";
         Proof leastSet = LeastIsSet(ph, ltok, p);
+        // Sethood the step's projections need (1st of <. P , set >. wants the set to be a set): recorded for Exists.
+        _known[(ph, least)] = leastSet;
 
         // L is closed: parts ( L ) C_ L.
         (Proof eqL, string partsL) = StepAt(ph, steptok, p, least, "");
         Proof partsLSubL = PartsOfLeastIn(ph, steptok, ltok, p, least, partsL, leastSet);
+        _known[(ph, partsL)] = pr.Apply("ssexd", S(("ph", ph), ("A", partsL), ("B", least), ("C", "_V")), leastSet, partsLSubL);
         // parts ( L ) is closed: parts ( parts ( L ) ) C_ parts ( L ), from parts ( L ) C_ L.
         (Proof eqPP, string partsPP) = StepAt(ph, steptok, p, partsL, least);
         Proof mono = MonoParts(ph, partsPP, partsL, partsL, least, partsLSubL);   // parts ( parts L ) C_ parts ( L )
