@@ -266,8 +266,10 @@ public sealed partial class Model
         sub["A"] = packed;
         Proof inst = pr.Apply(label, sub);
         Proof fr0 = _d.Syl(_d.Jca(Hyp(ph, UHyp)!.Value, Exists(ph, packed)), inst);
+        // By the syntax rule's variable names (its children are in the order of its hypotheses: A before R).
         SyntaxTree w = pr.Parse("wff", _d.Split(fr0.Proves).X.Split(' '))!;
-        string relA = pr.Render(w.Children[0]), lA = pr.Render(w.Children[1]);
+        var wv = w.Rule.Hyps.Where(h => h.Kind == 'f').Select(h => h.Var!).ToList();
+        string relA = pr.Render(w.Children[wv.IndexOf("R")]), lA = pr.Render(w.Children[wv.IndexOf("A")]);
         Proof eqRel = Simp(ph, relA) is Proof sr ? sr : _d.Refl(ph, relA);
         if (Rhs(eqRel) != rel)
         {
