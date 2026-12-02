@@ -8,7 +8,7 @@ permissions:
 jobs:
   one:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +53,7 @@ jobs:
           cd "$RUNNER_TEMP/mm"
           ( while sleep 30; do echo "$(date -u +%T) $(free -m | awk '/Mem/ {print "used", $3} /Swap/ {print "swap", $3}' | tr '\n' ' ')"; done ) > mem.log &
           timeout -s INT 160m /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library "$RUNNER_TEMP/headline.ndjson" set.mm part.mm "$LABEL" \
-            --library headline-library.mm --budget 2400 > out.txt 2> time.txt || true; { echo "## arith-unfold (the ordinary path)"; grep -a "\[debug\] arith-unfold" time.txt | sed "s/^.*arith-unfold //" | sort | uniq -c | sort -rn | head -30; echo "## NatEqStep"; grep -a "\[debug\] NatEqStep" time.txt | sed "s/^.*NatEqStep //" | cut -c1-200 | sort | uniq -c | sort -rn | head -30; echo "## equation lemmas"; grep -a "\[debug\] lemma lean-eqn" time.txt | cut -c1-160; echo "## top conversions"; grep -a "\[debug\] conv #" time.txt | sed "s/conv #[0-9]*: //" | cut -c1-300 | sort | uniq -c | sort -rn | head -25; } > top-conv.txt; grep -av "\[debug\]" time.txt > time2.txt; mv time2.txt time.txt || echo "exit $?"
+            --library headline-library.mm --budget 8000 > out.txt 2> time.txt || true; { echo "## arith-unfold (the ordinary path)"; grep -a "\[debug\] arith-unfold" time.txt | sed "s/^.*arith-unfold //" | sort | uniq -c | sort -rn | head -30; echo "## NatEqStep"; grep -a "\[debug\] NatEqStep" time.txt | sed "s/^.*NatEqStep //" | cut -c1-200 | sort | uniq -c | sort -rn | head -30; echo "## equation lemmas"; grep -a "\[debug\] lemma lean-eqn" time.txt | cut -c1-160; echo "## top conversions"; grep -a "\[debug\] conv #" time.txt | sed "s/conv #[0-9]*: //" | cut -c1-300 | sort | uniq -c | sort -rn | head -25; } > top-conv.txt; grep -av "\[debug\]" time.txt > time2.txt; mv time2.txt time.txt || echo "exit $?"
           cat out.txt | cut -c1-300
           grep -E "Elapsed|Maximum resident|Exit status" time.txt
           tail -3 mem.log
