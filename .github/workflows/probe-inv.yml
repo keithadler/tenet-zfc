@@ -1,0 +1,43 @@
+name: Probe least inversion
+on:
+  push:
+    branches: ['probe/inv**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/acc-least
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: 46341741405
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | grep -E "error|Build succeeded" | head -20
+      - name: Emit and check lean-least-inv for Acc.{1}
+        env:
+          TENET_DEBUG: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py mv && git -C mv checkout -q 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
+          gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
+          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'least-inv:Acc.{1}' > out.txt 2> err.txt || true
+          cat out.txt | cut -c1-300
+          grep -a "refused\|Refused\|Unhandled\|Exception" err.txt | head -10 | cut -c1-600
+          grep -a "least-inv\|\[debug\] lemma lean-least" err.txt | head -5 | cut -c1-300
+          if [ -s part.mm ]; then
+            grep -o "lean-least-inv[^ ]* \$p .\{0,300\}" part.mm | head -2
+            ./metamath "read part.mm" "verify proof *" "exit" | tail -3
+            python3 -I mv/mmverify.py part.mm && echo "mmverify ok"
+          fi
