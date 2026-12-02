@@ -30,6 +30,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
           curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
-          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" theorem headline.ndjson set.mm out.mm 'funext.{0,1}' > out.txt 2> err.txt || true
+          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'funext.{0,1}' > out.txt 2> err.txt || true
           cut -c1-400 out.txt
           grep -a "FunctionsEqual\|was refused\|refused:" err.txt | cut -c1-700 | head -40
