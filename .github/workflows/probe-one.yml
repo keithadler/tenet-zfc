@@ -8,7 +8,7 @@ permissions:
 jobs:
   one:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,12 +26,15 @@ jobs:
       - name: theorem Nat.sqrt_le
         env:
           TENET_DEBUG: '1'
+          TENET_PROFILE: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
           curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
           git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
-          /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'Nat.sqrt_le' > out.txt 2> err.txt || true
+          /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'Nat.sqrt_le' --budget 2400 > out.txt 2> err.txt || true
           cut -c1-400 out.txt
+          grep -a "Prof\|^ *[0-9.]*s .*calls\|ms " err.txt | sort -k2 -rn 2>/dev/null | head -0
+          tail -c 6000 err.txt | cut -c1-300
           grep -a "was refused\|refused:\|failed:\|Unhandled\|LeastIota\|lemma lean-iota-Acc\|Elapsed\|Maximum resident" err.txt | cut -c1-900 | head -40
           if grep -q "lean-ty-Nat.sqrt_le\|Nat.sqrt_le \$p" part.mm 2>/dev/null; then ./metamath "read part.mm" "verify proof *" "exit" | tail -3; fi
