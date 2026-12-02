@@ -2465,7 +2465,7 @@ public sealed partial class Model
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
-            case Const when NatNeutral && _natStuck:
+            case Const when NatNeutral && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
                 Debug("NatEqStep: stuck, left neutral");
                 return null;
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
