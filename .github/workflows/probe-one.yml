@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: claude/funext-prop
+          ref: claude/acc-least
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -23,13 +23,15 @@ jobs:
           run-id: 46341741405
           github-token: ${{ github.token }}
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
-      - name: theorem funext.{0,1}
+      - name: theorem Nat.sqrt_le
         env:
           TENET_DEBUG: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
           curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
-          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'funext.{0,1}' > out.txt 2> err.txt || true
+          /usr/bin/time -v dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'Nat.sqrt_le' > out.txt 2> err.txt || true
           cut -c1-400 out.txt
-          grep -a "FunctionsEqual\|was refused\|refused:" err.txt | cut -c1-700 | head -40
+          grep -a "was refused\|refused:\|failed:\|Unhandled\|LeastIota\|lemma lean-iota-Acc\|Elapsed\|Maximum resident" err.txt | cut -c1-900 | head -40
+          if grep -q "lean-ty-Nat.sqrt_le\|Nat.sqrt_le \$p" part.mm 2>/dev/null; then ./metamath "read part.mm" "verify proof *" "exit" | tail -3; fi
