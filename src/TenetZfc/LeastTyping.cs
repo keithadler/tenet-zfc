@@ -54,6 +54,29 @@ public sealed partial class Model
                 }
             }
         }
+        // The packed argument's projections, ( 1st ` <. P , X >. ) and ( 2nd ` <. P , X >. ), everywhere in the text,
+        // binders' domains included, wherever P and X are known to be sets (op1stg, op2ndg, by congruence).
+        foreach (string x in PairSeconds(pr.Parse("class", Rhs(eqStep).Split(' '))!, p).Distinct().ToList())
+        {
+            Proof? pIn = Hyp(ph, $"{p} e. _V") ?? TryExists(ph, p);
+            Proof? xIn = _known.TryGetValue((ph, x), out Proof kx) ? kx : TryExists(ph, x);
+            if (pIn is not Proof pi || xIn is not Proof xi)
+            {
+                continue;
+            }
+            foreach ((string proj, string label, string value) in new[] { ("1st", "op1stg", p), ("2nd", "op2ndg", x) })
+            {
+                string term = $" ( {proj} ` <. {p} , {x} >. ) ";
+                string text = $" {Rhs(eqStep)} ";
+                if (!text.Contains(term, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                Proof e1 = _d.Syl(_d.Jca(pi, xi), pr.Apply(label, S(("A", p), ("B", x), ("V", "_V"), ("W", "_V"))));
+                string ctxText = text.Replace(term, " Z ", StringComparison.Ordinal).Trim();
+                eqStep = _d.Trans(eqStep, _d.Congruence("class", ctxText, "Z", e1));
+            }
+        }
         if (Simp(ph, Rhs(eqStep)) is Proof sp)
         {
             eqStep = _d.Trans(eqStep, sp);
@@ -70,6 +93,19 @@ public sealed partial class Model
             eqStep = _d.Trans(eqStep, pr.Apply("uneq1d", S(("ph", ph), ("A", left), ("B", set), ("C", parts)), AlphaIn(ph, left, set)));
         }
         return (eqStep, parts);
+    }
+
+    /// <summary>( ph -> x e. _V ), or null when the translator can't show it.</summary>
+    private Proof? TryExists(string ph, string x)
+    {
+        try
+        {
+            return Exists(ph, x);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
     }
 
     /// <summary>The second components of every pair &lt;. p , X &gt;. in a class's syntax tree.</summary>
