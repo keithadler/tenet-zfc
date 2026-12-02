@@ -51,13 +51,16 @@ public sealed partial class TheoremTranslator
         int[]? levels = null;
         // least-inv:I.{levels}: the least set's inversion for an inductive defined as a least fixed point (#48 step 2,
         // LeastInversion.cs), on its own, so that it can be checked before the steps that use it.
-        if (given.StartsWith("least-inv:", StringComparison.Ordinal))
+        // least-fr:I.{levels}: its recursor's relation is well-founded on it (#48 step 3, LeastWellFounded.cs).
+        if (given.StartsWith("least-inv:", StringComparison.Ordinal) || given.StartsWith("least-fr:", StringComparison.Ordinal))
         {
-            var li = System.Text.RegularExpressions.Regex.Match(given["least-inv:".Length..], @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
-            string iname = li.Success ? li.Groups[1].Value : given["least-inv:".Length..];
+            string rest = given[(given.IndexOf(':') + 1)..];
+            var li = System.Text.RegularExpressions.Regex.Match(rest, @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
+            string iname = li.Success ? li.Groups[1].Value : rest;
             int[]? ilv = li.Success ? li.Groups[2].Value.Split(',').Select(int.Parse).ToArray() : null;
             ConstInfo ic = _mono.Source.All.FirstOrDefault(x => $"{x.Name}" == iname) ?? throw new Model.Refused($"{iname} is not in the export");
-            return _model.LeastInversionLemma(Instance(ic.Name, ilv));
+            Name inst = Instance(ic.Name, ilv);
+            return given.StartsWith("least-fr:", StringComparison.Ordinal) ? _model.LeastFrLemma(inst) : _model.LeastInversionLemma(inst);
         }
         if (given.StartsWith("lean-ty-", StringComparison.Ordinal))
         {
