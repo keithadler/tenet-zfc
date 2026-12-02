@@ -200,15 +200,7 @@ public sealed partial class Model
             }
         }
         var internals = used.Where(v => !inStmt.Contains(v)).ToList();
-        // A letter can also occur only bound inside a cited definition's text, ( w e. _V |-> … ), with no float of its
-        // own in the proof: the shared subproofs' conclusions show it (#48's least-set inversion moved a variable onto
-        // such a w, and cbvralvw then refused).
-        var seen = new HashSet<string>(used);
-        foreach (int id in pr.Database.Shared.Reachable(p.Proof))
-        {
-            seen.UnionWith(pr.Database.Shared.Proves(id).Symbols);
-        }
-        var free = Enumerable.Reverse(QuantLetters).Where(v => !seen.Contains(v) && !inStmt.Contains(v)).ToList();
+        var free = Enumerable.Reverse(QuantLetters).Where(v => !used.Contains(v) && !inStmt.Contains(v)).ToList();
         var map = new Dictionary<string, string>();
         var vars = new Dictionary<string, string>();
         foreach (string v in internals)
