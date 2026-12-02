@@ -49,6 +49,16 @@ public sealed partial class TheoremTranslator
     {
         string name = given;
         int[]? levels = null;
+        // least-inv:I.{levels}: the least set's inversion for an inductive defined as a least fixed point (#48 step 2,
+        // LeastInversion.cs), on its own, so that it can be checked before the steps that use it.
+        if (given.StartsWith("least-inv:", StringComparison.Ordinal))
+        {
+            var li = System.Text.RegularExpressions.Regex.Match(given["least-inv:".Length..], @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
+            string iname = li.Success ? li.Groups[1].Value : given["least-inv:".Length..];
+            int[]? ilv = li.Success ? li.Groups[2].Value.Split(',').Select(int.Parse).ToArray() : null;
+            ConstInfo ic = _mono.Source.All.FirstOrDefault(x => $"{x.Name}" == iname) ?? throw new Model.Refused($"{iname} is not in the export");
+            return _model.LeastInversionLemma(Instance(ic.Name, ilv));
+        }
         if (given.StartsWith("lean-ty-", StringComparison.Ordinal))
         {
             _byLabel ??= _mono.Source.All.GroupBy(c => Model.LabelOf(c.Name)).ToDictionary(g => g.Key, g => g.First().Name);
