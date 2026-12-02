@@ -38,6 +38,21 @@ public sealed partial class Model
         if (r1 != r0)
         {
             eqStep = _d.Trans(eqStep, AlphaIn(ph, r0, r1));
+            // The set's copies inside <. P , set >. may have had their bound variables renamed too: what is known of the
+            // set's sethood holds of them (the step's projections need it; #48 step 2, the step at parts ( L )).
+            if (_known.TryGetValue((ph, set), out Proof setIn))
+            {
+                foreach (string copy in PairSeconds(pr.Parse("class", r1.Split(' '))!, p).Where(c => c != set).Distinct().ToList())
+                {
+                    try
+                    {
+                        _known[(ph, copy)] = pr.Apply("eqeltrd", S(("ph", ph), ("A", copy), ("B", set), ("C", "_V")), AlphaIn(ph, copy, set), setIn);
+                    }
+                    catch (Refused)
+                    {
+                    }
+                }
+            }
         }
         if (Simp(ph, Rhs(eqStep)) is Proof sp)
         {
@@ -55,6 +70,22 @@ public sealed partial class Model
             eqStep = _d.Trans(eqStep, pr.Apply("uneq1d", S(("ph", ph), ("A", left), ("B", set), ("C", parts)), AlphaIn(ph, left, set)));
         }
         return (eqStep, parts);
+    }
+
+    /// <summary>The second components of every pair &lt;. p , X &gt;. in a class's syntax tree.</summary>
+    private IEnumerable<string> PairSeconds(SyntaxTree n, string p)
+    {
+        if (n.Rule.Label == "cop" && pr.Render(n.Children[0]) == p)
+        {
+            yield return pr.Render(n.Children[1]);
+        }
+        foreach (SyntaxTree k in n.Children)
+        {
+            foreach (string s in PairSeconds(k, p))
+            {
+                yield return s;
+            }
+        }
     }
 
     /// <summary>
