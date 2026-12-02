@@ -228,13 +228,23 @@ public sealed partial class Model
                 throw new Refused($"a premise's leaf doesn't unfold to a proposition: {ifA}  and  {ifB}");
             }
             string inA = pr.Render(ln.Children[0]), inB = pr.Render(yn.Children[0]);
-            SyntaxTree ia = pr.Parse("wff", inA.Split(' '))!;
-            if (ia.Rule.Label != "wcel" || pr.Render(ia.Children[1]) != sa || inB != $"{pr.Render(ia.Children[0])} e. {sb}")
+            SyntaxTree ia = pr.Parse("wff", inA.Split(' '))!, ib = pr.Parse("wff", inB.Split(' '))!;
+            if (ia.Rule.Label != "wcel" || ib.Rule.Label != "wcel" || pr.Render(ia.Children[0]) != pr.Render(ib.Children[0]))
             {
                 throw new Refused($"a premise's leaf reads {inA} over one set and {inB} over the other");
             }
-            string idx = pr.Render(ia.Children[0]);
-            Proof inc = pr.Apply("sseld", S(("ph", ctx), ("A", sa), ("B", sb), ("C", idx)), sub);
+            string idx = pr.Render(ia.Children[0]), setA = pr.Render(ia.Children[1]), setB = pr.Render(ib.Children[1]);
+            // The sets the leaves read, up to the names of their bound variables (the step renames them apart).
+            Proof subAB = sub;
+            if (setA != sa)
+            {
+                subAB = pr.Apply("eqsstrd", S(("ph", ctx), ("A", setA), ("B", sa), ("C", sb)), AlphaIn(ctx, setA, sa), subAB);
+            }
+            if (setB != sb)
+            {
+                subAB = pr.Apply("sstrd", S(("ph", ctx), ("A", setA), ("B", sb), ("C", setB)), subAB, Eq2Sub(ctx, sb, setB, AlphaIn(ctx, sb, setB)));
+            }
+            Proof inc = pr.Apply("sseld", S(("ph", ctx), ("A", setA), ("B", setB), ("C", idx)), subAB);
             Proof biA = pr.Apply("bitrdi", S(("ph", ctx), ("ps", $"(/) e. {a}"), ("ch", $"(/) e. {ifA}"), ("th", inA)),
                 pr.Apply("eleq2d", S(("ph", ctx), ("A", a), ("B", ifA), ("C", "(/)")), eqA), ApplyId("lean-prop", S(("ph", inA))));
             Proof biB = pr.Apply("bitrdi", S(("ph", ctx), ("ps", $"(/) e. {b}"), ("ch", $"(/) e. {ifB}"), ("th", inB)),
