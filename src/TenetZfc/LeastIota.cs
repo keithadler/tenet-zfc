@@ -143,6 +143,18 @@ public sealed partial class Model
         {
             cur = _d.Trans(cur, simp);
         }
+        // The packed argument's projections, also under the case's maps (Projections leaves them: g binds letters).
+        cur = _d.Trans(cur, PairProjections(ph, Rhs(cur)));
+        if (Simp(ph, Rhs(cur)) is Proof simp2)
+        {
+            cur = _d.Trans(cur, simp2);
+        }
+        // The case's maps apart from the hypotheses' bound letters (mpteq2dva wants its variable out of the context).
+        string apart = RenameApart(Rhs(cur), new HashSet<string>(ph.Split(' ').Where(x => SetVars.Contains(x))));
+        if (apart != Rhs(cur))
+        {
+            cur = _d.Trans(cur, AlphaIn(ph, Rhs(cur), apart));
+        }
         Debug($"LeastIota {ctor.Name}: the case analysis at t came out as {Rhs(cur)}");
 
         // 4. Each ( g ` e⃗ ) under the maps over zs: the recursor at e⃗.
@@ -466,5 +478,44 @@ public sealed partial class Model
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// ( ctx -> X = X' ), every ( 1st ` &lt;. a , b &gt;. ) and ( 2nd ` &lt;. a , b &gt;. ) in X evaluated (op1stg, op2ndg, by
+    /// congruence), innermost first, a and b sets in ctx. For pairs of closed terms (a packed argument): the binders
+    /// they sit under don't reach into them.
+    /// </summary>
+    private Proof PairProjections(string ctx, string x)
+    {
+        Proof acc = _d.Refl(ctx, x);
+        for (int guard = 0; guard < 256; guard++)
+        {
+            string cur = Rhs(acc);
+            (string Term, string Proj, string A, string B)? found = null;
+            void Walk(SyntaxTree n)
+            {
+                foreach (SyntaxTree c in n.Children)
+                {
+                    if (found is null)
+                    {
+                        Walk(c);
+                    }
+                }
+                if (found is null && n.Rule.Label == "cfv" && pr.Render(n.Children[1]) is "1st" or "2nd" && n.Children[0].Rule.Label == "cop")
+                {
+                    SyntaxTree op = n.Children[0];
+                    found = (pr.Render(n), pr.Render(n.Children[1]), pr.Render(op.Children[0]), pr.Render(op.Children[1]));
+                }
+            }
+            Walk(pr.Parse("class", cur.Split(' '))!);
+            if (found is not (string term, string proj, string a, string b))
+            {
+                break;
+            }
+            Proof e1 = _d.Syl(_d.Jca(Exists(ctx, a), Exists(ctx, b)), pr.Apply(proj == "1st" ? "op1stg" : "op2ndg", S(("A", a), ("B", b), ("V", "_V"), ("W", "_V"))));
+            string holed = (" " + cur + " ").Replace(" " + term + " ", " Z ").Trim();
+            acc = _d.Trans(acc, _d.Congruence("class", holed, "Z", e1));
+        }
+        return acc;
     }
 }
