@@ -75,8 +75,8 @@ public sealed partial class Model
         _known[(ctx3, lw)] = lwSet;
 
         // What the step adds over L \ w is in L: parts ( L \ w ) C_ parts ( L ) C_ L.
-        (Proof eqW, string partsW) = StepAt(ctx3, steptok, p, lw, avoid);
-        (_, string partsL) = StepAt(ctx3, steptok, p, least, $"{avoid} {partsW}");
+        (Proof eqW, string partsW) = StepAt(ctx3, steptok, p, lw, avoid, renameFromAvoid: true);
+        (_, string partsL) = StepAt(ctx3, steptok, p, least, $"{avoid} {partsW}", renameFromAvoid: true);
         Proof partsLSubL = PartsOfLeastIn(ctx3, steptok, ltok, p, least, partsL, leastSet3);
         Proof difss = _d.Lift(ctx3, pr.Apply("difss", S(("A", least), ("B", w))));
         Proof mono = MonoParts(ctx3, partsW, partsL, lw, least, difss);

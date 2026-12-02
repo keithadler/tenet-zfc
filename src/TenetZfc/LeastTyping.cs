@@ -29,11 +29,17 @@ public sealed partial class Model
     /// ( ph -> ( lean.I.-step ` &lt;. P , set &gt;. ) = ( set u. parts ) ): the step at a set, its packed argument's
     /// projections evaluated. Returns the equation and the parts the step adds.
     /// </summary>
-    private (Proof Eq, string Parts) StepAt(string ph, string steptok, string p, string set, string avoid)
+    /// <param name="renameFromAvoid">Also rename the step's binders apart from avoid's letters (not only new letters
+    /// chosen outside them): for a context that mentions texts with binders of their own (#48 step 3's R).</param>
+    private (Proof Eq, string Parts) StepAt(string ph, string steptok, string p, string set, string avoid, bool renameFromAvoid = false)
     {
         Proof eqStep = UnfoldRaw(ph, steptok, $"<. {p} , {set} >.");
         var free = Conjuncts(ph).Select(c => c.Split(' ')[0]).Where(v => SetVarSet.Contains(v)).ToHashSet();
         free.UnionWith(set.Split(' ').Where(v => SetVarSet.Contains(v)));
+        if (renameFromAvoid)
+        {
+            free.UnionWith(avoid.Split(' ').Where(v => SetVarSet.Contains(v)));
+        }
         string r0 = Rhs(eqStep), r1 = RenameApart(r0, free, ph, avoid);
         if (r1 != r0)
         {
