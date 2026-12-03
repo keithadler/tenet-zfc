@@ -136,7 +136,7 @@ public sealed partial class Model
             {
                 sub.TryAdd(fh.Var!, fh.Var!);
             }
-            Proof iotaI = pr.Apply(iotaLabel, sub);
+            Proof iotaI = ApplyApart(iotaLabel, sub, ctx);
             (string ante, string iotaEq) = _d.Split(iotaI.Proves);
             var hyps = Conjuncts(ante).Reverse().ToList();
             Proof Discharge(string h)
@@ -463,7 +463,7 @@ public sealed partial class Model
             {
                 sub.TryAdd(fh.Var!, fh.Var!);
             }
-            Proof li = pr.Apply(rl, sub);
+            Proof li = ApplyApart(rl, sub, d.Ph);
             (string ante, string ss) = _d.Split(li.Proves);
             var hs = Conjuncts(ante).Reverse().ToList();
             Proof allH = hs.Skip(1).Aggregate(HypIn(d, hs[0]), (acc, h) => _d.Jca(acc, HypIn(d, h)));
@@ -585,7 +585,7 @@ public sealed partial class Model
             {
                 sub.TryAdd(fh.Var!, fh.Var!);
             }
-            Proof lSubQ = _d.Syl(all, pr.Apply(rl, sub));
+            Proof lSubQ = _d.Syl(all, ApplyApart(rl, sub, d.Ph));
             SyntaxTree sn = pr.Parse("wff", _d.Split(lSubQ.Proves).X.Split(' '))!;
             var sv = sn.Rule.Hyps.Where(h => h.Kind == 'f').Select(h => h.Var!).ToList();
             string least = pr.Render(sn.Children[sv.IndexOf("A")]), q = pr.Render(sn.Children[sv.IndexOf("B")]);
@@ -645,5 +645,29 @@ public sealed partial class Model
         string label = $"lean-ind-{LabelOf(iname)}";
         EmitLemma(label, $"Induction on {iname}: its recursor at a motive into Prop (a least fixed point, #48).", p);
         return (label, tyText);
+    }
+
+    /// <summary>
+    /// A lemma cited with its class variables substituted, through an alpha-variant of it (VariantLemma) when a
+    /// substituted text's set variable is one the lemma binds, which the substitution would capture (as InstLemma).
+    /// </summary>
+    private Proof ApplyApart(string label, Dictionary<string, string> sub, string avoidText)
+    {
+        (string ante, string concl) = _d.Split(pr.Database[label].Expr);
+        var bound = BoundIn(ante);
+        bound.UnionWith(BoundIn(concl));
+        var given = sub.Where(kv => kv.Key != kv.Value).SelectMany(kv => kv.Value.Split(' ')).Where(v => SetVars.Contains(v)).ToHashSet();
+        var clash = given.Where(bound.Contains).ToHashSet();
+        if (clash.Count == 0)
+        {
+            return pr.Apply(label, sub);
+        }
+        string variant = VariantLemma(label, clash, $"{string.Join(' ', sub.Values)} {avoidText}");
+        var sub2 = pr.Database[variant].Hyps.Where(h => h.Kind == 'f').ToDictionary(h => h.Var!, h => h.Var!);
+        foreach (var kv in sub.Where(kv => kv.Key != kv.Value && sub2.ContainsKey(kv.Key)))
+        {
+            sub2[kv.Key] = kv.Value;
+        }
+        return pr.Apply(variant, sub2);
     }
 }
