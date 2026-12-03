@@ -290,8 +290,15 @@ public sealed partial class Model
         {
             return _d.Refl(ctx, a);
         }
-        (Proof za, string a1) = ZeroApps(ctx, a);
-        (Proof zb, string b1) = ZeroApps(ctx, b);
+        (Proof za0, string a0) = ZeroApps(ctx, a);
+        (Proof zb0, string b0) = ZeroApps(ctx, b);
+        // The packed argument's projections too (Simp leaves those under binders).
+        Proof za = _d.Trans(za0, PairProjections(ctx, a0)), zb = _d.Trans(zb0, PairProjections(ctx, b0));
+        string a1 = Rhs(za), b1 = Rhs(zb);
+        if (a1 == b1)
+        {
+            return _d.Trans(za, _d.Symm(zb));
+        }
         Proof sa = Simp(ctx, a1) is Proof s1 ? _d.Trans(za, s1) : za;
         Proof sb = Simp(ctx, b1) is Proof s2 ? _d.Trans(zb, s2) : zb;
         return _d.Trans(_d.Trans(sa, AlphaIn(ctx, Rhs(sa), Rhs(sb))), _d.Symm(sb));

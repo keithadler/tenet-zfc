@@ -325,12 +325,7 @@ public sealed partial class Model
             Proof zIn = Hyp(ctx, $"{z} e. {zdom}")!.Value;
             if (zdom != dom)
             {
-                Proof eqd = Simp(ctx, zdom) is Proof sd ? sd : _d.Refl(ctx, zdom);
-                if (Rhs(eqd) != dom)
-                {
-                    eqd = _d.Trans(eqd, AlphaIn(ctx, Rhs(eqd), dom));
-                }
-                zIn = pr.Apply("eleqtrd", S(("ph", ctx), ("A", z), ("B", zdom), ("C", dom)), zIn, eqd);
+                zIn = pr.Apply("eleqtrd", S(("ph", ctx), ("A", z), ("B", zdom), ("C", dom)), zIn, TextEq(ctx, zdom, dom));
             }
             string bodyZ = SubstFree(body, x, z);
             Proof rsp = pr.Apply("rspcv", S(("x", x), ("A", z), ("B", dom), ("ph", body), ("ps", bodyZ)), SubstEq("wff", body, x, z));
