@@ -149,12 +149,6 @@ public sealed partial class Model
         {
             cur = _d.Trans(cur, simp2);
         }
-        // The case's maps apart from the hypotheses' bound letters (mpteq2dva wants its variable out of the context).
-        string apart = RenameApart(Rhs(cur), new HashSet<string>(ph.Split(' ').Where(x => SetVars.Contains(x))));
-        if (apart != Rhs(cur))
-        {
-            cur = _d.Trans(cur, AlphaIn(ph, Rhs(cur), apart));
-        }
         Debug($"LeastIota {ctor.Name}: the case analysis at t came out as {Rhs(cur)}");
 
         // 4. Each ( g ` e⃗ ) under the maps over zs: the recursor at e⃗.
@@ -175,7 +169,13 @@ public sealed partial class Model
                 string x = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), bd = pr.Render(n.Children[2]);
                 if (ctx.Split(' ').Contains(x))
                 {
-                    throw new Refused($"LeastIota: a map's variable {x} occurs in its context");
+                    // mpteq2dva wants the map's variable out of the context: rename this map's alone (g, closed, has
+                    // binders of its own that must stay as they are for the rewrite to find it).
+                    string x2 = FreshFor(ctx, text);
+                    string map2 = $"( {x2} e. {dom} |-> {SubstFree(bd, x, x2)} )";
+                    Proof ren = AlphaIn(ctx, text, map2);
+                    Proof rest = Rewrite(ctx, map2, zs);
+                    return _d.Trans(ren, rest);
                 }
                 string c2 = $"( {ctx} /\\ {x} e. {dom} )";
                 Proof inner = Rewrite(c2, bd, zs.Append((x, dom)).ToList());
@@ -242,6 +242,10 @@ public sealed partial class Model
 
         Proof rewritten = Rewrite(ph, Rhs(cur), []);
         cur = _d.Trans(cur, rewritten);
+        if (Rhs(cur).Contains(" Pred ( ", StringComparison.Ordinal))
+        {
+            throw new Refused($"LeastIota: an induction hypothesis was left unrewritten: {Rhs(cur)}");
+        }
         Debug($"LeastIota {ctor.Name}: {Rhs(cur)}");
         string[] dv = DistinctFor([itok, ctok, rtok, steptok, ltok, casetok], recArgs.Concat(fields));
         return (cur.Proves, cur.Proof, [string.Join(' ', $"{dv[0]} {string.Join(' ', extraVars)}".Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct())]);
