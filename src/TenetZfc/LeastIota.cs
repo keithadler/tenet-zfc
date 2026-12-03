@@ -447,7 +447,7 @@ public sealed partial class Model
                     string bodyW = SubstFree(body, x, w);
                     Proof inner = InRel(ctx, bodyW, pair, sub, zs);
                     wIn ??= TryHyp(new PCtx { Ph = ctx }, $"{w} e. {dom}") ?? HypAlpha(new PCtx { Ph = ctx }, w, dom) ?? TextMem(new PCtx { Ph = ctx }, w, dom);
-                    Proof ss = _d.Syl(wIn.Value, pr.Apply("ssiun2s", S(("x", x), ("A", dom), ("C", w), ("D", body), ("E", bodyW)), SubstEq("class", body, x, w)));
+                    Proof ss = _d.Syl(wIn.Value, pr.Apply("ssiun2s", S(("x", x), ("A", dom), ("B", body), ("C", w), ("D", bodyW)), SubstEq("class", body, x, w)));
                     return pr.Apply("sseldd", S(("ph", ctx), ("A", bodyW), ("B", part), ("C", pair)), ss, inner);
                 }
             case "csn":
