@@ -238,7 +238,7 @@ public sealed partial class Model
                 kids[di] = dom2;
                 var hv = vars.Select(h => h.Var!).ToList();
                 string mid = string.Join(' ', na.Rule.Expr.Symbols.Select(sym => hv.IndexOf(sym) is int vi and >= 0 ? kids[vi] : sym));
-                Proof p1 = Alpha(type, a, mid) ?? throw new Refused("renaming a domain apart changed nothing");
+                Proof p1 = Alpha(type, a, mid) ?? throw new Refused($"renaming a domain apart changed nothing: {xa} / {xb} in {a}  vs  {b}");
                 Proof? p2 = Alpha(type, mid, b);
                 return p2 is Proof q ? TransT(type, p1, q) : p1;
             }
