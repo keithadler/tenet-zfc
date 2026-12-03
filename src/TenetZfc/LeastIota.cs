@@ -216,7 +216,7 @@ public sealed partial class Model
                 inL = pr.Apply("eleqtrd", S(("ph", ctx), ("A", e), ("B", least), ("C", lset)), inL, AlphaIn(ctx, least, lset));
             }
             // e R t: R's union at the fields and zs (ssiun2s, from the inside out).
-            Proof eR = RelHolds(ctx, rel, e, t0);
+            Proof eR = RelHolds(ctx, rel, e, t0, zs);
             Proof predBi = _d.Syl(_d.Jca(Exists(ctx, t0), inL), pr.Apply("elpredg", S(("X", t0), ("B", "_V"), ("Y", e), ("A", lset), ("R", rel))));
             Proof inPred = pr.Apply("mpbird", S(("ph", ctx), ("ps", $"{e} e. {pred}"), ("ch", $"{e} {rel} {t0}")), eR, predBi);
             Proof e1 = _d.Syl(inPred, pr.Apply("fvres", S(("A", e), ("B", pred), ("F", fr))));
@@ -385,19 +385,19 @@ public sealed partial class Model
     /// ( ctx -> e R t ), R = U_ o e. D … ( U_ zs { &lt;. idx , res &gt;. } u. … ): a member of one of R's singletons, found
     /// by matching &lt;. e , t &gt;. against each one's pair (binders as pattern variables), then ssiun2s from the inside out.
     /// </summary>
-    private Proof RelHolds(string ctx, string rel, string e, string t0)
+    private Proof RelHolds(string ctx, string rel, string e, string t0, List<(string Var, string Dom)> zs)
     {
         string pair = $"<. {e} , {t0} >.";
         // R's binders renamed apart from the context and the pair.
         var avoid = new HashSet<string>($"{ctx} {pair}".Split(' ').Where(x => SetVars.Contains(x)));
         string relW = RenameApart(rel, avoid);
-        Proof inW = InRel(ctx, relW, pair, new Dictionary<string, string>());
+        Proof inW = InRel(ctx, relW, pair, new Dictionary<string, string>(), zs);
         Proof inR = pr.Apply("eleqtrrd", S(("ph", ctx), ("A", pair), ("B", relW), ("C", rel)), inW, AlphaIn(ctx, rel, relW));
         return pr.Apply("sylibr", S(("ph", ctx), ("ps", $"{pair} e. {rel}"), ("ch", $"{e} {rel} {t0}")), inR, pr.Apply("df-br", S(("A", e), ("B", t0), ("R", rel))));
     }
 
     /// <summary>( ctx -> pair e. part ), the binders met so far bound to their witnesses in sub.</summary>
-    private Proof InRel(string ctx, string part, string pair, Dictionary<string, string> sub)
+    private Proof InRel(string ctx, string part, string pair, Dictionary<string, string> sub, List<(string Var, string Dom)> zs)
     {
         SyntaxTree n = pr.Parse("class", part.Split(' '))!;
         switch (n.Rule.Label)
@@ -407,12 +407,12 @@ public sealed partial class Model
                     string l = pr.Render(n.Children[0]), r = pr.Render(n.Children[1]);
                     try
                     {
-                        Proof pl = InRel(ctx, l, pair, new Dictionary<string, string>(sub));
+                        Proof pl = InRel(ctx, l, pair, new Dictionary<string, string>(sub), zs);
                         return _d.Syl(pl, pr.Apply("elun1", S(("A", pair), ("B", l), ("C", r))));
                     }
                     catch (Refused)
                     {
-                        Proof prr = InRel(ctx, r, pair, new Dictionary<string, string>(sub));
+                        Proof prr = InRel(ctx, r, pair, new Dictionary<string, string>(sub), zs);
                         return _d.Syl(prr, pr.Apply("elun2", S(("A", pair), ("B", l), ("C", r))));
                     }
                 }
@@ -420,11 +420,34 @@ public sealed partial class Model
                 {
                     string x = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), body = pr.Render(n.Children[2]);
                     // The witness: x's value read off the singleton's pair against ours.
-                    string w = Witness(body, x, pair) ?? throw new Refused($"no witness for {x} in {body} against {pair}");
+                    // The witness: x's value read off the singleton's pair against ours; or, for a binder the pair doesn't
+                    // mention (a premise's proof, hy : r y x), a variable of the context's maps over that domain.
+                    string? w = Witness(body, x, pair);
+                    Proof? wIn = null;
+                    if (w is null)
+                    {
+                        foreach (var (z, zdom) in zs)
+                        {
+                            try
+                            {
+                                Proof eq = TextEq(ctx, zdom, dom);
+                                wIn = pr.Apply("eleqtrd", S(("ph", ctx), ("A", z), ("B", zdom), ("C", dom)), Hyp(ctx, $"{z} e. {zdom}")!.Value, eq);
+                                w = z;
+                                break;
+                            }
+                            catch (Refused)
+                            {
+                            }
+                        }
+                    }
+                    if (w is null)
+                    {
+                        throw new Refused($"no witness for {x} in {body} against {pair}");
+                    }
                     string bodyW = SubstFree(body, x, w);
-                    Proof inner = InRel(ctx, bodyW, pair, sub);
-                    Proof wIn = TryHyp(new PCtx { Ph = ctx }, $"{w} e. {dom}") ?? HypAlpha(new PCtx { Ph = ctx }, w, dom) ?? TextMem(new PCtx { Ph = ctx }, w, dom);
-                    Proof ss = _d.Syl(wIn, pr.Apply("ssiun2s", S(("x", x), ("A", dom), ("C", w), ("D", body), ("E", bodyW)), SubstEq("class", body, x, w)));
+                    Proof inner = InRel(ctx, bodyW, pair, sub, zs);
+                    wIn ??= TryHyp(new PCtx { Ph = ctx }, $"{w} e. {dom}") ?? HypAlpha(new PCtx { Ph = ctx }, w, dom) ?? TextMem(new PCtx { Ph = ctx }, w, dom);
+                    Proof ss = _d.Syl(wIn.Value, pr.Apply("ssiun2s", S(("x", x), ("A", dom), ("C", w), ("D", body), ("E", bodyW)), SubstEq("class", body, x, w)));
                     return pr.Apply("sseldd", S(("ph", ctx), ("A", bodyW), ("B", part), ("C", pair)), ss, inner);
                 }
             case "csn":
