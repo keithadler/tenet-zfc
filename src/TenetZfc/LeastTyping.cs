@@ -256,7 +256,19 @@ public sealed partial class Model
         string v = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), body = pr.Render(n.Children[2]);
         if (ph.Split(' ').Contains(v))
         {
-            throw new Refused($"the step's bound variable {v} occurs in its context");
+            // A hypothesis's domain binds the same letter (a recursor's arguments, #48 step 5): rename the union's
+            // variable apart (cbviunv, through AlphaIn), here and in the target's matching union.
+            string v2 = FreshFor(ph, parts, target);
+            string parts2 = $"U_ {v2} e. {dom} {SubstFree(body, v, v2)}";
+            string target2 = target;
+            if (tn.Rule.Label == "ciun" && pr.Render(tn.Children[0]) == v && pr.Render(tn.Children[1]) == dom)
+            {
+                target2 = $"U_ {v2} e. {dom} {SubstFree(pr.Render(tn.Children[2]), v, v2)}";
+            }
+            Proof inner = PartsInAll(ph, parts2, target2);
+            Proof left = pr.Apply("eqsstrd", S(("ph", ph), ("A", parts), ("B", parts2), ("C", target2)), AlphaIn(ph, parts, parts2), inner);
+            return target2 == target ? left
+                : pr.Apply("sseqtrd", S(("ph", ph), ("A", parts), ("B", target2), ("C", target)), left, AlphaIn(ph, target2, target));
         }
         string ph2 = $"( {ph} /\\ {v} e. {dom} )";
         if (tn.Rule.Label == "ciun" && pr.Render(tn.Children[0]) == v && pr.Render(tn.Children[1]) == dom)
