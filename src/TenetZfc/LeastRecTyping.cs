@@ -451,7 +451,7 @@ public sealed partial class Model
             var others = vs.Take(nb).ToList();
             var idx = vs.Skip(nb).Take(ni).ToList();
             string maj = vs[^1];
-            (Proof eqB, _, _) = Unfold(d.Ph, rtok, vs, (i, dom) => HypIn(d, $"{vs[i]} e. {dom}"));
+            (Proof eqB, _, _) = Unfold(d.Ph, rtok, vs, (i, dom) => MemIn(d, vs[i], dom));
             string folded = Lhs(eqB);
             var sub = new Dictionary<string, string> { ["U"] = "U" };
             for (int i = 0; i < nb; i++)
@@ -474,9 +474,9 @@ public sealed partial class Model
 
             // The major premise: a member of ⟦I params e⃗⟧, so the tuple is in L, and the premise is (/).
             var ps = others.Take(np).ToList();
-            (Proof eqI, _, _) = Unfold(d.Ph, itok, ps.Concat(idx).ToList(), (i, dom) => HypIn(d, $"{ps.Concat(idx).ElementAt(i)} e. {dom}"));
+            (Proof eqI, _, _) = Unfold(d.Ph, itok, ps.Concat(idx).ToList(), (i, dom) => MemIn(d, ps.Concat(idx).ElementAt(i), dom));
             string iapp = Lhs(eqI), iff = Rhs(eqI);
-            Proof majIn = HypIn(d, $"{maj} e. {iapp}");
+            Proof majIn = MemIn(d, maj, iapp);
             Proof majIn2 = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", maj), ("B", iapp), ("C", iff)), majIn, eqI);
             EnsurePf();
             EnsurePf0();
@@ -591,9 +591,9 @@ public sealed partial class Model
             string least = pr.Render(sn.Children[sv.IndexOf("A")]), q = pr.Render(sn.Children[sv.IndexOf("B")]);
 
             // The major premise puts the index tuple in L.
-            (Proof eqI, _, _) = Unfold(d.Ph, itok, ps.Concat(idx).ToList(), (i, dom) => HypIn(d, $"{ps.Concat(idx).ElementAt(i)} e. {dom}"));
+            (Proof eqI, _, _) = Unfold(d.Ph, itok, ps.Concat(idx).ToList(), (i, dom) => MemIn(d, ps.Concat(idx).ElementAt(i), dom));
             string iapp = Lhs(eqI), iff = Rhs(eqI);
-            Proof majIn = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", maj), ("B", iapp), ("C", iff)), HypIn(d, $"{maj} e. {iapp}"), eqI);
+            Proof majIn = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", maj), ("B", iapp), ("C", iff)), MemIn(d, maj, iapp), eqI);
             Proof in2o = UnivMem(d, iff, "2o");
             Proof zeroIn = maj == "(/)" ? majIn : _d.Syl(_d.Jca(in2o, majIn), ApplyId("lean-pf", S(("A", iff), ("B", maj))));
             string cond = pr.Render(pr.Parse("class", iff.Split(' '))!.Children[0]);
@@ -621,7 +621,7 @@ public sealed partial class Model
             {
                 string dom = DomainOf(ty);
                 Proof aIn = a == "(/)" ? pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", iapp), ("C", dom)), pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", iff), ("C", iapp)), zeroIn, eqI), TextEq(d.Ph, dom, iapp))
-                    : HypIn(d, $"{a} e. {dom}");
+                    : MemIn(d, a, dom);
                 (m, ty) = ApplyText(d.Ph, m, f0, ty, a, aIn);
                 f0 = $"( {f0} ` {a} )";
             }
@@ -669,5 +669,22 @@ public sealed partial class Model
             sub2[kv.Key] = kv.Value;
         }
         return pr.Apply(variant, sub2);
+    }
+
+    /// <summary>( d.Ph -> a e. dom ): a hypothesis, up to bound names, or by the text's own membership (TextMem).</summary>
+    private Proof MemIn(PCtx d, string a, string dom)
+    {
+        if (TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom) is Proof p)
+        {
+            return p;
+        }
+        try
+        {
+            return TextMem(d, a, dom);
+        }
+        catch (Refused e)
+        {
+            throw new Refused($"no hypothesis {a} e. {dom} ({e.Message}); the context: {d.Ph}");
+        }
     }
 }
