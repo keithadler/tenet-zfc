@@ -718,7 +718,15 @@ public sealed partial class Model
         {
             // A value: a member of a proposition, which so holds.
             EnsurePf();
-            Proof isProp = UnivMem(d, ty, "2o");
+            Proof isProp;
+            try
+            {
+                isProp = UnivMem(d, ty, "2o");
+            }
+            catch (Refused)
+            {
+                isProp = ValueIn2o(d, ty);   // a motive at (/), which needn't be in its domain
+            }
             Proof holds = _d.Syl(_d.Jca(isProp, fIn), ApplyId("lean-pf", S(("A", ty), ("B", f))));
             return ty == target ? holds : pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", ty), ("C", target)), holds, TextEq(d.Ph, ty, target));
         }
@@ -747,5 +755,60 @@ public sealed partial class Model
         Proof folded = _d.Syl(all, Bi2(ApplyId("lean-prop", S(("ph", allText)))));
         string have = $"if ( {allText} , 1o , (/) )";
         return have == target ? folded : pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", have), ("C", target)), folded, TextEq(d.Ph, have, target));
+    }
+
+    /// <summary>
+    /// ( d.Ph -> ( F ` C ) e. 2o ) for F a function into 2o (its type, from the context, ( 2o ^m D )), at any C: in D,
+    /// its value (ffvelcdm); outside it, (/) (fdm, ndmfv), which is in 2o too.
+    /// </summary>
+    private Proof ValueIn2o(PCtx d, string x)
+    {
+        SyntaxTree n = pr.Parse("class", x.Split(' '))!;
+        if (n.Rule.Label != "cfv")
+        {
+            throw new Refused($"not a function's value: {x}");
+        }
+        string c = pr.Render(n.Children[0]), f = pr.Render(n.Children[1]);
+        (Proof fIn, string fty) = TypeOfText(d, f);
+        SyntaxTree tn = pr.Parse("class", fty.Split(' '))!;
+        if (tn.Rule.Label != "co" || pr.Render(tn.Children[2]) != "^m" || pr.Render(tn.Children[0]) != "2o")
+        {
+            throw new Refused($"{f} isn't a function into 2o: {fty}");
+        }
+        string dom = pr.Render(tn.Children[1]);
+        string ph = d.Ph, isF = $"{f} : {dom} --> 2o", val = $"( {f} ` {c} )";
+        Proof fmap = _d.Syl(fIn, pr.Apply("elmapi", S(("A", f), ("B", "2o"), ("C", dom))));
+        // In the domain.
+        string c1 = $"( {ph} /\\ {c} e. {dom} )";
+        Proof in1 = _d.Syl(_d.Jca(Weaken(fmap, $"{c} e. {dom}"), Hyp(c1, $"{c} e. {dom}")!.Value), pr.Apply("ffvelcdm", S(("F", f), ("A", dom), ("B", "2o"), ("C", c))));
+        Proof yes = pr.Apply("ex", S(("ph", ph), ("ps", $"{c} e. {dom}"), ("ch", $"{val} e. 2o")), in1);
+        // Outside it: (/).
+        string c2 = $"( {ph} /\\ -. {c} e. {dom} )";
+        Proof dm = _d.Syl(Weaken(fmap, $"-. {c} e. {dom}"), pr.Apply("fdm", S(("F", f), ("A", dom), ("B", "2o"))));
+        Proof notDom = pr.Apply("mtbird", S(("ph", c2), ("ps", $"{c} e. dom {f}"), ("ch", $"{c} e. {dom}")), Hyp(c2, $"-. {c} e. {dom}")!.Value,
+            pr.Apply("eleq2d", S(("ph", c2), ("A", $"dom {f}"), ("B", dom), ("C", c)), dm));
+        Proof is0 = _d.Syl(notDom, pr.Apply("ndmfv", S(("A", c), ("F", f))));
+        Proof zero2o = pr.Apply("eleqtrri", S(("A", "(/)"), ("B", "{ (/) , 1o }"), ("C", "2o")), pr.Apply("prid1", S(("A", "(/)"), ("B", "1o")), pr.Apply("0ex", S())), pr.Apply("df2o3", S()));
+        Proof in2 = pr.Apply("eqeltrd", S(("ph", c2), ("A", val), ("B", "(/)"), ("C", "2o")), is0, _d.Lift(c2, zero2o));
+        Proof no = pr.Apply("ex", S(("ph", ph), ("ps", $"-. {c} e. {dom}"), ("ch", $"{val} e. 2o")), in2);
+        return pr.Apply("pm2.61d", S(("ph", ph), ("ps", $"{c} e. {dom}"), ("ch", $"{val} e. 2o")), yes, no);
+    }
+
+    /// <summary>( d.Ph -> f e. T ) for a context variable (its hypothesis) or an application of one (ApplyText).</summary>
+    private (Proof, string) TypeOfText(PCtx d, string f)
+    {
+        string? h = Conjuncts(d.Ph).FirstOrDefault(c => c.StartsWith($"{f} e. ", StringComparison.Ordinal));
+        if (h is not null)
+        {
+            return (Hyp(d.Ph, h)!.Value, h[(f.Length + 4)..]);
+        }
+        SyntaxTree n = pr.Parse("class", f.Split(' '))!;
+        if (n.Rule.Label != "cfv")
+        {
+            throw new Refused($"no type for {f}");
+        }
+        string a = pr.Render(n.Children[0]), g = pr.Render(n.Children[1]);
+        (Proof gIn, string gty) = TypeOfText(d, g);
+        return ApplyText(d.Ph, gIn, g, gty, a, MemIn(d, a, DomainOf(gty)));
     }
 }
