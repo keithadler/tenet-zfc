@@ -678,6 +678,24 @@ public sealed partial class Model
         {
             return p;
         }
+        // A hypothesis or recorded membership of a, its domain the same up to bound names and projections.
+        var known = Conjuncts(d.Ph).Select(c => (Text: c, P: (Proof?)null)).Concat(d.Mems.Values.Select(m => (Text: _d.Split(m.P.Proves).X, P: (Proof?)m.P)));
+        foreach (var (text, mp) in known)
+        {
+            if (!text.StartsWith($"{a} e. ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            string have = text[(a.Length + 4)..];
+            try
+            {
+                Proof hp = mp ?? Hyp(d.Ph, text)!.Value;
+                return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", have), ("C", dom)), hp, TextEq(d.Ph, have, dom));
+            }
+            catch (Refused)
+            {
+            }
+        }
         try
         {
             return TextMem(d, a, dom);
