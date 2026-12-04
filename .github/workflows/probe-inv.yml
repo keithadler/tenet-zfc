@@ -37,7 +37,7 @@ jobs:
           git clone -q https://github.com/david-a-wheeler/mmverify.py mv && git -C mv checkout -q 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
           dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'WellFounded.fixF.{1,0}' > out.txt 2> err.txt || true
-          cat out.txt | cut -c1-300
+          cat out.txt | cut -c1-6000
           grep -a "refused\|Refused\|Unhandled\|Exception" err.txt | head -10 | cut -c1-4000
           grep -a "MemberOfParts\|LeastRecTy\|recty\|\[debug\] lemma lean-least" err.txt | head -5 | cut -c1-3000
           if [ -s part.mm ]; then
