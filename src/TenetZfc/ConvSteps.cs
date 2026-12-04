@@ -415,9 +415,18 @@ public sealed partial class Model
         SyntaxTree n = pr.Parse("class", ty.Split(' '))!;
         SyntaxTree m = pr.Parse("class", target.Split(' '))!;
         if (n.Rule.Label == "cixp" && m.Rule.Label == "cixp" && pr.Render(n.Children[0]) == pr.Render(m.Children[0])
-            && pr.Render(n.Children[1]) == pr.Render(m.Children[1]) && !ph.Split(' ').Contains(pr.Render(n.Children[0])))
+            && pr.Render(n.Children[1]) == pr.Render(m.Children[1]))
         {
             string z = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), b = pr.Render(n.Children[2]), c = pr.Render(m.Children[2]);
+            if (ph.Split(' ').Contains(z))
+            {
+                // ralrimiva wants the product's variable out of the context: rename it apart on both sides (cbvixpv).
+                string z2 = FreshFor(ph, ty, target);
+                string ty2 = $"X_ {z2} e. {dom} {SubstFree(b, z, z2)}", target2 = $"X_ {z2} e. {dom} {SubstFree(c, z, z2)}";
+                Proof mid = CumulateSub(ph, ty2, target2);
+                Proof left = pr.Apply("eqsstrd", S(("ph", ph), ("A", ty), ("B", ty2), ("C", target2)), AlphaIn(ph, ty, ty2), mid);
+                return pr.Apply("sseqtrd", S(("ph", ph), ("A", ty), ("B", target2), ("C", target)), left, AlphaIn(ph, target2, target));
+            }
             Proof inner = CumulateSub($"( {ph} /\\ {z} e. {dom} )", b, c);
             Proof all = pr.Apply("ralrimiva", S(("ph", ph), ("ps", $"{b} C_ {c}"), ("x", z), ("A", dom)), inner);
             return _d.Syl(all, pr.Apply("ss2ixp", S(("x", z), ("A", dom), ("B", b), ("C", c))));
