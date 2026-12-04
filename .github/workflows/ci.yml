@@ -410,8 +410,9 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" -b "$(grep -m1 -o '^ *[^ ]* \$p ' diveq.mm | awk '{print $1}')" diveq.mm)
       # Acc.rec on its least fixed point (#48 steps 2-6): the least set's inversion (L C_ parts ( L )), its recursor's
       # relation well-founded on it (R Fr L), Acc.intro's computation rule by frr2 over them, and Acc.rec typed, into
-      # Type (lean-recty: ( L i^i Q ) closed under the step) and into Prop (lean-ind, induction). On main the typing
-      # was refused ("typing a recursor with indices or several motives isn't supported yet"). On main the rule was
+      # Type (lean-recty: ( L i^i Q ) closed under the step), as lean-ty-Acc.u1.rec. (Induction, lean-ind, at a use with
+      # a motive into Prop, is exercised by WellFounded.fixF on the mathlib export, not here.) On main the typing was
+      # refused ("typing a recursor with indices or several motives isn't supported yet"). On main the rule was
       # refused ("well-founded recursion on a least fixed point; its computation rule is not in the model yet"), and the
       # other two have no entry point. All three checked by metamath-exe, mmverify.py, mmj2's definitionCheck and
       # check-axioms (no ax-groth).
@@ -421,13 +422,13 @@ jobs:
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- library tests/fixtures/acc436.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" \
             'least-inv:Acc.{1}' 'least-fr:Acc.{1}' 'iota:Acc.intro.{1}' 'Acc.rec.{0,1}' 'Acc.rec.{1,1}' | tee "$RUNNER_TEMP/acc.log"
           if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/acc.log"; then exit 1; fi
-          for l in lean-least-inv-Acc.u1 lean-least-fr-Acc.u1 lean-iota-Acc.intro.u1 lean-recty-Acc.u1 lean-ind-Acc.u1; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
+          for l in lean-least-inv-Acc.u1 lean-least-fr-Acc.u1 lean-iota-Acc.intro.u1 lean-recty-Acc.u1 lean-ty-Acc.u1.rec; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
           res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read acc.mm" "verify proof *" "exit")
           echo "$res" | tail -2
           if echo "$res" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" acc.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
-          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" --axioms-only lean-least-inv-Acc.u1 lean-least-fr-Acc.u1 lean-iota-Acc.intro.u1 lean-recty-Acc.u1 lean-ind-Acc.u1
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$out" --axioms-only lean-least-inv-Acc.u1 lean-least-fr-Acc.u1 lean-iota-Acc.intro.u1 lean-recty-Acc.u1 lean-ty-Acc.u1.rec
       # Choice in theorems (tasks2.md, Task A step 4): Classical.choice is the least element in a well-ordering W of the
       # tower's union, a parameter, so a theorem whose proof goes through it has W e. ~P ( U. ran U X. U. ran U ) and
       # W We U. ran U among its hypotheses. All four were refused on main ("… depends on Classical.choice"): choice_pick
