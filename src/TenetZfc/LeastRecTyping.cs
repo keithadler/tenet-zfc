@@ -585,7 +585,7 @@ public sealed partial class Model
             {
                 sub.TryAdd(fh.Var!, fh.Var!);
             }
-            Proof lSubQ = _d.Syl(all, ApplyApart(rl, sub, d.Ph));
+            Proof lSubQ = SylApart(all, ApplyApart(rl, sub, d.Ph));
             SyntaxTree sn = pr.Parse("wff", _d.Split(lSubQ.Proves).X.Split(' '))!;
             var sv = sn.Rule.Hyps.Where(h => h.Kind == 'f').Select(h => h.Var!).ToList();
             string least = pr.Render(sn.Children[sv.IndexOf("A")]), q = pr.Render(sn.Children[sv.IndexOf("B")]);
@@ -810,5 +810,20 @@ public sealed partial class Model
         string a = pr.Render(n.Children[0]), g = pr.Render(n.Children[1]);
         (Proof gIn, string gty) = TypeOfText(d, g);
         return ApplyText(d.Ph, gIn, g, gty, a, MemIn(d, a, DomainOf(gty)));
+    }
+
+    /// <summary>
+    /// syl from ( ph -> A ) and ( A' -> B ), A' an alpha-variant of A (a lemma cited through VariantLemma, its
+    /// hypotheses' binders renamed).
+    /// </summary>
+    private Proof SylApart(Proof all, Proof lemma)
+    {
+        string have = _d.Split(all.Proves).X, want = _d.Split(lemma.Proves).H;
+        if (have != want)
+        {
+            Proof bi = pr.Apply("mptru", S(("ph", $"( {have} <-> {want} )")), Alpha("wff", have, want) ?? throw new Refused($"not alpha-equivalent: {have}  vs  {want}"));
+            all = pr.Apply("sylib", S(("ph", _d.Split(all.Proves).H), ("ps", have), ("ch", want)), all, bi);
+        }
+        return _d.Syl(all, lemma);
     }
 }
