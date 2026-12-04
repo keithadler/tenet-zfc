@@ -674,7 +674,7 @@ public sealed partial class Model
     /// <summary>( d.Ph -> a e. dom ): a hypothesis, up to bound names, or by the text's own membership (TextMem).</summary>
     private Proof MemIn(PCtx d, string a, string dom)
     {
-        if (TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom) is Proof p)
+        if ((TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom)) is Proof p)
         {
             return p;
         }
