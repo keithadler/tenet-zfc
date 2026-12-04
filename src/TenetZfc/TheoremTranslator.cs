@@ -2250,11 +2250,39 @@ public sealed partial class Model
     private readonly Dictionary<(string Binders, string A, string B), Proof> _closedConv = new();
     private readonly HashSet<(string Binders, string A, string B)> _closedConvFailed = new();
 
+    /// <summary>How cheap a step at e's head is: 2 for β, let, a projection or a recursor; 1 for a casesOn or a
+    /// matcher (auxiliary definitions that only case on a value); 0 for any other definition, or nothing.</summary>
+    private int CheapHead(Expr e)
+    {
+        Expr head = Ops.Spine(e, out List<Expr> args);
+        switch (head)
+        {
+            case Binder { IsPi: false } when args.Count > 0:
+            case Let:
+            case Proj:
+                return 2;
+            case Const k when env.Find(k.Name) is { Kind: ConstKind.Recursor }:
+                return 2;
+            case Const k:
+                string name = $"{k.Name}";
+                return name.EndsWith(".casesOn", StringComparison.Ordinal) || name.Contains(".match_", StringComparison.Ordinal)
+                    || System.Text.RegularExpressions.Regex.IsMatch(name, @"\.casesOn\.\{|\.match_\d+(\.\{|$)") ? 1 : 0;
+        }
+        return 0;
+    }
+
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
     {
         if (TryCongr(c, a, b) is Proof cong)
         {
             return cong;
+        }
+        // Cheap steps first (as Lean's lazy delta reduction): a side that is a β-redex, a let, a projection, a recursor
+        // or a casesOn/matcher steps before the other side's definitions unfold. Nat.bitwise's termination proof:
+        // x / 2 against ( fun v => PSigma.casesOn v … ) ( PSigma.mk ( x / 2 ) … ) unfolded Nat.div instead.
+        if (CheapHead(b) > CheapHead(a) && ConvStep(c, b) is (Expr bc, Proof pbc))
+        {
+            return _d.Trans(Conv(c, a, bc), _d.Symm(pbc));
         }
         if (ConvStep(c, a) is (Expr a2, Proof pa))
         {
