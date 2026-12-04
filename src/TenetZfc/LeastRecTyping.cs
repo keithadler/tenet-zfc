@@ -502,8 +502,11 @@ public sealed partial class Model
             string recT = pr.Render(pn.Children[0]), motT = pr.Render(pn.Children[1]);
             Proof eqR = PairProjections(d.Ph, recT), eqM = PairProjections(d.Ph, motT);
             // The major premise is (/): the folded recursor and the target, at (/).
-            Proof eqF = _d.Congruence("class", SubstLast(folded, maj, "Z"), "Z", majIs0);   // folded = rec … (/)
-            Proof eqT = _d.Congruence("class", SubstLast(target, maj, "Z"), "Z", majIs0);
+            // The major premise is (/) (a proof may already be written (/) in the target, which then doesn't mention it).
+            Proof AtZero(string text) => text.Split(' ').Contains(maj)
+                ? _d.Congruence("class", SubstLast(text, maj, "Z"), "Z", majIs0) : _d.Refl(d.Ph, text);
+            Proof eqF = AtZero(folded);   // folded = rec … (/)
+            Proof eqT = AtZero(target);
             Proof e1 = _d.Trans(_d.Trans(eqF, TextEq(d.Ph, Rhs(eqF), Rhs(eqR))), _d.Symm(eqR));
             Proof e2 = _d.Trans(_d.Trans(eqT, TextEq(d.Ph, Rhs(eqT), Rhs(eqM))), _d.Symm(eqM));
             Proof bi2 = pr.Apply("eleq12d", S(("ph", d.Ph), ("A", folded), ("B", Lhs(eqR)), ("C", target), ("D", Lhs(eqM))), e1, e2);
@@ -635,7 +638,7 @@ public sealed partial class Model
             string want = TrIn(d, body);
             if (want != mt)
             {
-                Proof eqW = maj == "(/)" ? TextEq(d.Ph, mt, want)
+                Proof eqW = maj == "(/)" || !want.Split(' ').Contains(maj) ? TextEq(d.Ph, mt, want)
                     : _d.Trans(TextEq(d.Ph, mt, SubstLast(want, maj, "(/)")), _d.Symm(_d.Congruence("class", SubstLast(want, maj, "Z"), "Z",
                         _d.Syl(_d.Jca(in2o, majIn), pr.Apply("lean-pf0", S(("A", iff), ("B", maj)))))));
                 r = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", mt), ("C", want)), r, eqW);
