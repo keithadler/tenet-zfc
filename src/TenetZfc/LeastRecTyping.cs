@@ -687,4 +687,47 @@ public sealed partial class Model
             throw new Refused($"no hypothesis {a} e. {dom} ({e.Message}); the context: {d.Ph}");
         }
     }
+
+    /// <summary>
+    /// ( d.Ph -> (/) e. target ) from ( d.Ph -> f e. ty ), ty a dependent product X_ y e. A … into propositions and
+    /// target the proposition ⟦∀ y …, …⟧ it is the data of: at every point f's value is a member of a proposition, so
+    /// it holds (lean-pf), and lean-prop folds each quantifier back.
+    /// </summary>
+    private Proof PropFromFn(PCtx d, string f, string ty, Proof fIn, string target, string motive)
+    {
+        SyntaxTree n = pr.Parse("class", ty.Split(' '))!;
+        if (n.Rule.Label != "cixp")
+        {
+            // A value: a member of a proposition, which so holds.
+            EnsurePf();
+            Proof isProp = UnivMem(d, ty, "2o");
+            Proof holds = _d.Syl(_d.Jca(isProp, fIn), ApplyId("lean-pf", S(("A", ty), ("B", f))));
+            return ty == target ? holds : pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", ty), ("C", target)), holds, TextEq(d.Ph, ty, target));
+        }
+        SyntaxTree tn = pr.Parse("class", target.Split(' '))!;
+        if (tn.Rule.Label != "cif" || tn.Children[0].Rule.Label != "wral")
+        {
+            throw new Refused($"PropFromFn: {target} isn't a universally quantified proposition (for {ty})");
+        }
+        SyntaxTree ral = tn.Children[0];
+        string tx = pr.Render(ral.Children[1]), tbody = pr.Render(ral.Children[0]);
+        string dom = pr.Render(n.Children[1]);
+        string y = FreshFor(d.Ph, f, ty, target);
+        string body = SubstFree(pr.Render(n.Children[2]), pr.Render(n.Children[0]), y);
+        PCtx e = EnterText(d, y, dom);
+        Proof fIn2 = Weaken(fIn, $"{y} e. {dom}");
+        (Proof fy, string tyY) = ApplyText(e.Ph, fIn2, f, ty, y, Hyp(e.Ph, $"{y} e. {dom}")!.Value);
+        string tb = SubstFree(tbody, tx, y);
+        if (!tb.StartsWith("(/) e. ", StringComparison.Ordinal))
+        {
+            throw new Refused($"PropFromFn: {tbody} isn't a proposition held");
+        }
+        Proof inner = PropFromFn(e, $"( {f} ` {y} )", tyY, fy, tb[7..], motive);
+        Proof all = pr.Apply("ralrimiva", S(("ph", d.Ph), ("ps", tb), ("x", y), ("A", dom)), inner);
+        string allText = $"A. {y} e. {dom} {tb}";
+        EnsureTowerLemmas();
+        Proof folded = _d.Syl(all, Bi2(ApplyId("lean-prop", S(("ph", allText)))));
+        string have = $"if ( {allText} , 1o , (/) )";
+        return have == target ? folded : pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", have), ("C", target)), folded, TextEq(d.Ph, have, target));
+    }
 }

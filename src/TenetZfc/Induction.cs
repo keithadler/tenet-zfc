@@ -277,6 +277,12 @@ public sealed partial class Model
                 return dm == dom ? Hyp(e.Ph, $"{x} e. {dom}")!.Value
                     : pr.Apply("eleqtrd", S(("ph", e.Ph), ("A", x), ("B", dom), ("C", dm)), Hyp(e.Ph, $"{x} e. {dom}")!.Value, AlphaIn(e.Ph, dom, dm));
             }
+            // An induction hypothesis that is itself a function (Acc's, over y and r y x): (/) e. its proposition,
+            // since x is a function into propositions (LeastRecTyping.cs, PropFromFn).
+            if (pr.Parse("class", dom.Split(' '))!.Rule.Label == "cixp")
+            {
+                return PropFromFn(e, x, dom, Hyp(e.Ph, $"{x} e. {dom}")!.Value, dm, motive);
+            }
             // (/) e. ( M ` r ), since x e. ( M ` r ) and ( M ` r ) is a proposition.
             SyntaxTree mr = pr.Parse("class", dom.Split(' '))!;
             string r = pr.Render(mr.Children[0]);
