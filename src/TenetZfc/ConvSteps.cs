@@ -400,16 +400,43 @@ public sealed partial class Model
     /// <summary>From ( ph -> X e. ( G ^m D ) ): ( ph -> X e. ( U. ran U ^m D ) ) (mapss).</summary>
     private Proof Cumulate(string ph, string x, string ty, string target, Proof inTy)
     {
+        Proof ss = CumulateSub(ph, ty, target);
+        Proof imp = pr.Apply("sseld", S(("ph", ph), ("A", ty), ("B", target), ("C", x)), ss);
+        return pr.Apply("mpd", S(("ph", ph), ("ps", $"{x} e. {ty}"), ("ch", $"{x} e. {target}")), inTy, imp);
+    }
+
+    /// <summary>
+    /// ( ph -> ty C_ target ): a function type into a smaller universe is in the same one into U. ran U (mapss), also
+    /// pointwise under a dependent product over the same domain (ss2ixp), as a motive into Prop over a proposition's
+    /// indices is (Acc.rec's, #48).
+    /// </summary>
+    private Proof CumulateSub(string ph, string ty, string target)
+    {
         SyntaxTree n = pr.Parse("class", ty.Split(' '))!;
         SyntaxTree m = pr.Parse("class", target.Split(' '))!;
+        if (n.Rule.Label == "cixp" && m.Rule.Label == "cixp" && pr.Render(n.Children[0]) == pr.Render(m.Children[0])
+            && pr.Render(n.Children[1]) == pr.Render(m.Children[1]))
+        {
+            string z = pr.Render(n.Children[0]), dom = pr.Render(n.Children[1]), b = pr.Render(n.Children[2]), c = pr.Render(m.Children[2]);
+            if (ph.Split(' ').Contains(z))
+            {
+                // ralrimiva wants the product's variable out of the context: rename it apart on both sides (cbvixpv).
+                string z2 = FreshFor(ph, ty, target);
+                string ty2 = $"X_ {z2} e. {dom} {SubstFree(b, z, z2)}", target2 = $"X_ {z2} e. {dom} {SubstFree(c, z, z2)}";
+                Proof mid = CumulateSub(ph, ty2, target2);
+                Proof left = pr.Apply("eqsstrd", S(("ph", ph), ("A", ty), ("B", ty2), ("C", target2)), AlphaIn(ph, ty, ty2), mid);
+                return pr.Apply("sseqtrd", S(("ph", ph), ("A", ty), ("B", target2), ("C", target)), left, AlphaIn(ph, target2, target));
+            }
+            Proof inner = CumulateSub($"( {ph} /\\ {z} e. {dom} )", b, c);
+            Proof all = pr.Apply("ralrimiva", S(("ph", ph), ("ps", $"{b} C_ {c}"), ("x", z), ("A", dom)), inner);
+            return _d.Syl(all, pr.Apply("ss2ixp", S(("x", z), ("A", dom), ("B", b), ("C", c))));
+        }
         if (n.Rule.Label != "co" || m.Rule.Label != "co" || pr.Render(n.Children[2]) != "^m" || pr.Render(m.Children[2]) != "^m"
             || pr.Render(n.Children[1]) != pr.Render(m.Children[1]) || pr.Render(m.Children[0]) != "U. ran U")
         {
             throw new Refused($"no cumulativity from {ty} to {target}");
         }
         string g = pr.Render(n.Children[0]), d = pr.Render(n.Children[1]);
-        Proof ss = _d.Syl(_d.Jca(Exists(ph, "U. ran U"), SubOmega(ph, g)), pr.Apply("mapss", S(("A", g), ("B", "U. ran U"), ("C", d), ("V", "_V"))));
-        Proof imp = pr.Apply("sseld", S(("ph", ph), ("A", ty), ("B", target), ("C", x)), ss);
-        return pr.Apply("mpd", S(("ph", ph), ("ps", $"{x} e. {ty}"), ("ch", $"{x} e. {target}")), inTy, imp);
+        return _d.Syl(_d.Jca(Exists(ph, "U. ran U"), SubOmega(ph, g)), pr.Apply("mapss", S(("A", g), ("B", "U. ran U"), ("C", d), ("V", "_V"))));
     }
 }
