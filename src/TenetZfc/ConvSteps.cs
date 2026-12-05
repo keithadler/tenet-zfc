@@ -515,11 +515,18 @@ public sealed partial class Model
             return _d.Syl(all, pr.Apply("ss2ixp", S(("x", z), ("A", dom), ("B", b), ("C", c))));
         }
         if (n.Rule.Label != "co" || m.Rule.Label != "co" || pr.Render(n.Children[2]) != "^m" || pr.Render(m.Children[2]) != "^m"
-            || pr.Render(n.Children[1]) != pr.Render(m.Children[1]) || pr.Render(m.Children[0]) != "U. ran U")
+            || pr.Render(m.Children[0]) != "U. ran U")
         {
             throw new Refused($"no cumulativity from {ty} to {target}");
         }
         string g = pr.Render(n.Children[0]), d = pr.Render(n.Children[1]);
+        if (pr.Render(m.Children[1]) != d)
+        {
+            // The same domain up to bound names (PSigma's family, ( w e. Nat |-> Nat ) against ( t e. Nat |-> Nat )).
+            string target2 = $"( U. ran U ^m {d} )";
+            Proof eqD = AlphaIn(ph, target2, target);
+            return pr.Apply("sseqtrd", S(("ph", ph), ("A", ty), ("B", target2), ("C", target)), CumulateSub(ph, ty, target2), eqD);
+        }
         return _d.Syl(_d.Jca(Exists(ph, "U. ran U"), SubOmega(ph, g)), pr.Apply("mapss", S(("A", g), ("B", "U. ran U"), ("C", d), ("V", "_V"))));
     }
 }
