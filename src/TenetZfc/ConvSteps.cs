@@ -98,6 +98,10 @@ public sealed partial class Model
         }
         if (Ops.Spine(maj, out List<Expr> margs) is not Const ck || env.Find(ck.Name) is not { Kind: ConstKind.Constructor } cci)
         {
+            if (Debugging)
+            {
+                Debug($"IotaStep: {head.Name}'s major premise isn't a constructor: {(Ops.Spine(maj, out _) is Const mh ? $"{mh.Name}" : maj.GetType().Name)}");
+            }
             return null;
         }
         ConstInfo ind = env.Find(cci.Induct!)!;
