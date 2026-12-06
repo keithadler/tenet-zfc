@@ -36,10 +36,10 @@ jobs:
           git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           git clone -q https://github.com/david-a-wheeler/mmverify.py mv && git -C mv checkout -q 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
           gunzip -c "$RUNNER_TEMP/export/headline.ndjson.gz" > headline.ndjson
-          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm '_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary._proof_1' > out.txt 2> err.txt || true
+          dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'Lean.Omega.Constraint.isImpossible._sparseCasesOn_1.{1,0}' > out.txt 2> err.txt || true
           cat out.txt | cut -c1-6000
           grep -a "refused\|Refused\|Unhandled\|Exception" err.txt | head -10 | cut -c1-4000
-          grep -a "TryCongr\|neutral\|can.t\|refused\|Refused\|iota\|PSigma" err.txt | grep -v "^\[debug\] typing" | head -300 | cut -c1-700
+          grep -a "IotaStep\|TryCongr\|neutral failed\|can.t\|refused\|Refused\|arith-unfold" err.txt | grep -v "^\[debug\] typing" | head -300 | cut -c1-700
           if [ -s part.mm ]; then
             grep -o "lean-(recty|ty)-[^ ]* \$p .\{0,300\}" part.mm | head -2
             ./metamath "read part.mm" "verify proof *" "exit" | tail -3
