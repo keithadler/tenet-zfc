@@ -39,7 +39,7 @@ jobs:
           dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" library headline.ndjson set.mm part.mm 'Lean.Omega.Constraint.isImpossible._sparseCasesOn_1.{1,0}' > out.txt 2> err.txt || true
           cat out.txt | cut -c1-6000
           grep -a "refused\|Refused\|Unhandled\|Exception" err.txt | head -10 | cut -c1-4000
-          grep -a "IotaStep\|TryCongr\|neutral failed\|can.t\|refused\|Refused\|arith-unfold" err.txt | grep -v "^\[debug\] typing" | head -300 | cut -c1-700
+          grep -a "ToCtor\|IotaStep: Acc\|neutral failed\|refused\|arith-unfold\|conv #.*\(land\|beq\)" err.txt | grep -v "^\[debug\] typing" | head -300 | cut -c1-700
           if [ -s part.mm ]; then
             grep -o "lean-(recty|ty)-[^ ]* \$p .\{0,300\}" part.mm | head -2
             ./metamath "read part.mm" "verify proof *" "exit" | tail -3
