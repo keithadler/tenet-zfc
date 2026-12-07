@@ -2545,7 +2545,8 @@ public sealed partial class Model
                 return null;
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {
-                    if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt")
+                    if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt"
+                        or "Nat.land" or "Nat.bitwise" or "Nat.bitwise._unary" or "Nat.shiftRight" or "WellFounded.fix" or "WellFounded.fixF")
                     {
                         // The numeral fast path's question (docs/mathlib.md): are the arguments numerals when these unfold?
                         static string Shape(Expr x) => x is NatLit ? "lit" : Ops.Spine(x, out _) is Const hc ? $"{hc.Name}" : x.HasFVar ? "var" : x.GetType().Name;
