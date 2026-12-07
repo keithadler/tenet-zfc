@@ -111,6 +111,11 @@ public sealed partial class Model
             (w, pw) = (ctor, _d.Trans(pw, pl));
         }
         Expr head = Ops.Spine(w, out List<Expr> wargs);
+        if (Debugging && !(head is Const { Name: var hn } && $"{hn}" is "Nat.zero" or "Nat.succ"))
+        {
+            string kind = head is Const hc2 && env.Find(hc2.Name) is ConstInfo hci ? $"{hci.Kind}{(hci.Value ?? hci.OpaqueValue) is null ? " (no value)" : ""}" : head.GetType().Name;
+            Debug($"ToCtor: stuck at {(head is Const hc ? $"{hc.Name}" : head.GetType().Name)} [{kind}] from {(Ops.Spine(x, out _) is Const xc ? $"{xc.Name}" : x.GetType().Name)}");
+        }
         if (head is not Const hk || hk.Levels.Length != 0)
         {
             return null;
