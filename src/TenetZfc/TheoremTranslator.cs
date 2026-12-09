@@ -2328,6 +2328,10 @@ public sealed partial class Model
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
     {
+        if (Ops.Spine(a, out List<Expr> dxa) is Const dca && $"{dca.Name}" == "HDiv.hDiv")
+        {
+            Debug($"UNCACHED a=HDiv args={dxa.Count} b-head={Ops.Spine(b, out List<Expr> dxb).GetType().Name}:{(Ops.Spine(b, out _) is Const dcb ? $"{dcb.Name}" : "-")} bargs={dxb.Count}");
+        }
         if (TryCongr(c, a, b) is Proof cong)
         {
             return cong;
@@ -2519,6 +2523,10 @@ public sealed partial class Model
             (FVar p, FVar q) => p.Id == q.Id,
             _ => false,
         };
+        if (ha is Const dba && hb is Const dbb && $"{dba.Name}" == "HDiv.hDiv")
+        {
+            Debug($"CONGRDBG same={same} names={dba.Name}/{dbb.Name} ref={ReferenceEquals(dba.Name, dbb.Name)} counts={xs.Count}/{ys.Count}");
+        }
         if (!same || xs.Count != ys.Count || xs.Count == 0)
         {
             return null;
