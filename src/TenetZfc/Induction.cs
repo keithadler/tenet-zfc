@@ -213,6 +213,72 @@ public sealed partial class Model
         return (label, tyText);
     }
 
+    /// <summary>
+    /// The recursor of a one-constructor proposition with indices (Eq) at a motive into data (cast, Eq.mpr, ▸ on a
+    /// value): ( d.Ph -> body e. target ), under the recursor's binders. The recursor's value is its minor premise,
+    /// which is in the motive at the constructor's indices. The major premise has a member, so it holds (lean-pf),
+    /// so its condition does: equalities between the indices and the constructor's (b = a for Eq), which rewrite the
+    /// motive at the indices, the target, to the minor premise's type. (tasks2.md item 2.)
+    /// </summary>
+    private Proof SubstRecTyping(PCtx d, string body, string target, ConstInfo rec, ConstInfo ind)
+    {
+        EnsureTowerLemmas();
+        int np = ind.NumParams, ni = ind.NumIndices, nb = np + rec.NumMotives + rec.NumMinors;
+        string itok = Token(ind.Name)!;
+        var vs = d.Binders.TakeLast(nb + ni + 1).ToList();
+        string minorVar = vs[np + rec.NumMotives], majorVar = vs[^1];
+        if (body != minorVar)
+        {
+            throw new Refused($"{ind.Name}'s recursor into data is {body}, not its minor premise {minorVar}");
+        }
+        string Ty(string v) => Conjuncts(d.Ph).FirstOrDefault(x => x.StartsWith($"{v} e. ", StringComparison.Ordinal)) is string h
+            ? h[(v.Length + 4)..] : throw new Refused($"no hypothesis for {v}");
+        string pMinor = Ty(minorVar), pMajor = Ty(majorVar);
+        Proof minor = HypIn(d, $"{minorVar} e. {pMinor}");
+        // The major premise is a proof variable, a member of its proposition: so (/) is one (lean-pf, by Enter).
+        Proof major = HypIn(d, $"(/) e. {pMajor}");
+        var texts = d.Vars.Values.ToHashSet();
+        var iargs = vs.Take(np).Concat(vs.Skip(nb).Take(ni)).Select(v => texts.Contains(v) ? v : "(/)").ToList();
+        (Proof eqI, _, _) = Unfold(d.Ph, itok, iargs, (i, dom) => HypIn(d, $"{iargs[i]} e. {dom}"));
+        Proof inIf = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", pMajor), ("C", Rhs(eqI))), major,
+            _d.Trans(AlphaIn(d.Ph, pMajor, Lhs(eqI)), eqI));
+        SyntaxTree ifn = pr.Parse("class", Rhs(eqI).Split(' '))!;
+        string phi = pr.Render(ifn.Children[0]);
+        Proof holds = _d.Syl(inIf, Bi1(ApplyId("lean-prop", S(("ph", phi)))));
+        var eqs = new List<Proof>();
+        void Split(string w, Proof pw)
+        {
+            SyntaxTree wn = pr.Parse("wff", w.Split(' '))!;
+            if (wn.Rule.Label == "wa")
+            {
+                string l = pr.Render(wn.Children[0]), r = pr.Render(wn.Children[1]);
+                Split(l, pr.Apply("simpld", S(("ph", d.Ph), ("ps", l), ("ch", r)), pw));
+                Split(r, pr.Apply("simprd", S(("ph", d.Ph), ("ps", l), ("ch", r)), pw));
+            }
+            else if (wn.Rule.Label == "wceq")
+            {
+                eqs.Add(pw);
+            }
+            else if (wn.Rule.Label != "wtru")
+            {
+                throw new Refused($"{ind.Name}'s condition isn't equalities: {w}");
+            }
+        }
+        Split(phi, holds);
+        Proof cur = _d.Refl(d.Ph, target);
+        foreach (Proof e in eqs)
+        {
+            (string ix, _, _) = _d.Sides(_d.Split(e.Proves).X);
+            string ctx = SubstFree(Rhs(cur), ix, "Z");
+            if (ctx.Split(' ').Contains("Z"))
+            {
+                cur = _d.Trans(cur, _d.Congruence("class", ctx, "Z", e));
+            }
+        }
+        Proof toMinor = _d.Trans(cur, AlphaIn(d.Ph, Rhs(cur), pMinor));
+        return pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", minorVar), ("B", pMinor), ("C", target)), minor, toMinor);
+    }
+
     /// <summary>( d.Ph -> ( M ` t ) e. 2o ), from M e. ( 2o ^m D ) and t e. D.</summary>
     private Proof MotiveProp(PCtx d, string motive, string tv)
     {
