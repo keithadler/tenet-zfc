@@ -600,8 +600,53 @@ public sealed partial class Model
             // A motive into a level of the tower, where a recursor expects one into the whole tower.
             return Cumulate(c.Ph, TrIn(c, e), m.Ty, targetText, m.P);
         }
+        if (BelowWholeTower(m.Ty, targetText) is string below)
+        {
+            // The same under dependent products (Eq.rec's motive, over the index and the equation): the target's shape
+            // with the inferred codomain, which the inferred type is up to bound names, then pointwise (ss2ixp).
+            try
+            {
+                string x = TrIn(c, e);
+                Proof inBelow = below == m.Ty ? m.P
+                    : pr.Apply("eleqtrd", S(("ph", c.Ph), ("A", x), ("B", m.Ty), ("C", below)), m.P, AlphaIn(c.Ph, m.Ty, below));
+                return Cumulate(c.Ph, x, below, targetText, inBelow);
+            }
+            catch (Refused)
+            {
+                // Not that shape after all: the conversion below decides.
+            }
+        }
         Proof eq = ConvText(c, m.LTy, m.Ty, target, targetText);
         return pr.Apply("eleqtrd", S(("ph", c.Ph), ("A", TrIn(c, e)), ("B", m.Ty), ("C", targetText)), m.P, eq);
+    }
+
+    /// <summary>
+    /// For a target that is a function type into U. ran U under dependent products, and a type shaped like it into
+    /// something else: the target with that codomain in U. ran U's place. Null otherwise.
+    /// </summary>
+    private string? BelowWholeTower(string ty, string target)
+    {
+        if (!target.Contains("U. ran U ^m ", StringComparison.Ordinal) || !target.StartsWith("X_ ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        string? Go(string a, string b, bool top)
+        {
+            SyntaxTree n = pr.Parse("class", a.Split(' '))!, m = pr.Parse("class", b.Split(' '))!;
+            if (n.Rule.Label == "cixp" && m.Rule.Label == "cixp")
+            {
+                string zn = pr.Render(n.Children[0]), zm = pr.Render(m.Children[0]);
+                string body = zn == zm ? pr.Render(n.Children[2]) : SubstFree(pr.Render(n.Children[2]), zn, zm);
+                return Go(body, pr.Render(m.Children[2]), false) is string inner ? $"X_ {zm} e. {pr.Render(m.Children[1])} {inner}" : null;
+            }
+            if (!top && n.Rule.Label == "co" && m.Rule.Label == "co" && pr.Render(n.Children[2]) == "^m" && pr.Render(m.Children[2]) == "^m"
+                && pr.Render(m.Children[0]) == "U. ran U" && pr.Render(n.Children[0]) != "U. ran U")
+            {
+                return $"( {pr.Render(n.Children[0])} ^m {pr.Render(m.Children[1])} )";
+            }
+            return null;
+        }
+        return Go(ty, target, true);
     }
 
     /// <summary>Apply a function of type m to the argument a.</summary>
