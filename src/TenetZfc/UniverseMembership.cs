@@ -160,6 +160,25 @@ public sealed partial class Model
             return SmallMem(d, x, g);
         }
         SyntaxTree gn = pr.Parse("class", g.Split(' '))!;
+        if (g == "U. ran U")
+        {
+            // The whole tower (a motive into Sort u at a universe-polymorphic constant, its value a type: List α as a
+            // member of Sort u): in the first level that has it, and every level is inside the union.
+            foreach (string lvl in Ordinals)
+            {
+                string gl = $"( U ` {lvl} )";
+                Proof inLevel;
+                try
+                {
+                    inLevel = UnivMem(d, x, gl);
+                }
+                catch (Refused)
+                {
+                    continue;
+                }
+                return pr.Apply("sseldd", S(("ph", d.Ph), ("A", gl), ("B", g), ("C", x)), SubOmega(d.Ph, gl), inLevel);
+            }
+        }
         if (gn.Rule.Label != "cfv" || pr.Render(gn.Children[1]) != "U" || OrdinalIndex(pr.Render(gn.Children[0])) < 0)
         {
             throw new Refused($"not a level of the tower: {g} (for {x}; context {d.Ph})");
