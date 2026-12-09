@@ -342,6 +342,11 @@ public sealed partial class Model
         {
             return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", reduced), ("C", g)), beta, UnivMem(d, reduced, g));
         }
+        // A field of a local of a structure's type (a well-founded definition's packed arguments), a type itself.
+        if (ProjOfVar(d, x) is (Proof fp, string fty) && fty == g)
+        {
+            return fp;
+        }
         if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null)
         {
             Console.Error.WriteLine($"[debug] UnivMem: {x} in {g}; context {d.Ph}");
@@ -1076,7 +1081,36 @@ public sealed partial class Model
     /// </summary>
     private (Proof P, string Ty)? ProjOfVar(PCtx d, string f)
     {
+        try
+        {
+            if (ProjTerm(d, f) is not Proj pe)
+            {
+                return null;
+            }
+            Typed m = ProjMem(d, pe);
+            return _d.Split(m.P.Proves).X == $"{f} e. {m.Ty}" ? (m.P, m.Ty) : null;
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The Lean term a text of fields of a local stands for: p for a local, s.i for ( 1st ` ( 2nd ` … s ) ).</summary>
+    private Expr? ProjTerm(PCtx d, string f)
+    {
         const string first = "( 1st ` ", second = "( 2nd ` ";
+        if (!f.Contains(' '))
+        {
+            foreach ((ulong id, string name) in d.Vars)
+            {
+                if (name == f && d.Types.ContainsKey(id))
+                {
+                    return t.FVar(id);
+                }
+            }
+            return null;
+        }
         if (!f.StartsWith(first, StringComparison.Ordinal) || !f.EndsWith(" )", StringComparison.Ordinal))
         {
             return null;
@@ -1085,32 +1119,16 @@ public sealed partial class Model
         int idx = -1;
         while (inner.StartsWith(second, StringComparison.Ordinal) && inner.EndsWith(" )", StringComparison.Ordinal))
         {
+            // The innermost ( 2nd ` may be the structure's own text ( a field of a field ): try the longest chain that
+            // is a structure with that many fields.
             inner = inner[second.Length..^2];
             idx++;
-        }
-        if (idx < 0 || inner.Contains(' '))
-        {
-            return null;
-        }
-        foreach ((ulong id, string name) in d.Vars)
-        {
-            if (name != inner || !d.Types.TryGetValue(id, out Expr? lty))
+            if (idx >= 0 && ProjTerm(d, inner) is Expr s
+                && Ops.Spine(_typing.Whnf(InferIn(d, s)), out _) is Const sc
+                && env.Find(sc.Name) is { Kind: ConstKind.Inductive, Ctors.Length: 1 } ind
+                && !IsProposition(ind) && idx < env.Find(ind.Ctors[0])!.NumFields)
             {
-                continue;
-            }
-            try
-            {
-                if (Ops.Spine(_typing.Whnf(lty), out _) is not Const sc || env.Find(sc.Name) is not { Kind: ConstKind.Inductive, Ctors.Length: 1 } ind
-                    || IsProposition(ind) || idx >= env.Find(ind.Ctors[0])!.NumFields)
-                {
-                    return null;
-                }
-                Typed m = ProjMem(d, (Proj)t.Proj(ind.Name, idx, t.FVar(id)));
-                return _d.Split(m.P.Proves).X == $"{f} e. {m.Ty}" ? (m.P, m.Ty) : null;
-            }
-            catch (Refused)
-            {
-                return null;
+                return t.Proj(ind.Name, idx, s);
             }
         }
         return null;
