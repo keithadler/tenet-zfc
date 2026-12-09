@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.zero_shiftRight", "Nat.shiftRight_succ_inside", "ISize.and_comm", "BitVec.saddOverflow_assoc", "BitVec.lt_one_iff"]
+        t: ["Nat.zero_shiftRight"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -52,5 +52,7 @@ jobs:
           grep -a "IotaStep threw\|KStep\|StructE" err.txt | tail -3 | cut -c1-900
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-120 | head -16
           grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
+          grep -a "NATTRACE" err.txt | head -2 | cut -c1-2500
+          grep -a "NatEqStep Nat.shift" err.txt | head -1 | cut -c1-6000
           echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi

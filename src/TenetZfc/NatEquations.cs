@@ -97,6 +97,7 @@ public sealed partial class Model
         catch (Refused e)
         {
             Debug($"NatEqStep {f}: {e.Message}");
+            Debug("NATTRACE " + string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(22).Select(l => System.Text.RegularExpressions.Regex.Replace(l.Trim(), @"^at TenetZfc\.Model\.|\(.*\) in .*/|\(.*\)$", " "))));
             return null;
         }
     }
