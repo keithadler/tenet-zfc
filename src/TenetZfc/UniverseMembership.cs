@@ -948,7 +948,22 @@ public sealed partial class Model
         }
         if (ddom != vd)
         {
-            throw new Refused($"a map over {vd} where {ddom} is expected");
+            // The same domain up to bound names (PSigma Nat ( r e. Nat |-> Nat ) against … ( q e. Nat |-> Nat ), a
+            // well-founded definition's packed arguments): the type over the map's own domain is the same type.
+            Proof deqA;
+            try
+            {
+                deqA = AlphaIn(d.Ph, ddom, vd);
+            }
+            catch (Refused)
+            {
+                throw new Refused($"a map over {vd} where {ddom} is expected");
+            }
+            string dom2 = dep ? $"X_ {pr.Render(dn.Children[0])} e. {vd} {pr.Render(dn.Children[2])}" : $"( {pr.Render(dn.Children[0])} ^m {vd} )";
+            Proof same = dep
+                ? pr.Apply("ixpeq1d", S(("ph", d.Ph), ("x", pr.Render(dn.Children[0])), ("A", ddom), ("B", vd), ("C", pr.Render(dn.Children[2]))), deqA)
+                : pr.Apply("oveq2d", S(("ph", d.Ph), ("A", ddom), ("B", vd), ("C", pr.Render(dn.Children[0])), ("F", "^m")), deqA);
+            return pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", x), ("B", dom2), ("C", dom)), TextMem(d, x, dom2), same);
         }
         PCtx e = EnterText(d, v, vd);
         Proof q = TextMem(e, body, cod);
