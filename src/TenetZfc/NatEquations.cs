@@ -131,10 +131,11 @@ public sealed partial class Model
         Expr tt = t.Const(t.Of("Bool.true"), []), ff = t.Const(t.Of("Bool.false"), []);
         Expr Op(string name, params Expr[] xs) => t.MkApp(name == f ? k : t.Const(t.Of(name), []), xs);
         Expr nat = t.Const(t.Of("Nat"), []);
-        Level[] Zeros(int n) => Enumerable.Repeat(t.Zero, n).ToArray();
-        Expr Two() => t.MkApp(t.Const(t.Of("OfNat.ofNat"), Zeros(1)), [nat, t.Nat(2), t.App(t.Const(t.Of("instOfNatNat"), []), t.Nat(2))]);
-        Expr Bin(string h, string inst, string natInst, Expr a, Expr b) => t.MkApp(t.Const(t.Of(h), Zeros(3)),
-            [nat, nat, nat, t.MkApp(t.Const(t.Of(inst), Zeros(1)), [nat, t.Const(t.Of(natInst), [])]), a, b]);
+        // Constants at closed levels are instances named by their levels (Monomorph.cs): HDiv.hDiv.{0,0,0}.
+        Expr Inst(string name, string levels) => t.Const(t.Str(t.Of(name), levels), []);
+        Expr Two() => t.MkApp(Inst("OfNat.ofNat", "{0}"), [nat, t.Nat(2), t.App(t.Const(t.Of("instOfNatNat"), []), t.Nat(2))]);
+        Expr Bin(string h, string inst, string natInst, Expr a, Expr b) => t.MkApp(Inst(h, "{0,0,0}"),
+            [nat, nat, nat, t.MkApp(Inst(inst, "{0}"), [nat, t.Const(t.Of(natInst), [])]), a, b]);
         return (f, shape) switch
         {
             ("Nat.add", "zero") => v[0],
