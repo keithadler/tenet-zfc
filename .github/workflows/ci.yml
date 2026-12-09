@@ -394,6 +394,18 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" structeta.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/structeta.mm"
+      # A constructor of a recursive proposition with a recursive premise (List.Mem.tail): the premise's unfolding
+      # names the least set's bound variables apart from the constructor's own, and HoldsRecursiveCtor compared the
+      # two texts exactly. On main the theorem was refused with "List.Mem's premise unfolds to if …".
+      - name: Prove a theorem that builds List.Mem from a recursive premise, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/mempremise.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/mempremise.mm" List.decidableBEx._proof_3
+          grep -q "^ *lean-thm-List.decidableBEx._proof_3 \\\$p" "$RUNNER_TEMP/mm/setmm/mempremise.mm" || { echo "no theorem"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read mempremise.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" mempremise.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/mempremise.mm"
       # Two kernel rules behind tasks2.md item 7 (BitVec.noConfusion, eq_of_heq): η for structures in iota (a structure's
       # recursor on a member that isn't a constructor: Typing.cs Whnf, ConvSteps.cs StructExpand) and K (Eq.rec into
       # data on a proof of a = a that isn't Eq.refl: ConvSteps.cs KStep). On main all three theorems were refused.
@@ -408,6 +420,19 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" structiota.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/structiota.mm"
+      # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
+      # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
+      # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
+      # refused while typing Nat.gcd._unary's termination proof.
+      - name: Prove a theorem about a definition by well-founded recursion on two arguments, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/gcdzero.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/gcdzero.mm" Nat.gcd_zero_left
+          grep -q "^ *lean-thm-Nat.gcd_zero_left \\\$p" "$RUNNER_TEMP/mm/setmm/gcdzero.mm" || { echo "no theorem"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read gcdzero.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdzero.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdzero.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
