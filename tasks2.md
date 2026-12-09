@@ -6,7 +6,7 @@ The heavy runs belong here, not on Keith's Mac: an Init-wide run pushed that mac
 
 ## Status (9 December): read this first
 
-Checked against `main` at `cdbfd36` (commit history, `CHANGELOG.md`, the issues and the code; nothing was run). It replaces the status of 28 November below, which is kept as history: where the two disagree, this one holds.
+Checked against `main` at `cdbfd36` (commit history, `CHANGELOG.md`, the issues and the code), then updated the same day with the sample taken on GitHub's runners. It replaces the status of 28 November below, which is kept as history: where the two disagree, this one holds.
 
 ### Done since the status below was written
 
@@ -20,9 +20,11 @@ Checked against `main` at `cdbfd36` (commit history, `CHANGELOG.md`, the issues 
 
 ### Still open
 
-- **Take the sample again** on a library rebuilt from current `main`: it measures `Acc.rec`, and it settles the two items below that nobody can confirm from the code.
-- **`Eq.{2}.rec`** (item 2): still refused in `RecursorTyping.cs` (`RecTyLemma`); 197 theorems in the last sample.
-- **Proposition fields** (item 5, 144) and the **`BitVec`/`Fin` conversion** (item 7, 39): no PR names a fix; the last sample's ranking only gives "conversions 586" and "memberships 273". Unknown until the next sample.
+- **The sample was taken again** (9 December, run 48367527979, library run 48349734298 from `main` at `58b4ce6`): **34.6% prove (1,579 of 4,559)**, from 27.0%. By name against run 46308990748: 348 gained, 2 lost (one stopped for memory, one at choice's well-ordering). Over budget 331 to 159, stopped for memory 53 to 40, errors 140 to 25. It has `Acc.rec` (#90, #91), `Eq.rec` into data (item 2) and η for structures in conversion (item 7), the last two merged as #93.
+- **Item 2 (`Eq.{2}.rec`) and item 7 (`BitVec`/`Fin`): done**, #93. **Item 5 (proposition fields): gone**, no theorem in the sample carries its message and its fixture proves on `main`.
+- **Behind item 7:** #94 (η for structures in iota, and K). `BitVec.decEq._proof_1` proves with it. Not in the sample above; 90 sampled theorems still say "can't infer a type: applying something that isn't a function".
+- **Well-founded recursion on two arguments** (`Nat.gcd`, `Nat.bitwise`): branch `claude/psigma-alpha`, stacked on #94. `Nat.gcd_zero_left` and `Nat.gcd_eq_zero_iff` prove with it. 49 sampled theorems say "a map over … where … is expected", and part of the conversions below are the same stop.
+- **What the sample ranks now**, of 2,980 not proved: conversions ("can't show", 2,158, of which 516 between two Π-propositions); over budget 159; a premise that unfolds to an `if` 109; "not a level of the tower: U. ran U" 98; "applying something that isn't a function" 90; "the step came out as" 50; "a map over" 49; "no proof yet that" 45; stopped for memory 40; choice's well-ordering 37; definitions too large for the definition check 24; `StrLit` 19. The conversions are not one cause: probe the commonest heads one at a time.
 - **All of `Init` in dependency order** (item 10, #42): not built (`docs/milestone3.md`).
 - **Task A step 5:** the full run, not the sample, after the fixes.
 - **Task B step 1:** the 266 definitions too large for mmj2, documented, not split. **Step 3:** `Acc.rec`'s computation rule is proved (#90) but no definitions run has re-totalled it, and `Acc.below.rec`'s is untouched; `docs/milestone3.md` still says "left".
