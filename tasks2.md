@@ -4,7 +4,35 @@ Tasks for a second machine (or cloud sessions) on `keithadler/tenet-zfc`, after 
 
 The heavy runs belong here, not on Keith's Mac: an Init-wide run pushed that machine's load past 100.
 
-## Status (28 November, evening): read this first if you are the machine that is helping
+## Status (9 December): read this first
+
+Checked against `main` at `cdbfd36` (commit history, `CHANGELOG.md`, the issues and the code; nothing was run). It replaces the status of 28 November below, which is kept as history: where the two disagree, this one holds.
+
+### Done since the status below was written
+
+- **`Acc.rec` (#48): all six steps are on `main` for `Acc.{1}`** (#90: inversion, well-foundedness, computation rule; #91: typing into Type and Prop, induction, `WellFounded.fixF` types). The files named below as reserved for that branch are free again. **Not measured:** no `Init` sample has been taken since, so how many of the 1,116 theorems that stopped at `Acc.{1}` now prove is unknown.
+- **Item 8** (library rebuild and re-sample): #65 and #73. The sample went from 21.5% to 25.2% to 27.0% (1,233 of 4,559, run 46308990748).
+- **Item 9** (checker cost with a library): #57.
+- **The timeout wall** (#66): #73. Over budget 510 to 331, stopped for memory 231 to 53.
+- **Task C step 6, the measuring half:** mathlib v4.36.0 through the model (#78, `docs/mathlib.md`).
+- **Task E step 4, the documents:** `docs/demo.md` and the README carry the `infpn` headline. Attaching the outputs and the count of what needed universes belongs to the release (Task G).
+- **Speed and memory** (#85 to #89), for mathlib's headline.
+
+### Still open
+
+- **Take the sample again** on a library rebuilt from current `main`: it measures `Acc.rec`, and it settles the two items below that nobody can confirm from the code.
+- **`Eq.{2}.rec`** (item 2): still refused in `RecursorTyping.cs` (`RecTyLemma`); 197 theorems in the last sample.
+- **Proposition fields** (item 5, 144) and the **`BitVec`/`Fin` conversion** (item 7, 39): no PR names a fix; the last sample's ranking only gives "conversions 586" and "memberships 273". Unknown until the next sample.
+- **All of `Init` in dependency order** (item 10, #42): not built (`docs/milestone3.md`).
+- **Task A step 5:** the full run, not the sample, after the fixes.
+- **Task B step 1:** the 266 definitions too large for mmj2, documented, not split. **Step 3:** `Acc.rec`'s computation rule is proved (#90) but no definitions run has re-totalled it, and `Acc.below.rec`'s is untouched; `docs/milestone3.md` still says "left".
+- **Task C step 5:** lowering as the default. **Step 6:** the gate, mathlib's `Nat` and `Int` files in plain ZFC; mathlib's headline is still stopped by cost on the path through `Nat.minFac` (`Nat.sqrt_le`), see the README.
+- **`Int.mul_one` and `Int.le_refl`** run out of memory (`docs/bridges.md`).
+- **Task F item 1** (a proposition with a data field that eliminates into any sort: refused in `Model.cs`) and **item 6** (several recursive premises: refused in `TheoremTranslator.cs`).
+- **Task G:** `v0.2.0`. The only tag is `v0.1.0`.
+- **Issues to close**, their work being merged: #29, #31, #36, #54, #55, #56, #66, #67, #68. Check #48 and #69 against what is left before closing.
+
+## Status (28 November, evening): history
 
 Written by the second machine (the one that has been working this file since the 27th), for whoever joins. It replaces the status of the 27th. The task letters below still hold; this section says what is done, what is taken, and what is free.
 
