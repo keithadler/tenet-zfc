@@ -1069,6 +1069,53 @@ public sealed partial class Model
     /// ( d.Ph -> f e. T ) with T a map type (X_ or ^m), for a function variable with such a hypothesis or an application
     /// chain of one (each argument in its domain); null otherwise.
     /// </summary>
+    /// <summary>
+    /// ( d.Ph -> f e. T ) for f a field of a local of a structure's type, ( 1st ` ( 2nd ` p ) ) for p.1 (a well-founded
+    /// definition's packed arguments, PSigma, whose first is a function m : Type → Type): by the structure's
+    /// projection lemma at the local. Null when f isn't one.
+    /// </summary>
+    private (Proof P, string Ty)? ProjOfVar(PCtx d, string f)
+    {
+        const string first = "( 1st ` ", second = "( 2nd ` ";
+        if (!f.StartsWith(first, StringComparison.Ordinal) || !f.EndsWith(" )", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        string inner = f[first.Length..^2];
+        int idx = -1;
+        while (inner.StartsWith(second, StringComparison.Ordinal) && inner.EndsWith(" )", StringComparison.Ordinal))
+        {
+            inner = inner[second.Length..^2];
+            idx++;
+        }
+        if (idx < 0 || inner.Contains(' '))
+        {
+            return null;
+        }
+        foreach ((ulong id, string name) in d.Vars)
+        {
+            if (name != inner || !d.Types.TryGetValue(id, out Expr? lty))
+            {
+                continue;
+            }
+            try
+            {
+                if (Ops.Spine(_typing.Whnf(lty), out _) is not Const sc || env.Find(sc.Name) is not { Kind: ConstKind.Inductive, Ctors.Length: 1 } ind
+                    || IsProposition(ind) || idx >= env.Find(ind.Ctors[0])!.NumFields)
+                {
+                    return null;
+                }
+                Typed m = ProjMem(d, (Proj)t.Proj(ind.Name, idx, t.FVar(id)));
+                return _d.Split(m.P.Proves).X == $"{f} e. {m.Ty}" ? (m.P, m.Ty) : null;
+            }
+            catch (Refused)
+            {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private (Proof P, string Ty)? FnType(PCtx d, string f)
     {
         foreach ((Proof p, string h) in Facts(d))
@@ -1079,6 +1126,12 @@ public sealed partial class Model
             {
                 return (p, h[(f.Length + 4)..]);
             }
+        }
+        if (ProjOfVar(d, f) is (Proof pp, string pty)
+            && pr.Parse("class", pty.Split(' ')) is { } ptn
+            && (ptn.Rule.Label == "cixp" || ptn.Rule.Label == "co" && pr.Render(ptn.Children[2]) == "^m"))
+        {
+            return (pp, pty);
         }
         SyntaxTree? n = pr.Parse("class", f.Split(' '));
         if (n is not { Rule.Label: "cfv" })
