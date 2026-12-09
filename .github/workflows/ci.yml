@@ -406,6 +406,20 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" mempremise.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/mempremise.mm"
+      # Two kernel rules behind tasks2.md item 7 (BitVec.noConfusion, eq_of_heq): η for structures in iota (a structure's
+      # recursor on a member that isn't a constructor: Typing.cs Whnf, ConvSteps.cs StructExpand) and K (Eq.rec into
+      # data on a proof of a = a that isn't Eq.refl: ConvSteps.cs KStep). On main all three theorems were refused.
+      - name: Prove theorems that need η for structures in iota, and K, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/structiota.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/structiota.mm" StructIota.rec_var StructIota.app_var StructIota.k_var
+          for l in lean-eta-BitVec lean-thm-StructIota.rec_var lean-thm-StructIota.app_var lean-thm-StructIota.k_var; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/structiota.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read structiota.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" structiota.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/structiota.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).

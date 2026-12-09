@@ -96,9 +96,15 @@ public sealed partial class Model
             (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value);
             (maj, pm) = (ctorForm, _d.Trans(pm, pl));
         }
+        if ((Ops.Spine(maj, out _) is not Const ck0 || env.Find(ck0.Name) is not { Kind: ConstKind.Constructor })
+            && StructExpand(c, rci, maj) is (Expr expanded, Proof pe))
+        {
+            // η for structures in iota, as Lean's kernel: the major premise as its constructor at its projections.
+            (maj, pm) = (expanded, _d.Trans(pm, pe));
+        }
         if (Ops.Spine(maj, out List<Expr> margs) is not Const ck || env.Find(ck.Name) is not { Kind: ConstKind.Constructor } cci)
         {
-            return null;
+            return KStep(c, head, rci, args);
         }
         ConstInfo ind = env.Find(cci.Induct!)!;
         int np = ind.NumParams, nrec = np + rci.NumMotives + rci.NumMinors;
@@ -140,6 +146,83 @@ public sealed partial class Model
         }
         Expr reduct = t.MkApp(_ops.InstantiateRev(rhs, inst), args.Skip(mi + 1));
         return (reduct, Reconcile(c, joined, reduct));
+    }
+
+    /// <summary>
+    /// A member of a structure (not in Prop) as its constructor at its projections, with ( ph -> ⟦x⟧ = ⟦S.mk … x.i …⟧ )
+    /// by lean-eta-S (ConvStructEta.cs); null when the recursor isn't a structure's or the lemma doesn't apply.
+    /// </summary>
+    private (Expr, Proof)? StructExpand(PCtx c, ConstInfo rci, Expr x)
+    {
+        if (rci.Name is not StrName { Value: "rec" } rn || rci.Rules.Length != 1
+            || env.Find(rn.Prefix) is not { Kind: ConstKind.Inductive, IsRec: false, NumIndices: 0, Ctors.Length: 1 } ind || IsProposition(ind))
+        {
+            return null;
+        }
+        try
+        {
+            Expr sTy = _typing.Whnf(InferIn(c, x));
+            if (Ops.Spine(sTy, out List<Expr> ps) is not Const sc || !ReferenceEquals(env.Find(sc.Name), ind) || ps.Count != ind.NumParams)
+            {
+                return null;
+            }
+            ConstInfo ctor = env.Find(ind.Ctors[0])!;
+            Expr app = t.MkApp(t.MkApp(t.Const(ctor.Name, sc.Levels), ps), Enumerable.Range(0, ctor.NumFields).Select(i => t.Proj(ind.Name, i, x)));
+            var largs = new List<(string, Expr, Expr)>();
+            List<Expr> doms = PiDomains(ind.Type, ps);
+            for (int i = 0; i < ps.Count; i++)
+            {
+                largs.Add((ClassVars[i], ps[i], doms[i]));
+            }
+            largs.Add((ClassVars[ps.Count], x, sTy));
+            Proof eta = _d.Symm(InstLemma(c, StructEtaLemma(ind), largs));   // ( ph -> ⟦x⟧ = mk at the fields )
+            string want = TrIn(c, app);
+            return (app, Rhs(eta) == want ? eta : _d.Trans(eta, AlphaIn(c.Ph, Rhs(eta), want)));
+        }
+        catch (Refused e)
+        {
+            Debug($"StructExpand: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lean's K: the recursor of a proposition with one constructor and no fields (Eq, HEq, True) into data, on a
+    /// major premise that isn't a constructor (a variable h : a = a, in cast and eq_of_heq), is its minor premise.
+    /// In the model that recursor is defined as its minor premise at any major premise, so this is its definition.
+    /// </summary>
+    private (Expr, Proof)? KStep(PCtx c, Const head, ConstInfo rci, List<Expr> args)
+    {
+        if (rci.Name is not StrName { Value: "rec" } rn
+            || env.Find(rn.Prefix) is not { Kind: ConstKind.Inductive, IsRec: false, Ctors.Length: 1 } ind
+            || !IsProposition(ind) || env.Find(ind.Ctors[0]) is not { NumFields: 0 } || rci.NumMinors != 1)
+        {
+            return null;
+        }
+        try
+        {
+            Define(ind.Name);
+            string rtok = Token(rci.Name)!;
+            int mi = rci.MajorIdx;
+            var upTo = args.Take(mi + 1).ToList();
+            string lhsText = TrIn(c, t.MkApp(head, upTo));
+            if (_intoPropOnly.Contains(rtok) || lhsText == "(/)")
+            {
+                return null;
+            }
+            var texts = upTo.Select(a => TrIn(c, a)).ToList();
+            List<Expr> doms = PiDomains(rci.Type, upTo);
+            (Proof eqV, _, _) = Unfold(c.Ph, rtok, texts, (i, dom) => Check(c, upTo[i], doms[i], dom));
+            Proof start = Lhs(eqV) == lhsText ? eqV : _d.Trans(AlphaIn(c.Ph, lhsText, Lhs(eqV)), eqV);
+            Proof all = AppCong(c, start, args.Skip(mi + 1));
+            Expr reduct = t.MkApp(args[ind.NumParams + rci.NumMotives], args.Skip(mi + 1));
+            return (reduct, Reconcile(c, all, reduct));
+        }
+        catch (Refused e)
+        {
+            Debug($"KStep: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>A projection out of a constructor's tuple: the field, by the constructor's equation and the simplifier.</summary>

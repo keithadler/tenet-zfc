@@ -167,6 +167,22 @@ public sealed class Typing(Terms t, Environment env)
         return Whnf(ct) is Binder { IsPi: true } f ? f.Domain : throw new Stuck("too few fields");
     }
 
+    /// <summary>The structure a recursor belongs to: one constructor, no indices, not recursive, not in Prop. Null otherwise.</summary>
+    private ConstInfo? StructureOf(Name recName)
+    {
+        if (recName is not StrName { Value: "rec" } rn
+            || env.Find(rn.Prefix) is not { Kind: ConstKind.Inductive, IsRec: false, NumIndices: 0, Ctors.Length: 1 } ind)
+        {
+            return null;
+        }
+        Expr ty = ind.Type;
+        while (ty is Binder { IsPi: true } b)
+        {
+            ty = b.Body;
+        }
+        return ty is Sort { Level: LZero } ? null : ind;
+    }
+
     /// <summary>Weak head normal form by beta, delta (definitions only), zeta and iota (a recursor on a constructor). Enough to expose a Π or a sort.</summary>
     public Expr Whnf(Expr e)
     {
@@ -206,10 +222,22 @@ public sealed class Typing(Terms t, Environment env)
                         {
                             return e;
                         }
-                        Expr ctor = Ops.Spine(Whnf(args[major]), out List<Expr> cargs);
+                        Expr majorNf = Whnf(args[major]);
+                        Expr ctor = Ops.Spine(majorNf, out List<Expr> cargs);
                         if (ctor is not Const cc || rec.Rules.FirstOrDefault(r => ReferenceEquals(r.Ctor, cc.Name) || $"{r.Ctor}" == $"{cc.Name}") is not RecRule rule
                             || cargs.Count < rule.NumFields)
                         {
+                            // η for structures, as Lean's kernel has it in iota: a structure's recursor on a major
+                            // premise that isn't a constructor is its rule at the major premise's projections
+                            // (BitVec.rec on a variable, in BitVec.noConfusionType). Not for a structure in Prop.
+                            if (rec.Rules.Length == 1 && rec.NumIndices == 0 && StructureOf(c.Name) is ConstInfo sind)
+                            {
+                                RecRule only = rec.Rules[0];
+                                Expr rhs1 = _ops.InstantiateLevels(only.Rhs, rec.LevelParams, c.Levels);
+                                var projs = Enumerable.Range(0, only.NumFields).Select(i => t.Proj(sind.Name, i, args[major])).ToList();
+                                e = t.MkApp(t.MkApp(t.MkApp(rhs1, args.Take(pre)), projs), args.Skip(major + 1));
+                                continue;
+                            }
                             return e;
                         }
                         Expr rhs = _ops.InstantiateLevels(rule.Rhs, rec.LevelParams, c.Levels);
