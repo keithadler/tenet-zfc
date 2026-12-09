@@ -219,6 +219,7 @@ public sealed partial class Model
                 c0.Mems[id] = (Hyp(c0.Ph, $"{ClassVars[i]} e. {natText}") ?? throw new Refused("no membership"), natText);
             }
             Expr lhs = NatEqLhs(k, f, shape, vars), rhs = NatEqRhs(k, f, shape, vars);
+            Debug($"NATEQ-BEGIN {label}");
             Proof p = Conv(c0, lhs, rhs);
             EmitLemma(label, $"{f}'s recursion equation ({shape}), proved once by the ordinary conversion and cited where the conversion unfolds {f}.", p);
             return label;
