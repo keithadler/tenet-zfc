@@ -54,7 +54,7 @@ jobs:
           grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
           grep -a "NATTRACE" err.txt | head -2 | cut -c1-2500
           grep -a "NatEqStep Nat.shift" err.txt | head -1 | cut -c1-6000
-          awk '/NATEQ-BEGIN lean-eqn-Nat.shiftRight-succ/{f=1} f&&/NatEqStep Nat.shiftRight: not/{exit} f' err.txt | grep -a "NATEQ-BEGIN\|debug. conv\|NatEqStep\|IotaStep\|KStep\|StructE" | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv184467440737095515/L/g; s/_fv2882303761517/v/g" | cut -c1-520 > eq.txt || true
-          wc -l eq.txt; echo "--- equation proof head"; head -45 eq.txt; echo "--- equation proof tail"; tail -12 eq.txt
+          awk '/NATEQ-BEGIN lean-eqn-Nat.shiftRight-succ/{f=1} f&&/NatEqStep Nat.shiftRight: not/{exit} f' err.txt | grep -av "debug. conv" | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv184467440737095515/L/g; s/_fv2882303761517/v/g" | cut -c1-1500 > eq.txt || true
+          wc -l eq.txt; echo "--- equation proof, lines that are not convs"; head -30 eq.txt
           echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
