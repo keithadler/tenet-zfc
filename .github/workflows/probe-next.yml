@@ -54,5 +54,6 @@ jobs:
           grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
           grep -a "NATTRACE" err.txt | head -2 | cut -c1-2500
           grep -a "NatEqStep Nat.shift" err.txt | head -1 | cut -c1-6000
+          echo "--- before the equation failed"; awk '/NatEqStep Nat.shiftRight: not/{exit} {print}' err.txt | grep -a "debug. conv" | tail -14 | cut -c1-2600
           echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
