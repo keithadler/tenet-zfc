@@ -2312,6 +2312,15 @@ public sealed partial class Model
         {
             return _d.Symm(peb);
         }
+        // η for structures: a constructor applied against a member whose projections are its fields (ConvStructEta.cs).
+        if (StructEta(c, a, b) is Proof sa)
+        {
+            return sa;
+        }
+        if (StructEta(c, b, a) is Proof sb)
+        {
+            return _d.Symm(sb);
+        }
         throw new Refused($"can't show {ta} = {tb}");
     }
 
