@@ -255,6 +255,13 @@ public sealed partial class Model
                 (cur, ty) = ApplyText(d.Ph, cur, f, ty, a, aIn);
                 f = $"( {f} ` {a} )";
             }
+            if (ty != g && ty != "2o" && !ty.StartsWith("( U ` ") && BetaHead(d, ty) is (Proof tyEq, string tyTo))
+            {
+                // The constant's type at these arguments is a motive applied, ( ( w e. D |-> ( U ` (/) ) ) ` s ): reduce it
+                // to the level it stands for.
+                cur = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", x), ("B", ty), ("C", tyTo)), cur, tyEq);
+                ty = tyTo;
+            }
             if (ty == g)
             {
                 return cur;
