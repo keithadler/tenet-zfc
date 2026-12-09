@@ -421,6 +421,20 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdzero.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdzero.mm"
+      # A theorem through the eq_def of a definition by structural recursion (List.dropLast.eq_def): a member of the
+      # whole tower through the first level that has it (UnivMem), and two functions whose domains are convertible,
+      # PUnit against List.below at [] (ConvLam, mpteq12dva). On main it was refused at the tower.
+      - name: Prove a theorem through a structural recursion's eq_def, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/droplast.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/droplast.mm" List.dropLast_append_cons
+          for l in lean-thm-List.dropLast.eq_def lean-thm-List.dropLast_append_cons; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/droplast.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read droplast.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" droplast.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/droplast.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
