@@ -1831,6 +1831,16 @@ public sealed partial class Model
                         p = LeastRecTyping(c, n, ci, ind, text, ty);   // #48 step 6
                         break;
                     }
+                    if (IsProposition(ind) && !ind.IsRec && ind.Ctors.Length == 1 && ind.NumIndices > 0)
+                    {
+                        // An indexed proposition's recursor into data (Eq.rec in cast, Eq.mpr): substitution along
+                        // the major premise's equalities (Induction.cs, SubstRecTyping). tasks2.md item 2.
+                        Proof unfoldS = DeltaEq(c.Ph, Token(n)!);
+                        int depthS = ind.NumParams + ci.NumMotives + ci.NumMinors + ind.NumIndices + 1;
+                        Proof inMapS = MapMem(c, Rhs(unfoldS), ci.Type, ty, depthS, (d, body, _, target) => SubstRecTyping(d, body, target, ci, ind));
+                        p = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", text), ("B", Rhs(unfoldS)), ("C", ty)), unfoldS, inMapS);
+                        break;
+                    }
                     string rl = RecTyLemma(ind);
                     string rtok = Token(n)!;
                     Proof unfold = DeltaEq(c.Ph, rtok);
