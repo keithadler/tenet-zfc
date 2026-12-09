@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Lean.Grind.Field.IsOrdered.mul_le_mul_iff_of_neg_left", "ISize.and_comm", "List.size_mkSlice_ric", "Vector.leftpad_mk", "BitVec.getElem_of_getLsbD_eq_true", "BitVec.lt_one_iff", "String.Slice.Pos.skip?_eq_map_skipPrefix?", "BitVec.saddOverflow_assoc"]
+        t: ["Nat.zero_shiftRight", "Nat.shiftRight_succ_inside"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -42,8 +42,10 @@ jobs:
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
-          cut -c1-900 out.txt; grep -a "^wall" err.txt
+          cut -c1-3000 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-300 | head -6
           grep -a "IotaStep threw\|KStep\|StructE" err.txt | tail -3 | cut -c1-900
-          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-1200
+          grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-120 | head -16
+          grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
+          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -6 | cut -c1-1800
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
