@@ -470,9 +470,23 @@ public sealed partial class Model
             eq = _d.Trans(eq, sp);
         }
         SyntaxTree un = pr.Parse("class", Rhs(eq).Split(' '))!;
+        if (un.Rule.Label == "cun" && pr.Render(un.Children[0]) != sb)
+        {
+            // The old stage up to bound names: renaming the parts' binders apart renamed the stage's own (its step
+            // variable k against xx1, Relation.TransGen's step under a context that has k free).
+            string want = $"( {sb} u. {pr.Render(un.Children[1])} )";
+            try
+            {
+                eq = _d.Trans(eq, AlphaIn(ctx, Rhs(eq), want));
+                un = pr.Parse("class", want.Split(' '))!;
+            }
+            catch (Refused)
+            {
+            }
+        }
         if (un.Rule.Label != "cun" || pr.Render(un.Children[0]) != sb)
         {
-            throw new Refused($"the step came out as {Rhs(eq)}");
+            throw new Refused($"the step came out as {Rhs(eq)} (for the stage {sb})");
         }
         return (eq, pr.Render(un.Children[1]));
     }
