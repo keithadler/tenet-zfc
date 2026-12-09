@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.zero_shiftRight"]
+        t: ["Nat.zero_shiftRight", "Nat.shiftRight_succ_inside", "ISize.and_comm", "BitVec.saddOverflow_assoc", "Nat.gcd_zero_left"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -49,13 +49,11 @@ jobs:
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
           cut -c1-700 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-300 | head -6
-          grep -a "IotaStep threw\|KStep\|StructE" err.txt | tail -3 | cut -c1-900
+          grep -a "IotaStep threw\|KStep\|StructE" err.txt | tail -2 | cut -c1-700
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-120 | head -16
           grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
           grep -a "NATTRACE" err.txt | head -2 | cut -c1-2500
           grep -a "NatEqStep Nat.shift" err.txt | head -1 | cut -c1-6000
-          grep -a "NATEQ-BEGIN\|NatEqStep\|lean-eqn" err.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-400
-          grep -c "lean-eqn-Nat.shiftRight" out.mm || true
-          echo "--- shift convs"; grep -a "debug. conv" err.txt | grep -a "HShiftRight\|Nat.shiftRight" | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv2882303761517/v/g" | awk 'length($0)<1500' | tail -40 | cut -c1-1100
-          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-900
+          grep -ac "left neutral" err.txt || true
+          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -2 | cut -c1-700
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
