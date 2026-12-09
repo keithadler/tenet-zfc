@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.zero_shiftRight", "Nat.shiftRight_succ_inside"]
+        t: ["Nat.zero_shiftRight", "Nat.shiftRight_succ_inside", "ISize.and_comm", "BitVec.saddOverflow_assoc", "BitVec.lt_one_iff"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -30,6 +30,11 @@ jobs:
           (cd "$RUNNER_TEMP/leanout" && lake build leanout 2>&1 | tail -1)
           (cd "$RUNNER_TEMP/leanout" && .lake/build/bin/leanout Init -o "$RUNNER_TEMP/cone.ndjson" -- "$T")
           ls -l "$RUNNER_TEMP/cone.ndjson"
+      - uses: actions/upload-artifact@v4
+        if: strategy.job-index == 0
+        with:
+          name: cone-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/cone.ndjson
       - name: Prove
         env:
           TENET_DEBUG: '1'
@@ -42,10 +47,10 @@ jobs:
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
-          cut -c1-3000 out.txt; grep -a "^wall" err.txt
+          cut -c1-700 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-300 | head -6
           grep -a "IotaStep threw\|KStep\|StructE" err.txt | tail -3 | cut -c1-900
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-120 | head -16
           grep -a "NatEqStep\|ToCtor" err.txt | tail -5 | cut -c1-600
-          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -6 | cut -c1-1800
+          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -3 | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
