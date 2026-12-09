@@ -365,6 +365,35 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" funext.mm)
+      # Eq.rec at a motive into data (cast, ▸ on a value; tasks2.md item 2): its typing is a substitution along the major
+      # premise's equation (Induction.cs, SubstRecTyping), and its motive, into a level of the tower under dependent
+      # products, is in the same type into the whole tower. On main both theorems were refused ("Eq.{2}: typing a
+      # recursor with indices or several motives isn't supported yet", and the same for Eq.{1}).
+      - name: Prove theorems that carry a value along an equation (Eq.rec into data), and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/eqrec.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/eqrec.mm" EqRec.cast_self EqRec.subst_self
+          for l in lean-ty-Eq.u2.rec lean-ty-Eq.u1.rec lean-thm-EqRec.cast_self lean-thm-EqRec.subst_self; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/eqrec.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read eqrec.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" eqrec.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/eqrec.mm"
+      # η for structures in the conversion (tasks2.md item 7, ConvStructEta.cs): a constructor at a value's projections
+      # is the value, by lean-eta-S. On main both theorems were refused ("can't show … = …"), at
+      # BitVec.ofFin ( BitVec.toFin x ) against x and at ( p.1 , p.2 ) against p.
+      - name: Prove theorems that need η for structures, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/structeta.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/structeta.mm" StructEta.ofFin_toFin StructEta.pair_eta
+          for l in lean-eta-BitVec lean-eta-Prod.u0_0 lean-thm-StructEta.ofFin_toFin lean-thm-StructEta.pair_eta; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/structeta.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read structeta.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" structeta.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/structeta.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
