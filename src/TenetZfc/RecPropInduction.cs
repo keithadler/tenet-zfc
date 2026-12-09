@@ -260,9 +260,19 @@ public sealed partial class Model
                 }
                 string idx = pr.Render(cn.Children[0]), bcls = pr.Render(cn.Children[1]);
                 Proof? toSy = bcls == sy ? null : Simp(cx, bcls);
-                if (bcls != sy && (toSy is null || Rhs(toSy.Value) != sy))
+                string got = toSy is Proof ts0 ? Rhs(ts0) : bcls;
+                if (got != sy)
                 {
-                    return null;
+                    // The stage up to bound names (its step variable renamed apart, Relation.TransGen).
+                    try
+                    {
+                        Proof al = AlphaIn(cx, got, sy);
+                        toSy = toSy is Proof ts1 ? _d.Trans(ts1, al) : al;
+                    }
+                    catch (Refused)
+                    {
+                        return null;
+                    }
                 }
                 Proof fIn = Hyp(cx, $"{f} e. {fdom}") ?? throw new Refused($"no hypothesis {f} e. {fdom}");
                 Proof c2 = _d.Syl(fIn, Bi1(pr.Apply("elif0", S(("A", f), ("ph", chi), ("B", "1o")))));
