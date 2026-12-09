@@ -2474,7 +2474,7 @@ public sealed partial class Model
         string dr = dom is null ? da : db;
         Proof mid = dom is null
             ? pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb)
-            : pr.Apply("mpteq12dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", db), ("D", bb)), dom, pb);
+            : pr.Apply("mpteq12dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", db), ("D", bb)), dom.Value, pb);
         return _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {dr} |-> {bb} )", tb));
     }
 
