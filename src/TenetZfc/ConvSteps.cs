@@ -96,6 +96,12 @@ public sealed partial class Model
             (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value);
             (maj, pm) = (ctorForm, _d.Trans(pm, pl));
         }
+        if ((Ops.Spine(maj, out _) is not Const ck0 || env.Find(ck0.Name) is not { Kind: ConstKind.Constructor })
+            && StructExpand(c, rci, maj) is (Expr expanded, Proof pe))
+        {
+            // η for structures in iota, as Lean's kernel: the major premise as its constructor at its projections.
+            (maj, pm) = (expanded, _d.Trans(pm, pe));
+        }
         if (Ops.Spine(maj, out List<Expr> margs) is not Const ck || env.Find(ck.Name) is not { Kind: ConstKind.Constructor } cci)
         {
             return KStep(c, head, rci, args);
@@ -140,6 +146,44 @@ public sealed partial class Model
         }
         Expr reduct = t.MkApp(_ops.InstantiateRev(rhs, inst), args.Skip(mi + 1));
         return (reduct, Reconcile(c, joined, reduct));
+    }
+
+    /// <summary>
+    /// A member of a structure (not in Prop) as its constructor at its projections, with ( ph -> ⟦x⟧ = ⟦S.mk … x.i …⟧ )
+    /// by lean-eta-S (ConvStructEta.cs); null when the recursor isn't a structure's or the lemma doesn't apply.
+    /// </summary>
+    private (Expr, Proof)? StructExpand(PCtx c, ConstInfo rci, Expr x)
+    {
+        if (rci.Name is not StrName { Value: "rec" } rn || rci.Rules.Length != 1
+            || env.Find(rn.Prefix) is not { Kind: ConstKind.Inductive, IsRec: false, NumIndices: 0, Ctors.Length: 1 } ind || IsProposition(ind))
+        {
+            return null;
+        }
+        try
+        {
+            Expr sTy = _typing.Whnf(InferIn(c, x));
+            if (Ops.Spine(sTy, out List<Expr> ps) is not Const sc || !ReferenceEquals(env.Find(sc.Name), ind) || ps.Count != ind.NumParams)
+            {
+                return null;
+            }
+            ConstInfo ctor = env.Find(ind.Ctors[0])!;
+            Expr app = t.MkApp(t.MkApp(t.Const(ctor.Name, sc.Levels), ps), Enumerable.Range(0, ctor.NumFields).Select(i => t.Proj(ind.Name, i, x)));
+            var largs = new List<(string, Expr, Expr)>();
+            List<Expr> doms = PiDomains(ind.Type, ps);
+            for (int i = 0; i < ps.Count; i++)
+            {
+                largs.Add((ClassVars[i], ps[i], doms[i]));
+            }
+            largs.Add((ClassVars[ps.Count], x, sTy));
+            Proof eta = _d.Symm(InstLemma(c, StructEtaLemma(ind), largs));   // ( ph -> ⟦x⟧ = mk at the fields )
+            string want = TrIn(c, app);
+            return (app, Rhs(eta) == want ? eta : _d.Trans(eta, AlphaIn(c.Ph, Rhs(eta), want)));
+        }
+        catch (Refused e)
+        {
+            Debug($"StructExpand: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>
