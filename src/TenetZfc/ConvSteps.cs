@@ -232,7 +232,11 @@ public sealed partial class Model
             catch (Refused)
             {
                 // The field's proposition is a predicate parameter at an earlier field (Subtype's p at val).
-                isProp = PropAtField(c, ind, j, largs, ty) ?? throw;
+                if (PropAtField(c, ind, j, largs, ty) is not Proof alt)
+                {
+                    throw;
+                }
+                isProp = alt;
             }
             Proof is0 = _d.Syl(_d.Jca(isProp, pj), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
             cur = _d.Trans(cur, _d.Congruence("class", now.Replace(f, "Z", StringComparison.Ordinal), "Z", is0));
