@@ -896,8 +896,21 @@ public sealed partial class Model
     private Typed SortMem(PCtx c, Expr s)
     {
         Expr ty = InferIn(c, s);
-        string g = TrIn(c, ty);
-        return new Typed(UnivMem(c, TrIn(c, s), g), g, ty);
+        string g = TrIn(c, ty), st = TrIn(c, s);
+        try
+        {
+            return new Typed(UnivMem(c, st, g), g, ty);
+        }
+        catch (Refused) when (_ops.BetaAll(s) is Expr nf && !ReferenceEquals(nf, s) && TrIn(c, nf) != st)
+        {
+            // A type with a β-redex in it, a motive applied to its arguments, one of them a proof (List.pmap's
+            // H : ∀ a ∈ l, P a): by text the redex needs (/) in the proposition, and only the proof term shows
+            // that. So the type is converted to its β-normal form, which checks the proof, and that is in the universe.
+            Expr nf2 = _ops.BetaAll(s);
+            string nt = TrIn(c, nf2);
+            Proof eq = Conv(c, s, nf2);
+            return new Typed(pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", st), ("B", nt), ("C", g)), eq, UnivMem(c, nt, g)), g, ty);
+        }
     }
 
     private Typed PiMem(PCtx c, Binder pi) => SortMem(c, pi);
