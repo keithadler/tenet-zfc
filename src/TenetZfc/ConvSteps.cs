@@ -297,7 +297,7 @@ public sealed partial class Model
                 {
                     return at;
                 }
-                Proof fv = pr.Apply("fveq1d", S(("ph", c.Ph), ("F", pfn), ("G", fn), ("A", arg)), same);
+                Proof fv = pr.Apply("fveq1d", S(("ph", c.Ph), ("F", pfn), ("G", fn), ("A", arg)), same.Value);
                 return pr.Apply("eqeltrrd", S(("ph", c.Ph), ("A", $"( {pfn} ` {arg} )"), ("B", $"( {fn} ` {arg} )"), ("C", "2o")), fv, at);
             }
         }
