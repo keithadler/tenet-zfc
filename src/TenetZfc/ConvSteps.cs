@@ -96,6 +96,12 @@ public sealed partial class Model
             (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value);
             (maj, pm) = (ctorForm, _d.Trans(pm, pl));
         }
+        if (maj is StrLit slit)
+        {
+            (Expr ctorForm, Proof pl) = StrToCtor(c, slit);
+            (Expr whnf, Proof pw) = WhnfFull(c, ctorForm);
+            (maj, pm) = (whnf, _d.Trans(_d.Trans(pm, pl), pw));
+        }
         if ((Ops.Spine(maj, out _) is not Const ck0 || env.Find(ck0.Name) is not { Kind: ConstKind.Constructor })
             && StructExpand(c, rci, maj) is (Expr expanded, Proof pe))
         {
@@ -453,6 +459,74 @@ public sealed partial class Model
         Proof inNat = m.Ty == natText ? m.P : throw new Refused($"a literal's constructor form is in {m.Ty}");
         Proof r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", TrIn(c, lit)), ("B", TrIn(c, ctor)), ("C", natText)), eq, inNat);
         return new Typed(r, natText, nat);
+    }
+
+    /// <summary>
+    /// A string literal as Lean's kernel expands it, String.ofList (String.mk) of the list of its characters, each
+    /// Char.ofNat of its code point, with ( c.Ph -> ⟦"…"⟧ = ⟦that⟧ ): lean.String.-cons unfolded once per character,
+    /// from the last. The constants are the instances at level 0, the ones the literal's translation uses.
+    /// </summary>
+    private (Expr, Proof) StrToCtor(PCtx c, StrLit lit)
+    {
+        Expr K(string n)
+        {
+            Name nm = t.Of(n);
+            ConstInfo raw = env.Find(nm) ?? throw new Refused($"a string literal needs {n}");
+            return env.InstanceOf is { } io ? t.Const(io(nm, raw.LevelParams.Select(_ => t.Zero).ToArray()), [])
+                : t.Const(nm, raw.LevelParams.Select(_ => t.Zero).ToArray());
+        }
+        Expr ch = K("Char"), ofNat = K("Char.ofNat");
+        Expr cons = t.App(K("List.cons"), ch), listE = t.App(K("List.nil"), ch);
+        string litText = TrIn(c, lit);
+        string strTok = Part(litText, "F");
+        string cur = TrIn(c, listE);
+        Proof eq = _d.Refl(c.Ph, cur);
+        int[] codes = lit.Value.EnumerateRunes().Select(r => r.Value).ToArray();
+        for (int i = codes.Length - 1; i >= 0; i--)
+        {
+            // cur is the literal's tail, eq : ( ph -> cur = ⟦listE⟧ ).
+            Typed tail = MemOf(c, listE);
+            string tailCtor = TrIn(c, listE);
+            Proof TailIn(string dom)
+            {
+                Proof inTy = tail.Ty == dom ? tail.P
+                    : pr.Apply("eleqtrd", S(("ph", c.Ph), ("A", tailCtor), ("B", tail.Ty), ("C", dom)), tail.P, AlphaIn(c.Ph, tail.Ty, dom));
+                return pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", cur), ("B", tailCtor), ("C", dom)), eq, inTy);
+            }
+            int code = codes[i];
+            string app = $"( ( ( {StringCons} ` U ) ` {Decimal(code)} ) ` {cur} )";
+            Proof unf = Unfold(c.Ph, StringCons, [Decimal(code), cur], (k, dom) => k == 0 ? _d.Lift(c.Ph, NumeralNn0(code)) : TailIn(dom)).Eq;
+            if (Lhs(unf) != app)
+            {
+                throw new Refused($"a string literal's cons unfolds from {Lhs(unf)}, not {app}");
+            }
+            string r = Rhs(unf);   // ( ( cons ` ( ofNat ` lit ) ) ` cur )
+            Proof inTail = _d.Congruence("class", $"( {Part(r, "F")} ` Z )", "Z", eq);
+            eq = _d.Trans(unf, inTail);
+            listE = t.MkApp(cons, [t.App(ofNat, t.Nat(code)), listE]);
+            cur = app;
+            if (Rhs(eq) != TrIn(c, listE))
+            {
+                throw new Refused($"a string literal's character list came out as {Rhs(eq)}, not {TrIn(c, listE)}");
+            }
+        }
+        Name mk = env.Find(t.Of("String.ofList")) is not null ? t.Of("String.ofList") : t.Of("String.mk");
+        Expr ctor = t.App(K($"{mk}"), listE);
+        Proof whole = _d.Congruence("class", $"( {strTok} ` Z )", "Z", eq);
+        if (Lhs(whole) != litText || Rhs(whole) != TrIn(c, ctor))
+        {
+            throw new Refused($"a string literal {litText} against its constructor form {TrIn(c, ctor)}: got {Lhs(whole)} = {Rhs(whole)}");
+        }
+        return (ctor, whole);
+    }
+
+    /// <summary>A string literal is in String: as its constructor form.</summary>
+    private Typed StrMem(PCtx c, StrLit lit)
+    {
+        (Expr ctor, Proof eq) = StrToCtor(c, lit);
+        Typed m = MemOf(c, ctor);
+        Proof r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", TrIn(c, lit)), ("B", TrIn(c, ctor)), ("C", m.Ty)), eq, m.P);
+        return new Typed(r, m.Ty, m.LTy);
     }
 
     // ---- cumulativity -----------------------------------------------------------------------------------------
