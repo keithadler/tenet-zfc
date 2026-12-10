@@ -274,3 +274,21 @@ Lowering costs nothing measurable: the closure lemmas swap one for one, and the 
 5. Make lowering the default once it covers what the tower covers, with the tower as the fallback for declarations that need it, reported per declaration.
 
 The gate stays the spec's: mathlib's `Nat` and `Int` files in plain ZFC.
+
+## Which axioms the plain-ZFC outputs use (measured)
+
+Plain ZFC is the ceiling `scripts/check-axioms` enforces. How far below it the outputs sit is a separate question, and the one Colin McLarty's argument is about: his foundation for the large structures is finite-order arithmetic, far weaker than ZFC. `scripts/check-axioms` now prints, after its labels, how many of the theorems it passed rest on each set-theory axiom and on choice.
+
+First measurement, from the 24 plain-ZFC theorems CI checks by name on `main` (run 48556704408, 10 December 2026; `lean-zfc-Nat.add_zero`, `lean-zfc-thm-List.length_nil` and the rest):
+
+| Axiom | Theorems that rest on it |
+|---|---|
+| Choice (`ax-ac`, `ax-ac2`, `ax-cc`, `ax-dc`) | **0 of 24** |
+| Replacement (`ax-rep`) | 24 of 24 |
+| Power set (`ax-pow`) | 24 of 24 |
+| Infinity (`ax-inf2`) | 24 of 24 |
+| Regularity (`ax-reg`) | 24 of 24 |
+| Extensionality, separation, empty set, pairing, union | 24 of 24 |
+
+So these outputs are theorems of ZF: none uses choice. All use replacement, and that is no surprise as built: the model's types are unions of stages defined by `rec`, and the weak universes are `R1` at a limit ordinal, both of which `set.mm` builds with replacement. Whether the mathematics needs it is not shown by this count. Not measured yet: where replacement enters each proof (the model's constructions, or a `set.mm` lemma that could be avoided), and the same count over the lowered library and sample.
+
