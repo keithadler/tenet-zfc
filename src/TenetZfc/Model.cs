@@ -61,7 +61,18 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     public string Declarations => _out.ToString();
 
     /// <summary>A refusal, with the reason.</summary>
-    public sealed class Refused(string why) : Exception(why);
+    public sealed class Refused : Exception
+    {
+        public Refused(string why) : base(why)
+        {
+            if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null && !why.StartsWith("can't show", StringComparison.Ordinal))
+            {
+                string st = System.Environment.StackTrace;
+                string[] fr = st.Split('\n');
+                Console.Error.WriteLine("REFUSED " + (why.Length > 500 ? why[..500] : why) + " @ " + string.Join(" < ", fr.Skip(3).Take(4).Select(f => { string g = f.Trim(); int i = g.IndexOf('('); int j = g.LastIndexOf("line"); return (i > 0 ? g[..i] : g).Replace("at TenetZfc.Model.", "") + (j > 0 ? ":" + g[(j + 5)..] : ""); })));
+            }
+        }
+    }
 
     // ---- terms ----------------------------------------------------------------------------------------------------
 
