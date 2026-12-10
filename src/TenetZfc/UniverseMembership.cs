@@ -855,6 +855,18 @@ public sealed partial class Model
                 SyntaxTree tyn = pr.Parse("class", tyf.Split(' '))!;
                 string fdom = pr.Render(tyn.Children[1]);
                 Proof? aIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom);
+                if (aIn is null)
+                {
+                    // An argument that isn't a hypothesis's variable: a constant ( f false true, Nat.bitwise's
+                    // f : Bool → Bool → Bool at the two booleans), typed as any term of that domain.
+                    try
+                    {
+                        aIn = TextMem(d, arg, fdom);
+                    }
+                    catch (Refused)
+                    {
+                    }
+                }
                 if (aIn is Proof ai)
                 {
                     (Proof cur, string ty) = ApplyText(d.Ph, pf, fv, tyf, arg, ai);
