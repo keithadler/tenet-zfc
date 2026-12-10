@@ -198,6 +198,22 @@ From the code review (#17) and today:
 6. A constructor of a recursive proposition with more than one recursive premise, if #20 doesn't already cover it.
 7. Commits from each machine carry the co-author line of the model that did the work.
 
+## Task H: check McLarty's argument by machine (the finding)
+
+**Why:** Colin McLarty argued on paper that the universes mathematics invokes are a convenience: the proofs go through without them, far below ZFC ([Bulletin of Symbolic Logic 16(3), 2010](https://doi.org/10.2178/bsl/1286284558); [Review of Symbolic Logic 13(2), 2020](https://arxiv.org/abs/1102.1773)). Nobody has checked a claim of that kind by machine over a body of accepted proofs. Lowering does exactly that, one proof at a time, and three checkers plus `scripts/check-axioms` confirm each result. This is the project's main finding, and so far it rests on a sample (1,022 of 1,125 theorems, 91%). Make it a result that stands on its own.
+
+**Do**, in this order:
+1. **A full lowered run of `Init`'s theorems**, not a sample, with one verdict per theorem: plain ZFC, proved only with the tower, or refused in both. Publish the table.
+2. **Classify every theorem that proves with the tower and not without.** Either the lowering is not built for it (the reason, and which construction), or it truly uses replacement inside a universe (`gruiun` with no bound a weak universe supplies). The second list is the interesting one: it is where the argument would fail. It may be empty. Report it either way.
+3. **Close the first list**, worst construction first (recursive types with several parameters, unions over type families, quotients), re-measuring after each.
+4. **How far below ZFC:** McLarty's target is finite-order arithmetic, not ZFC. Extend `scripts/check-axioms` to report which of `set.mm`'s axioms each output's proof uses (replacement, choice, power set), and count. Measure before saying anything about it: `set.mm`'s own lemmas may use replacement where the mathematics does not need it.
+5. **Mathlib, where universes are used in earnest:** the same run on a mathlib cone that is universe-polymorphic on purpose (category theory, or a statement over `Type u`), after milestone 4's gate.
+6. **`docs/mclarty.md`:** the claim in his words, what is checked here and how, the tables from steps 1, 2 and 4, and what is not claimed (this is not a formalization of his papers or of cohomological number theory).
+
+**Done when:** step 1's table and step 2's two lists are published for all of `Init`, each plain-ZFC output accepted by the three checkers and `scripts/check-axioms`, and `docs/mclarty.md` states the result.
+
+**Depends on:** Task C (lowering) for steps 1 to 3; Task A's coverage sets the size of the table. Step 4 is independent and can start now.
+
 ## Task G: the next release
 
 When A and D land and E's step 1 is done: `CHANGELOG.md`, the README, and a `v0.2.0` section. **Keith tags and releases; nobody else does.**
