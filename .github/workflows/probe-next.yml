@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.and_zero"]
+        t: ["Nat.and_zero", "BitVec.zero_xor"]
         ref: [probe/next-wide]
     steps:
       - uses: actions/checkout@v4
@@ -52,5 +52,7 @@ jobs:
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
-          echo "--- fntype"; grep -a -A8 "^FNTYPE" err.txt | grep -av "not a level of the tower: Bool" | tail -27 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
+          echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- inner"; grep -a -A6 "CONVREF" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
