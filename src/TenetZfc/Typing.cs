@@ -209,6 +209,20 @@ public sealed class Typing(Terms t, Environment env)
                 case Let l:
                     e = t.MkApp(_ops.Instantiate(l.Body, [l.Value]), args);
                     continue;
+                case Proj p:
+                    {
+                        // A projection of a constructor application is the field (an instance's method, once the
+                        // instance unfolds to its structure: ( List.instHasSubset α ).1 l₁ l₂, a type that is a Π
+                        // only after this).
+                        Expr sNf = Whnf(p.Struct);
+                        if (Ops.Spine(sNf, out List<Expr> sargs) is Const sk && env.Find(sk.Name) is { Kind: ConstKind.Constructor } sci
+                            && sargs.Count > sci.NumParams + p.Idx)
+                        {
+                            e = t.MkApp(sargs[sci.NumParams + p.Idx], args);
+                            continue;
+                        }
+                        return e;
+                    }
                 case Const c when env.Find(c.Name) is { Kind: ConstKind.Definition, Value: Expr v } ci:
                     e = t.MkApp(_ops.InstantiateLevels(v, ci.LevelParams, c.Levels), args);
                     continue;

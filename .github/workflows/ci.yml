@@ -524,6 +524,19 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" pairwise.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/pairwise.mm"
+      # A type that is a Π only after a projection of an instance reduces: ( List.instHasSubset α ).1 l₁ l₂. The
+      # type checker's Whnf takes a projection of a constructor application to the field. On main: "can't infer a
+      # type: applying something that isn't a function".
+      - name: Prove a theorem whose type needs a projection reduced, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/whnfproj.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/whnfproj.mm" List.subset_append_of_subset_left | cut -c1-600 | tee "$RUNNER_TEMP/whnfproj.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/whnfproj.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read whnfproj.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" whnfproj.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/whnfproj.mm"
+          rm -f "$RUNNER_TEMP/mm/setmm/whnfproj.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
