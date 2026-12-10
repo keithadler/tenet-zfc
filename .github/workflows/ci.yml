@@ -476,6 +476,18 @@ jobs:
           # checks the definitions; metamath-exe and mmverify.py check that proof (as scripts/verify-all does).
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm" --long-proofs-ok
           rm -f "$RUNNER_TEMP/mm/setmm/andzero.mm"
+      # List.Pairwise, a recursive proposition with a field that is a Π-proposition over the parameters: Simp reads
+      # the parameters out of the packed argument under the ∀, and the constructor's proof takes the stage, and a
+      # premise that is a test of the stage, up to bound names. On main: "not alpha-equivalent: ( 1st ` … ) vs x".
+      - name: Prove a theorem by induction on List.Pairwise, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/pairwise.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/pairwise.mm" List.Pairwise.imp | tee "$RUNNER_TEMP/pairwise.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/pairwise.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read pairwise.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" pairwise.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/pairwise.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
