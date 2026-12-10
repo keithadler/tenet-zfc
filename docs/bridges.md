@@ -8,6 +8,26 @@ Milestone 2 connected them by assumption: a hand table that read `Nat` as `NN0`,
 
 The bridge runs on the model's default, tower mode, where the universe argument `U` is a tower of Grothendieck universes and every theorem has the hypothesis `U e. lean.-tower` ([milestone3.md](milestone3.md#tower-mode-universescs-monomorphcs)). `--single-universe` writes the older bridge over one universe, `U e. Univ`, in which `Nat.add`'s computation rules are hypotheses (see the end of this document).
 
+## Where Lean's types and `set.mm`'s differ
+
+A bridge is only honest if it says where the two sides disagree. These are the differences each bridge has to carry, and each bridge theorem's comment in the output says the same in a sentence.
+
+| Lean | `set.mm` | The difference, and what the bridge does about it |
+|---|---|---|
+| `Nat` | `NN0` | Lean's naturals start at 0 and have **no negatives and no fractions**. So the counterpart is `NN0`, not `NN` (which starts at 1) and not `ZZ`. `F` is the bijection (`lean-nat-f1o`). |
+| `a + b`, `a * b` on `Nat` | `+`, `x.` | A sum or product of naturals is a natural, so these carry over unchanged (`lean-nat-natadd`, `lean-nat-natmul`). |
+| `a - b` on `Nat` | `if ( B <_ A , ( A - B ) , 0 )` | **Truncated**: with no negatives, Lean defines `3 - 5 = 0`. `set.mm` has no such operation, so the bridge states an `if` over its own `-` (`lean-nat-sub`). A restated theorem with `-` in it keeps that `if`. |
+| `a ≤ b` on `Nat` | `<_` | Lean defines it by induction (`b` is reached from `a` by successors); `set.mm`'s is the order of the reals. On `NN0` they agree (`lean-nat-le`). |
+| `a < b` on `Nat` | `<` | Lean defines it as `succ a ≤ b`, which is `<` only because no natural lies strictly between `a` and `a + 1` (`lean-nat-lt`). |
+| `a ∣ b` on `Nat` | `\|\|` | Lean's says `b = a * c` for a natural `c`, so `0 ∣ 0` holds and `0` divides nothing else. `set.mm`'s is defined on `ZZ` with an integer witness; on `NN0` a natural witness is enough (`lean-nat-dvd`, `lean-dvds-nn0`). |
+| a numeral, `256` | `; ; 2 5 6` | Lean's literal is read back as the same decimal numeral, so `set.mm`'s decimal arithmetic applies (`lean-nat-flitnum`). |
+| `Int` | `ZZ` | Lean's integers do have negatives. They are built from two constructors, `ofNat n` for `n` and `negSucc n` for `-(n+1)`, **not** `-n`, so that 0 has one representation. `G` is the bijection (`lean-int-gofnat`, `lean-int-gnegsucc`, `lean-int-gcl`). |
+| `Int.subNatNat m n` | `( M - N )` | The true difference of two naturals as an integer: it can be negative, unlike `Nat`'s own `-` (`lean-int-gsubnn`). |
+| `List α` | `Word A` | Lean's lists are built from `nil` by `cons` at the front; `set.mm`'s words are functions from `( 0 ..^ n )`. `W` reads a list as the word with the same letters in the same order (`lean-list-wf1o`). |
+| `l.length` | `#` | A length is a `Nat`, so it is read through `F` and is never negative (`lean-list-flen`). |
+
+**Not bridged yet:** `Nat`'s `/` and `%`. Lean's `/` on `Nat` rounds down, with `n / 0 = 0` and `n % 0 = n`; `set.mm`'s `/` is exact division on `CC` and is undefined at 0. A bridge would have to state them through the floor function and `mod`, with the zero case separate. `Int`'s `/` and `%` have the same problem, with a choice of rounding on top.
+
 ## The bridge map
 
 The model's `Nat` at a universe `U` is `( lean.Nat ` U )`. It is the union of an ω-chain of stages of tagged tuples:
