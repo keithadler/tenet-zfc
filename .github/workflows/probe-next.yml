@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.getElem_attachWith"]
-        ref: [probe/next-univ]
+        t: ["List.getElem_attachWith", "List.reverse_pmap", "List.getElem_filter"]
+        ref: [claude/sortmem-beta]
     steps:
       - uses: actions/checkout@v4
         with:
