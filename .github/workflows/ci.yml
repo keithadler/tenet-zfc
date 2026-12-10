@@ -472,6 +472,18 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" shiftright.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/shiftright.mm"
+      # A string literal: in String as String.ofList of its characters, lean.String.-cons unfolded once per
+      # character, and convertible to that form. On main: "no typing rule yet for StrLit".
+      - name: Prove a theorem with a string literal, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/strlit.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/strlit.mm" String.default_eq | cut -c1-600 | tee "$RUNNER_TEMP/strlit.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/strlit.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read strlit.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" strlit.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/strlit.mm"
+          rm -f "$RUNNER_TEMP/mm/setmm/strlit.mm"
       # A lemma through choice whose typing has a closed conversion: the conversion cache proved closed conversions
       # under the universe hypothesis alone, which doesn't carry choice's well-ordering, and the lemma was refused
       # even with it among its hypotheses (Classical.choose_spec under Lean.Order.inf_le).
