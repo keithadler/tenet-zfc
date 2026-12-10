@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.subset_append_of_subset_left", "Lean.Order.monotone_apply", "Array.le_trans"]
-        ref: [main]
+        t: ["List.subset_append_of_subset_left", "Lean.Order.monotone_apply", "Array.le_trans", "List.getLast_filter_mem"]
+        ref: [main, claude/whnf-proj]
     steps:
       - uses: actions/checkout@v4
         with:
