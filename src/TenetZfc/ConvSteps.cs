@@ -224,10 +224,60 @@ public sealed partial class Model
                 continue;
             }
             EnsurePf0();
-            Proof is0 = _d.Syl(_d.Jca(UnivMem(c, ty, "2o"), pj), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+            Proof isProp;
+            try
+            {
+                isProp = UnivMem(c, ty, "2o");
+            }
+            catch (Refused)
+            {
+                // The field's proposition is a predicate parameter at an earlier field (Subtype's p at val).
+                isProp = PropAtField(c, ind, j, largs, ty) ?? throw;
+            }
+            Proof is0 = _d.Syl(_d.Jca(isProp, pj), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
             cur = _d.Trans(cur, _d.Congruence("class", now.Replace(f, "Z", StringComparison.Ordinal), "Z", is0));
         }
         return cur;
+    }
+
+    /// <summary>
+    /// ( ph -> ( P ` F ) e. 2o ) for a proof field's type that is a parameter P of the structure, a predicate in
+    /// ( 2o ^m D ), at an earlier field F, which is in D by lean-proj-S-k; null when the type isn't of that shape.
+    /// </summary>
+    private Proof? PropAtField(PCtx c, ConstInfo ind, int j, List<(string, Expr, Expr)> largs, string ty)
+    {
+        SyntaxTree n = pr.Parse("class", ty.Split(' '))!;
+        if (n.Rule.Label != "cfv")
+        {
+            return null;
+        }
+        string arg = pr.Render(n.Children[0]), fn = pr.Render(n.Children[1]);
+        const string pre = "( 2o ^m ";
+        foreach ((_, Expr pe, _) in largs)
+        {
+            if (TrIn(c, pe) != fn)
+            {
+                continue;
+            }
+            Typed m = MemOf(c, pe);
+            if (!m.Ty.StartsWith(pre, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            string dom = m.Ty[pre.Length..^2];
+            for (int k = 0; k < j; k++)
+            {
+                Proof pk = InstLemma(c, ProjLemma(ind, k), largs);
+                (_, string ck) = _d.Split(pk.Proves);
+                if (ck != $"{arg} e. {dom}")
+                {
+                    continue;
+                }
+                Proof isF = _d.Syl(m.P, pr.Apply("elmapi", S(("A", fn), ("B", "2o"), ("C", dom))));
+                return pr.Apply("ffvelcdmd", S(("ph", c.Ph), ("F", fn), ("A", dom), ("B", "2o"), ("C", arg)), isF, pk);
+            }
+        }
+        return null;
     }
 
     /// <summary>
