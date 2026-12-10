@@ -1937,6 +1937,20 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                 {
                     SyntaxTree cond = n.Children[0];
                     string a = pr.Render(n.Children[1]), b = pr.Render(n.Children[2]), test = pr.Render(cond);
+                    if (cond.Rule.Label == "wcel")
+                    {
+                        // A membership test (a recursive premise of a proposition's step, its index in the stage read
+                        // out of the packed argument): its two sides.
+                        string ma = pr.Render(cond.Children[0]), mb = pr.Render(cond.Children[1]);
+                        Proof? qa = Simp(ph, ma), qb = Simp(ph, mb);
+                        if (qa is null && qb is null)
+                        {
+                            return null;
+                        }
+                        string ma2 = qa is Proof q1 ? Rhs(q1) : ma, mb2 = qb is Proof q2 ? Rhs(q2) : mb;
+                        Proof iffm = pr.Apply("eleq12d", S(("ph", ph), ("A", ma), ("B", ma2), ("C", mb), ("D", mb2)), qa ?? _d.Refl(ph, ma), qb ?? _d.Refl(ph, mb));
+                        return pr.Apply("ifbid", S(("ph", ph), ("ps", test), ("ch", $"{ma2} e. {mb2}"), ("A", a), ("B", b)), iffm);
+                    }
                     if (cond.Rule.Label != "wceq" || pr.Render(cond.Children[1]) != "(/)")
                     {
                         return null;
