@@ -261,6 +261,7 @@ public sealed partial class Model
         {
             // The parameter may be a λ whose bound variable is written differently in the field's type.
             string pfn = TrIn(c, pe);
+            Console.Error.WriteLine($"REFUSED dbg PAF j={j} fn=[{fn}] pfn=[{pfn}] arg=[{arg}]");
             Proof? same = null;
             if (pfn != fn)
             {
@@ -280,9 +281,11 @@ public sealed partial class Model
             Typed m = MemOf(c, pe);
             if (!m.Ty.StartsWith(pre, StringComparison.Ordinal))
             {
+                Console.Error.WriteLine($"REFUSED dbg PAF ty=[{m.Ty}]");
                 return null;
             }
             string dom = m.Ty[pre.Length..^2];
+            Console.Error.WriteLine($"REFUSED dbg PAF dom=[{dom}] lemmas=" + string.Join(" ;; ", Enumerable.Range(0, j).Select(k => _d.Split(InstLemma(c, ProjLemma(ind, k), largs).Proves).Item2)));
             for (int k = 0; k < j; k++)
             {
                 Proof pk = InstLemma(c, ProjLemma(ind, k), largs);
