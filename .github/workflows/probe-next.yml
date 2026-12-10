@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["String.default_eq", "String.intercalate_nil", "String.Pos.splits_empty_left_iff", "String.ofList_eq_empty_iff", "String.toByteArray_eq_empty_iff", "List.back!_toArray"]
+        t: ["String.intercalate_nil", "String.toByteArray_eq_empty_iff", "List.back!_toArray", "String.default_eq"]
         ref: [claude/strlit]
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +50,7 @@ jobs:
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
+          sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-6000
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
