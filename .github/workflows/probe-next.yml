@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.attach_cons"]
+        t: ["List.cons.inj", "Lean.Omega.positivize_sat", "BitVec.decEq._proof_1"]
         ref: [main]
     steps:
       - uses: actions/checkout@v4
