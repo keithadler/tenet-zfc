@@ -2259,6 +2259,13 @@ public sealed partial class Model
                     _closedConvFailed.Add(ckey);
                     closed = null;
                 }
+                catch (ChoiceNeeded)
+                {
+                    // It goes through choice's well-ordering, which the universe hypothesis alone doesn't carry:
+                    // convert in the context itself, which has it or asks for it (Classical.choose_spec's typing).
+                    _closedConvFailed.Add(ckey);
+                    closed = null;
+                }
             }
             if (closed is Proof cp && Eq(cp) is (string l0, string r0) && l0 == ta && r0 == tb)
             {
