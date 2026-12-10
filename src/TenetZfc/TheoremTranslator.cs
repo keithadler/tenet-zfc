@@ -2456,7 +2456,7 @@ public sealed partial class Model
         {
             return _d.Symm(sb);
         }
-        if (Debugging && _convRefCount++ < 4)
+        if (Debugging && _convRefCount++ < 4000)
         {
             Console.Error.WriteLine($"CONVREF {a.GetType().Name} vs {b.GetType().Name}: {ta}\n   =?= {tb}");
         }
