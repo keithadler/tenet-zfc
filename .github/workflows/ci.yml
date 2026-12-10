@@ -433,6 +433,20 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdzero.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdzero.mm"
+      # Relation.TransGen, a recursive proposition whose step binds the letter the stage's own step variable has: the
+      # stage and a recursive premise's stage are taken up to bound names (StageStep, Premise), and an if on a
+      # membership test has its two sides simplified (Simp). On main: "the step came out as …".
+      - name: Prove a theorem by induction on Relation.TransGen, and verify
+        run: |
+          t=Std.IterM.TerminationMeasures.instWellFoundedRelationFinite._proof_1
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/transgen.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/transgen.mm" "$t" | tee "$RUNNER_TEMP/transgen.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/transgen.txt" || { echo "not proved"; exit 1; }
+          grep -q "lean-thm-WellFounded.transGen" "$RUNNER_TEMP/mm/setmm/transgen.mm" || { echo "no WellFounded.transGen"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read transgen.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" transgen.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/transgen.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
