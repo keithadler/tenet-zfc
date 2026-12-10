@@ -2282,10 +2282,6 @@ public sealed partial class Model
         {
             result = ConvUncached(c, a, b, ta, tb);
         }
-        catch (Refused e0) when (LogRef(e0))
-        {
-            throw;
-        }
         catch (Refused) when (NatNeutral && !_natNeutralOff && _natNeutralSkips > skipsBefore)
         {
             // A stuck Nat call was left neutral on the way and the conversion failed: it may have needed that call
@@ -2332,12 +2328,6 @@ public sealed partial class Model
                     || System.Text.RegularExpressions.Regex.IsMatch(name, @"\.casesOn\.\{|\.match_\d+(\.\{|$)") ? 1 : 0;
         }
         return 0;
-    }
-
-    private bool LogRef(Refused e)
-    {
-        if (!e.Message.StartsWith("can't show")) Console.Error.WriteLine($"CONVREF {e.Message[..Math.Min(700, e.Message.Length)]}\n{string.Join("\n", (e.StackTrace ?? "").Split('\n').Take(6))}");
-        return false;
     }
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
@@ -2585,6 +2575,15 @@ public sealed partial class Model
             return (inner, _d.Refl(c.Ph, TrIn(c, e)));
         }
         Expr head = Ops.Spine(e, out List<Expr> args);
+        for (int k = 1; k <= 2 && k < args.Count; k++)
+        {
+            // A wrapper applied further, wfParam T f x y: one step to f x y, again with the same text. Unfolding the
+            // wrapper would state the step about the wrapped text, which Tr never writes.
+            if (t.MkApp(head, args.Take(k).ToList()) is App pre && Unwrapped(pre) is Expr inner2)
+            {
+                return (t.MkApp(inner2, args.Skip(k).ToList()), _d.Refl(c.Ph, TrIn(c, e)));
+            }
+        }
         switch (head)
         {
             case Let l:
