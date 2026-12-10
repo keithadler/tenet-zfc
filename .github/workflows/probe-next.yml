@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.attach_cons"]
-        ref: [probe/next-univ]
+        t: ["List.attach_cons", "List.attach_append", "List.map_attach_eq_pmap", "List.attach_map_val", "_private.Init.Data.BitVec.Basic.0.BitVec.decEq._proof_1", "List.getElem_attach"]
+        ref: [claude/eta-proof-field]
     steps:
       - uses: actions/checkout@v4
         with:
