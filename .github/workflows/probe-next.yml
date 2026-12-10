@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["BitVec.zero_xor"]
+        t: ["BitVec.zero_xor", "UInt64.or_eq_zero_iff._simp_1", "Nat.and_zero", "Nat.bitwise.eq_def"]
         ref: [probe/next-wide]
     steps:
       - uses: actions/checkout@v4
@@ -51,5 +51,5 @@ jobs:
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
           cut -c1-300 out.txt; grep -a "^wall" err.txt
-          grep -a -A6 "CONVREF" err.txt | head -30 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-900
+          grep -a -A6 "CONVREF" err.txt | tail -14 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
