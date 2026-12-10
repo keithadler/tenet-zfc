@@ -2575,6 +2575,15 @@ public sealed partial class Model
             return (inner, _d.Refl(c.Ph, TrIn(c, e)));
         }
         Expr head = Ops.Spine(e, out List<Expr> args);
+        for (int k = 1; k <= 2 && k < args.Count; k++)
+        {
+            // A wrapper applied further, wfParam T f x y: one step to f x y, again with the same text. Unfolding the
+            // wrapper would state the step about the wrapped text, which Tr never writes.
+            if (t.MkApp(head, args.Take(k).ToList()) is App pre && Unwrapped(pre) is Expr inner2)
+            {
+                return (t.MkApp(inner2, args.Skip(k).ToList()), _d.Refl(c.Ph, TrIn(c, e)));
+            }
+        }
         switch (head)
         {
             case Let l:
