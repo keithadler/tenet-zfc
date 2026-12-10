@@ -574,8 +574,12 @@ public sealed partial class Model
                     Expr cur = head;
                     foreach (Expr a in args)
                     {
-                        m = ApplyArg(c, m, cur, a);
-                        cur = t.App(cur, a);
+                        Expr next = t.App(cur, a);
+                        // A wrapper applied further, wfParam ( Bool → Bool → Bool ) f x (Nat.bitwise's equation under
+                        // BitVec.zero_xor): Tr writes the wrapper at its arguments as the value inside, so the
+                        // membership must be the value's too, not the application's.
+                        m = next is App na && Unwrapped(na) is Expr inner ? MemOf(c, inner) : ApplyArg(c, m, cur, a);
+                        cur = next;
                     }
                     return m;
                 }
