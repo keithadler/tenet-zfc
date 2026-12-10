@@ -574,8 +574,12 @@ public sealed partial class Model
                     Expr cur = head;
                     foreach (Expr a in args)
                     {
-                        m = ApplyArg(c, m, cur, a);
-                        cur = t.App(cur, a);
+                        Expr next = t.App(cur, a);
+                        // A wrapper applied further, wfParam ( Bool → Bool → Bool ) f x (Nat.bitwise's equation under
+                        // BitVec.zero_xor): Tr writes the wrapper at its arguments as the value inside, so the
+                        // membership must be the value's too, not the application's.
+                        m = next is App na && Unwrapped(na) is Expr inner ? MemOf(c, inner) : ApplyArg(c, m, cur, a);
+                        cur = next;
                     }
                     return m;
                 }
@@ -2661,6 +2665,15 @@ public sealed partial class Model
             return (inner, _d.Refl(c.Ph, TrIn(c, e)));
         }
         Expr head = Ops.Spine(e, out List<Expr> args);
+        for (int k = 1; k <= 2 && k < args.Count; k++)
+        {
+            // A wrapper applied further, wfParam T f x y: one step to f x y, again with the same text. Unfolding the
+            // wrapper would state the step about the wrapped text, which Tr never writes.
+            if (t.MkApp(head, args.Take(k).ToList()) is App pre && Unwrapped(pre) is Expr inner2)
+            {
+                return (t.MkApp(inner2, args.Skip(k).ToList()), _d.Refl(c.Ph, TrIn(c, e)));
+            }
+        }
         switch (head)
         {
             case Let l:
