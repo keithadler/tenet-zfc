@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.getElem_attachWith", "List.reverse_pmap", "List.getElem_filter"]
-        ref: [claude/sortmem-beta]
+        t: ["List.length_pmap", "List.pmap_eq_map", "List.pmap_map", "List.attach_nil", "List.length_attach"]
+        ref: [main, claude/sortmem-beta]
     steps:
       - uses: actions/checkout@v4
         with:
