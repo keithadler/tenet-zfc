@@ -1951,12 +1951,13 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                         Proof iffm = pr.Apply("eleq12d", S(("ph", ph), ("A", ma), ("B", ma2), ("C", mb), ("D", mb2)), qa ?? _d.Refl(ph, ma), qb ?? _d.Refl(ph, mb));
                         return pr.Apply("ifbid", S(("ph", ph), ("ps", test), ("ch", $"{ma2} e. {mb2}"), ("A", a), ("B", b)), iffm);
                     }
-                    if (cond.Rule.Label == "wral" && cond.Children[2].Rule.Label == "wcel" && pr.Render(cond.Children[2].Children[0]) == "(/)")
+                    if (cond.Rule.Label == "wral" && cond.Children[0].Rule.Label == "wcel" && pr.Render(cond.Children[0].Children[0]) == "(/)")
                     {
                         // A Π-proposition, if ( A. v e. D (/) e. B , 1o , (/) ): its domain, then its body (a field of
                         // a recursive proposition's step whose type reads the parameters out of the packed argument,
                         // List.Pairwise's ∀ a' ∈ l, R a a').
-                        string rv = pr.Render(cond.Children[0]), rd = pr.Render(cond.Children[1]), rb = pr.Render(cond.Children[2].Children[1]);
+                        // wral's parts in the grammar's order: the body, the variable, the domain.
+                        string rv = pr.Render(cond.Children[1]), rd = pr.Render(cond.Children[2]), rb = pr.Render(cond.Children[0].Children[1]);
                         Proof? racc = null;
                         if (Simp(ph, rd) is Proof pd)
                         {
