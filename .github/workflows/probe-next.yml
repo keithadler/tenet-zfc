@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary.eq_def", "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise.eq_def"]
+        t: ["Nat.bitwise_zero_left", "Nat.bitwise_zero_right", "Nat.zero_and", "Nat.and_zero"]
         ref: [main, claude/wfparam-applied]
     steps:
       - uses: actions/checkout@v4
