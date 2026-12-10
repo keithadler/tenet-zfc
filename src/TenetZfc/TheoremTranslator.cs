@@ -581,6 +581,8 @@ public sealed partial class Model
                 }
             case NatLit lit:
                 return LitMem(c, lit);
+            case StrLit str:
+                return StrMem(c, str);
             case Proj p:
                 return ProjMem(c, p);
         }
@@ -2373,6 +2375,17 @@ public sealed partial class Model
         {
             (Expr cb, Proof plb) = LitToCtor(c, lb.Value);
             return _d.Trans(Conv(c, a, cb), _d.Symm(plb));
+        }
+        // A string literal against anything else: the literal as String.ofList of its characters.
+        if (a is StrLit sa && b is not StrLit)
+        {
+            (Expr ca, Proof psa) = StrToCtor(c, sa);
+            return _d.Trans(psa, Conv(c, ca, b));
+        }
+        if (b is StrLit sb2 && a is not StrLit)
+        {
+            (Expr cb, Proof psb) = StrToCtor(c, sb2);
+            return _d.Trans(Conv(c, a, cb), _d.Symm(psb));
         }
         // η: a λ against a stuck function (ConvEta.cs).
         if (a is Binder { IsPi: false } ea && b is not Binder && EtaConv(c, ea, b) is Proof pea)
