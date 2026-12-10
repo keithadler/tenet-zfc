@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.subset_append_of_subset_left", "Lean.Order.monotone_apply", "Array.le_trans", "List.getLast_filter_mem"]
-        ref: [main, claude/whnf-proj]
+        t: ["Nat.ge_two_pow_of_testBit", "Nat.Coprime.gcd_left", "Array.le_sum_div_length_of_min?_eq_some_nat", "List.max_replicate", "UInt16.toUInt64_lt", "List.getElem_filter", "UInt16.toFin_ofBitVec", "List.reverse_pmap", "Lean.Syntax.node.inj", "_private.Init.Data.String.Lemmas.Pattern.Char.0.String.Slice.Pattern.Model.Char.matchesAt_iff._simp_1_2"]
+        ref: [main]
     steps:
       - uses: actions/checkout@v4
         with:
