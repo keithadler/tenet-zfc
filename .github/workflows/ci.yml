@@ -472,7 +472,9 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" andzero.mm)
-          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm"
+          # Nat.bitwise's equation has a proof step past mmj2's 32,000 symbols (A-PR-0002, run 48464080813): mmj2 still
+          # checks the definitions; metamath-exe and mmverify.py check that proof (as scripts/verify-all does).
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm" --long-proofs-ok
           rm -f "$RUNNER_TEMP/mm/setmm/andzero.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
