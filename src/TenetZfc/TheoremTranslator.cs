@@ -942,7 +942,29 @@ public sealed partial class Model
         }
         args.Add((ClassVars[ps.Count], p.Struct, sTy));
         Proof r = InstLemma(c, label, args);
-        string ty = pr.Render(pr.Parse("wff", _d.Split(r.Proves).X.Split(' '))!.Children[1]);
+        SyntaxTree mem = pr.Parse("wff", _d.Split(r.Proves).X.Split(' '))!;
+        string f = pr.Render(mem.Children[0]), ty = pr.Render(mem.Children[1]);
+        if (f != "(/)" && TrIn(c, p) == "(/)")
+        {
+            // A proof field (Subtype.property): the lemma states the projection ( 1st ` ( 2nd ` x ) ) is in its
+            // proposition, the translation of a proof is (/). A member of a proposition is (/) (lean-pf0), so (/) is in it.
+            EnsurePf0();
+            Proof isProp;
+            try
+            {
+                isProp = UnivMem(c, ty, "2o");
+            }
+            catch (Refused)
+            {
+                if (PropAtField(c, ind, (int)p.Idx, args, ty) is not Proof alt)
+                {
+                    throw;
+                }
+                isProp = alt;
+            }
+            Proof is0 = _d.Syl(_d.Jca(isProp, r), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+            r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", "(/)"), ("B", f), ("C", ty)), _d.Symm(is0), r);
+        }
         return new Typed(r, ty, InferIn(c, p));
     }
 
