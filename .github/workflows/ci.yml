@@ -433,6 +433,18 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdzero.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdzero.mm"
+      # A theorem through the eq_def of a definition by structural recursion (List.dropLast.eq_def): a member of the
+      # whole tower through the first level that has it (UnivMem), and two functions whose domains are convertible,
+      # PUnit against List.below at [] (ConvLam, mpteq12dva). On main it was refused at the tower.
+      - name: Prove a theorem through a structural recursion's eq_def, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/droplast.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/droplast.mm" List.dropLast_append_cons | tee "$RUNNER_TEMP/droplast.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/droplast.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read droplast.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" droplast.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/droplast.mm"
       # Relation.TransGen, a recursive proposition whose step binds the letter the stage's own step variable has: the
       # stage and a recursive premise's stage are taken up to bound names (StageStep, Premise), and an if on a
       # membership test has its two sides simplified (Simp). On main: "the step came out as …".

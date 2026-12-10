@@ -2532,16 +2532,30 @@ public sealed partial class Model
             throw new Refused($"a λ that isn't a map in the model: {ta}  or  {tb}");
         }
         string da = KidOf("class", ta, "A"), db = KidOf("class", tb, "A");
+        Proof? dom = null;
         if (da != db)
         {
-            _ = AlphaIn(c.Ph, da, db);   // the same domain up to bound variables, or refused
+            try
+            {
+                _ = AlphaIn(c.Ph, da, db);   // the same domain up to bound variables
+            }
+            catch (Refused)
+            {
+                // Convertible domains: a matcher's alternative over PUnit against one over List.below … [], which
+                // is PUnit by iota (the eq_def of a definition by structural recursion, List.dropLast.eq_def).
+                Proof pd = Conv(c, a.Domain, b.Domain);
+                dom = _d.Trans(_d.Trans(AlphaIn(c.Ph, da, Lhs(pd)), pd), AlphaIn(c.Ph, Rhs(pd), db));
+            }
         }
         string v = FreshFor(c.Ph, ta, tb, string.Join(' ', c.Binders));
         (PCtx d, Expr fv) = Enter(c, a.Domain, v, da);
         Proof pb = Conv(d, _ops.Instantiate(a.Body, [fv]), _ops.Instantiate(b.Body, [fv]));
         string ba = Lhs(pb), bb = Rhs(pb);
-        Proof mid = pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb);
-        return _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {da} |-> {bb} )", tb));
+        string dr = dom is null ? da : db;
+        Proof mid = dom is null
+            ? pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb)
+            : pr.Apply("mpteq12dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", db), ("D", bb)), dom.Value, pb);
+        return _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {dr} |-> {bb} )", tb));
     }
 
     /// <summary>Same head and argument count: the arguments pairwise. Null when that doesn't work out.</summary>
