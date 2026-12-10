@@ -1,0 +1,58 @@
+name: Probe next blockers
+on:
+  push:
+    branches: ['probe/next**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ["_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary.eq_def", "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise.eq_def"]
+        ref: [main, claude/wfparam-applied]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | grep -a 'error\|Error' | sort -u | head -20
+      - name: Export
+        env:
+          T: ${{ matrix.t }}
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q 0562d84c5bad6e94f6c330754d61e51324fc905e
+          (cd "$RUNNER_TEMP/leanout" && lake build leanout 2>&1 | tail -1)
+          (cd "$RUNNER_TEMP/leanout" && .lake/build/bin/leanout Init -o "$RUNNER_TEMP/cone.ndjson" -- "$T")
+          ls -l "$RUNNER_TEMP/cone.ndjson"
+      - uses: actions/upload-artifact@v4
+        if: matrix.ref != 'main'
+        with:
+          name: cone-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/cone.ndjson
+      - name: Prove
+        env:
+          TENET_DEBUG: '1'
+          T: ${{ matrix.t }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
+          tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          t="$T"
+          echo "=== $t"
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
+          cut -c1-200 out.txt; grep -a "^wall" err.txt
+          grep -a "was refused" err.txt | cut -c1-200 | head -4
+          grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
+          echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- inner"; grep -a -A6 "CONVREF" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
