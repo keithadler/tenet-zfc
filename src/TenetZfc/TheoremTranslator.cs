@@ -1565,6 +1565,31 @@ public sealed partial class Model
                         }
                     }
                 }
+                if (h.StartsWith("(/) e. if ( ", StringComparison.Ordinal)
+                    && pr.Parse("class", h[7..].Split(' ')) is { Rule.Label: "cif" } ifN && ifN.Children[0].Rule.Label == "wcel"
+                    && pr.Render(ifN.Children[1]) == "1o" && pr.Render(ifN.Children[2]) == "(/)")
+                {
+                    // A recursive premise read as a test of the stage, if ( idx e. stage , 1o , (/) ): the context has
+                    // idx in the stage, up to the stage's bound names (List.Pairwise.below).
+                    string pidx = pr.Render(ifN.Children[0].Children[0]), pset = pr.Render(ifN.Children[0].Children[1]);
+                    foreach (string cj in Conjuncts(ctx))
+                    {
+                        if (!cj.StartsWith($"{pidx} e. ", StringComparison.Ordinal) || Hyp(ctx, cj) is not Proof inHave)
+                        {
+                            continue;
+                        }
+                        string haveSet = cj[(pidx.Length + 4)..];
+                        try
+                        {
+                            Proof inSet = haveSet == pset ? inHave
+                                : pr.Apply("eleqtrd", S(("ph", ctx), ("A", pidx), ("B", haveSet), ("C", pset)), inHave, AlphaIn(ctx, haveSet, pset));
+                            return _d.Syl(inSet, Bi2(ApplyId("lean-prop", S(("ph", $"{pidx} e. {pset}")))));
+                        }
+                        catch (Refused)
+                        {
+                        }
+                    }
+                }
                 return TextMem(new PCtx { Ph = ctx }, h.Split(" e. ", 2)[0], h.Split(" e. ", 2)[1]);
             }
             Proof inParts = MemberUnion(ctx, member, parts, ind.Ctors.Length, j, fieldTexts, Pick);
