@@ -162,6 +162,54 @@ public sealed class Ops(Terms t)
         return r;
     }
 
+    /// <summary>Every β-redex reduced, under binders too: a λ applied to arguments becomes its body at them.</summary>
+    public Expr BetaAll(Expr e) => BetaAll(e, new Dictionary<Expr, Expr>(ReferenceEqualityComparer.Instance));
+
+    private Expr BetaAll(Expr e, Dictionary<Expr, Expr> memo)
+    {
+        if (e is not (App or Binder or Let or Proj))
+        {
+            return e;
+        }
+        if (memo.TryGetValue(e, out Expr? known))
+        {
+            return known;
+        }
+        Expr r;
+        switch (e)
+        {
+            case App:
+                {
+                    Expr fn = BetaAll(Spine(e, out List<Expr> args), memo);
+                    List<Expr> done = args.Select(a => BetaAll(a, memo)).ToList();
+                    int i = 0;
+                    while (fn is Binder { IsPi: false } l && i < done.Count)
+                    {
+                        fn = Instantiate(l.Body, [done[i]]);
+                        i++;
+                    }
+                    r = _t.MkApp(fn, done.Skip(i));
+                    if (i > 0)
+                    {
+                        r = BetaAll(r, memo);
+                    }
+                    break;
+                }
+            case Binder b:
+                r = _t.Binding(b.IsPi, b.BinderName, b.Info, BetaAll(b.Domain, memo), BetaAll(b.Body, memo));
+                break;
+            case Let l:
+                r = _t.Let(l.BinderName, BetaAll(l.Type, memo), BetaAll(l.Value, memo), BetaAll(l.Body, memo));
+                break;
+            default:
+                Proj p = (Proj)e;
+                r = _t.Proj(p.StructName, p.Idx, BetaAll(p.Struct, memo));
+                break;
+        }
+        memo[e] = r;
+        return r;
+    }
+
     /// <summary>Lean's cheap_beta_reduce: beta only when the result is immediate.</summary>
     public Expr CheapBetaReduce(Expr e)
     {
