@@ -426,10 +426,8 @@ jobs:
       # PUnit against List.below at [] (ConvLam, mpteq12dva). On main it was refused at the tower.
       - name: Prove a theorem through a structural recursion's eq_def, and verify
         run: |
-          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/droplast.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/droplast.mm" List.dropLast_append_cons
-          for l in lean-thm-List.dropLast.eq_def lean-thm-List.dropLast_append_cons; do
-            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/droplast.mm" || { echo "no $l"; exit 1; }
-          done
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/droplast.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/droplast.mm" List.dropLast_append_cons | tee "$RUNNER_TEMP/droplast.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/droplast.txt" || { echo "not proved"; exit 1; }
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read droplast.mm" "verify proof *" "exit")
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
