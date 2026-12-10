@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.dropLast_append_cons"]
-        ref: [main, claude/proj-fn-type]
+        t: ["Std.IterM.TerminationMeasures.instWellFoundedRelationFinite._proof_1", "Std.IterM.TerminationMeasures.instWellFoundedRelationProductive._proof_1"]
+        ref: [main, claude/stage-step-alpha]
     steps:
       - uses: actions/checkout@v4
         with:
