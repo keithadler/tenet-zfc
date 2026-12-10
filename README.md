@@ -39,6 +39,22 @@ ccatlen           $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) =
 
 `scripts/demo` runs that one from the Lean source to the checkers' verdicts in about 10 minutes ([docs/demo.md](docs/demo.md), [docs/milestone4.md](docs/milestone4.md#the-headline-in-plain-zfc-built)).
 
+## The finding: the universes come out, and a machine checks it
+
+Lean's logic assumes a tower of universes, and that is more than ZFC can prove exists: it needs inaccessible cardinals. So a Lean proof is, on its face, a proof in something stronger than ZFC.
+
+Colin McLarty argued on paper that this strength is a convenience and not a need. The universes Grothendieck's methods invoke, and with them the published proof of Fermat's Last Theorem, can be founded far below ZFC, with no inaccessible cardinal ([*What does it take to prove Fermat's Last Theorem?*](https://doi.org/10.2178/bsl/1286284558), Bulletin of Symbolic Logic 16(3), 2010; [*The large structures of Grothendieck founded on finite-order arithmetic*](https://arxiv.org/abs/1102.1773), Review of Symbolic Logic 13(2), 2020).
+
+**tenet-zfc checks that kind of argument mechanically, one proof at a time, on proofs Lean has accepted.** With `--lowered` it replaces each universe by a weak universe, a set ZFC proves exists, discharges the hypothesis, and hands the result to three independent checkers. `scripts/check-axioms` then confirms that no universe axiom (`ax-groth`) is used. What has come out so far, all measured:
+
+- **Euclid's theorem** and **`List.length_append`**, from Lean's proofs, as `set.mm`'s own `infpn` and `ccatlen` in plain ZFC (above).
+- **Every one of the 20,302 equations and computation rules** translated from `Init`'s definitions.
+- **1,022 of 1,125 sampled `Init` theorems (91%)**: the theorems that proved with universes, proved again with none ([docs/milestone4.md](docs/milestone4.md#init-in-plain-zfc-the-lowered-library-and-the-sample-measured)).
+
+So far no theorem has been found that needs its universes. The 9% that do not lower yet are refused for reasons about the lowering as built (recursive types with more than one parameter, unions over type families, quotients), not because a universe is known to be needed.
+
+What this is not: a formalization of McLarty's papers. His subject is cohomological number theory and his target is finite-order arithmetic, far below ZFC. This is the same claim, that the universes are removable, tested by machine on a different body of mathematics (Lean's core library) and down to ZFC only.
+
 ## Where it stands
 
 **About 80% of the way to the goal.** [v0.1.0](https://github.com/keithadler/tenet-zfc/releases/tag/v0.1.0) is released; the headline result above is new since then.
