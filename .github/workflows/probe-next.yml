@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.attach_cons", "List.attach_append", "List.map_attach_eq_pmap", "List.attach_map_val", "_private.Init.Data.BitVec.Basic.0.BitVec.decEq._proof_1", "List.getElem_attach"]
-        ref: [claude/eta-proof-field]
+        t: ["List.attach_cons"]
+        ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,5 +56,5 @@ jobs:
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
           grep -a "not a function type" err.txt | tail -2 | cut -c1-1200
           echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
-          echo "--- inner"; grep -a "StructExpand\|^REFUSED" err.txt | cut -c1-700 | sort | uniq -c | sort -rn | grep -a "Subtype\|StructExpand" | head -12 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- inner"; grep -a "StructExpand\|StructEta\|^REFUSED" err.txt | grep -av "no hypothesis\|no renaming rule" | cut -c1-600 | sort | uniq -c | sort -rn | head -14; echo "--- conv"; grep -a -A1 "CONVREF" err.txt | cut -c1-1500 | head -12
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
