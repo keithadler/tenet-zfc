@@ -160,6 +160,25 @@ public sealed partial class Model
             return SmallMem(d, x, g);
         }
         SyntaxTree gn = pr.Parse("class", g.Split(' '))!;
+        if (g == "U. ran U")
+        {
+            // The whole tower (a motive into Sort u at a universe-polymorphic constant, its value a type: List α as a
+            // member of Sort u): in the first level that has it, and every level is inside the union.
+            foreach (string lvl in Ordinals)
+            {
+                string gl = $"( U ` {lvl} )";
+                Proof inLevel;
+                try
+                {
+                    inLevel = UnivMem(d, x, gl);
+                }
+                catch (Refused)
+                {
+                    continue;
+                }
+                return pr.Apply("sseldd", S(("ph", d.Ph), ("A", gl), ("B", g), ("C", x)), SubOmega(d.Ph, gl), inLevel);
+            }
+        }
         if (gn.Rule.Label != "cfv" || pr.Render(gn.Children[1]) != "U" || OrdinalIndex(pr.Render(gn.Children[0])) < 0)
         {
             throw new Refused($"not a level of the tower: {g} (for {x}; context {d.Ph})");
@@ -235,6 +254,13 @@ public sealed partial class Model
                 Proof aIn = TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom) ?? TextMem(d, a, dom);
                 (cur, ty) = ApplyText(d.Ph, cur, f, ty, a, aIn);
                 f = $"( {f} ` {a} )";
+            }
+            if (ty != g && ty != "2o" && !ty.StartsWith("( U ` ") && BetaHead(d, ty) is (Proof tyEq, string tyTo))
+            {
+                // The constant's type at these arguments is a motive applied, ( ( w e. D |-> ( U ` (/) ) ) ` s ): reduce it
+                // to the level it stands for.
+                cur = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", x), ("B", ty), ("C", tyTo)), cur, tyEq);
+                ty = tyTo;
             }
             if (ty == g)
             {
@@ -341,6 +367,11 @@ public sealed partial class Model
         if (BetaHead(d, x) is (Proof beta, string reduced))
         {
             return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", reduced), ("C", g)), beta, UnivMem(d, reduced, g));
+        }
+        // A field of a local of a structure's type (a well-founded definition's packed arguments), a type itself.
+        if (ProjOfVar(d, x) is (Proof fp, string fty) && fty == g)
+        {
+            return fp;
         }
         if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null)
         {
@@ -1084,6 +1115,66 @@ public sealed partial class Model
     /// ( d.Ph -> f e. T ) with T a map type (X_ or ^m), for a function variable with such a hypothesis or an application
     /// chain of one (each argument in its domain); null otherwise.
     /// </summary>
+    /// <summary>
+    /// ( d.Ph -> f e. T ) for f a field of a local of a structure's type, ( 1st ` ( 2nd ` p ) ) for p.1 (a well-founded
+    /// definition's packed arguments, PSigma, whose first is a function m : Type → Type): by the structure's
+    /// projection lemma at the local. Null when f isn't one.
+    /// </summary>
+    private (Proof P, string Ty)? ProjOfVar(PCtx d, string f)
+    {
+        try
+        {
+            if (ProjTerm(d, f) is not Proj pe)
+            {
+                return null;
+            }
+            Typed m = ProjMem(d, pe);
+            return _d.Split(m.P.Proves).X == $"{f} e. {m.Ty}" ? (m.P, m.Ty) : null;
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The Lean term a text of fields of a local stands for: p for a local, s.i for ( 1st ` ( 2nd ` … s ) ).</summary>
+    private Expr? ProjTerm(PCtx d, string f)
+    {
+        const string first = "( 1st ` ", second = "( 2nd ` ";
+        if (!f.Contains(' '))
+        {
+            foreach ((ulong id, string name) in d.Vars)
+            {
+                if (name == f && d.Types.ContainsKey(id))
+                {
+                    return t.FVar(id);
+                }
+            }
+            return null;
+        }
+        if (!f.StartsWith(first, StringComparison.Ordinal) || !f.EndsWith(" )", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        string inner = f[first.Length..^2];
+        int idx = -1;
+        while (inner.StartsWith(second, StringComparison.Ordinal) && inner.EndsWith(" )", StringComparison.Ordinal))
+        {
+            // The innermost ( 2nd ` may be the structure's own text ( a field of a field ): try the longest chain that
+            // is a structure with that many fields.
+            inner = inner[second.Length..^2];
+            idx++;
+            if (idx >= 0 && ProjTerm(d, inner) is Expr s
+                && Ops.Spine(_typing.Whnf(InferIn(d, s)), out _) is Const sc
+                && env.Find(sc.Name) is { Kind: ConstKind.Inductive, Ctors.Length: 1 } ind
+                && !IsProposition(ind) && idx < env.Find(ind.Ctors[0])!.NumFields)
+            {
+                return t.Proj(ind.Name, idx, s);
+            }
+        }
+        return null;
+    }
+
     private (Proof P, string Ty)? FnType(PCtx d, string f)
     {
         foreach ((Proof p, string h) in Facts(d))
@@ -1094,6 +1185,12 @@ public sealed partial class Model
             {
                 return (p, h[(f.Length + 4)..]);
             }
+        }
+        if (ProjOfVar(d, f) is (Proof pp, string pty)
+            && pr.Parse("class", pty.Split(' ')) is { } ptn
+            && (ptn.Rule.Label == "cixp" || ptn.Rule.Label == "co" && pr.Render(ptn.Children[2]) == "^m"))
+        {
+            return (pp, pty);
         }
         SyntaxTree? n = pr.Parse("class", f.Split(' '));
         if (n is not { Rule.Label: "cfv" })
