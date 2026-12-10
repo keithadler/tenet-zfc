@@ -574,8 +574,12 @@ public sealed partial class Model
                     Expr cur = head;
                     foreach (Expr a in args)
                     {
-                        m = ApplyArg(c, m, cur, a);
-                        cur = t.App(cur, a);
+                        Expr next = t.App(cur, a);
+                        // A wrapper applied further, wfParam ( Bool → Bool → Bool ) f x (Nat.bitwise's equation under
+                        // BitVec.zero_xor): Tr writes the wrapper at its arguments as the value inside, so the
+                        // membership must be the value's too, not the application's.
+                        m = next is App na && Unwrapped(na) is Expr inner ? MemOf(c, inner) : ApplyArg(c, m, cur, a);
+                        cur = next;
                     }
                     return m;
                 }
@@ -2278,6 +2282,10 @@ public sealed partial class Model
         {
             result = ConvUncached(c, a, b, ta, tb);
         }
+        catch (Refused e0) when (LogRef(e0))
+        {
+            throw;
+        }
         catch (Refused) when (NatNeutral && !_natNeutralOff && _natNeutralSkips > skipsBefore)
         {
             // A stuck Nat call was left neutral on the way and the conversion failed: it may have needed that call
@@ -2324,6 +2332,12 @@ public sealed partial class Model
                     || System.Text.RegularExpressions.Regex.IsMatch(name, @"\.casesOn\.\{|\.match_\d+(\.\{|$)") ? 1 : 0;
         }
         return 0;
+    }
+
+    private bool LogRef(Refused e)
+    {
+        if (!e.Message.StartsWith("can't show")) Console.Error.WriteLine($"CONVREF {e.Message[..Math.Min(700, e.Message.Length)]}\n{string.Join("\n", (e.StackTrace ?? "").Split('\n').Take(6))}");
+        return false;
     }
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)

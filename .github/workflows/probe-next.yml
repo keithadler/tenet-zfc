@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         t: ["BitVec.zero_xor"]
-        ref: [claude/wfparam-applied]
+        ref: [probe/next-wide]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,8 +50,6 @@ jobs:
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
-          sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-7000; grep -a "^wall" err.txt
-          grep -a "was refused" err.txt | cut -c1-200 | head -4
-          grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-120 | head -10
-          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -8 | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv2882303761520/v/g" | cut -c1-2200
+          cut -c1-300 out.txt; grep -a "^wall" err.txt
+          grep -a -A6 "CONVREF" err.txt | head -30 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-900
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
