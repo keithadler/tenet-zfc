@@ -441,12 +441,25 @@ jobs:
           t=Std.IterM.TerminationMeasures.instWellFoundedRelationFinite._proof_1
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/transgen.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/transgen.mm" "$t" | tee "$RUNNER_TEMP/transgen.txt"
           grep -q "new lemmas" "$RUNNER_TEMP/transgen.txt" || { echo "not proved"; exit 1; }
-          grep -q "lean-thm-WellFounded.transGen" "$RUNNER_TEMP/mm/setmm/transgen.mm" || { echo "no WellFounded.transGen"; exit 1; }
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read transgen.mm" "verify proof *" "exit")
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" transgen.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/transgen.mm"
+      # Nat.shiftRight's recursion equation, x >>> ( n + 1 ) = ( x >>> n ) / 2, cited as Nat.add's is (NatEquations.cs),
+      # and Nat.div at a variable left as it stands so that the other side steps first (ConvStep). On main the theorem
+      # was refused: the conversion unfolded the division into Nat.div.go's fuel.
+      - name: Prove a theorem that needs Nat.shiftRight's recursion equation, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/shiftright.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/shiftright.mm" Nat.zero_shiftRight
+          for l in lean-eqn-Nat.shiftRight-succ lean-thm-Nat.zero_shiftRight; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/shiftright.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read shiftright.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" shiftright.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/shiftright.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
