@@ -2145,6 +2145,8 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                 return _d.Lift(ph, pr.Apply("0ex", S()));
             case "com":
                 return _d.Lift(ph, pr.Apply("omex", S()));
+            case "cn0":
+                return _d.Lift(ph, pr.Apply("nn0ex", S()));   // lean.String.-cons's domain, in a map built over it
             case "cop":
                 return _d.Lift(ph, pr.Apply("opex", S(("A", C(0)), ("B", C(1)))));
             case "csn":
