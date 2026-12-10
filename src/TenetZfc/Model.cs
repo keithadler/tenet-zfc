@@ -2091,10 +2091,6 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     {
         var taken = new HashSet<string>(ph.Split(' ').Concat(x.Split(' ')));
         string? y = Enumerable.Reverse(SetVars).FirstOrDefault(s => !taken.Contains(s) && pr.Database.FloatOf(s) is not null);
-        if (x == "NN0")
-        {
-            return _d.Lift(ph, pr.Apply("nn0ex", S()));   // lean.String.-cons's domain, in a map built over it
-        }
         if (y is null)
         {
             return null;
@@ -2129,6 +2125,8 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                 return _d.Lift(ph, pr.Apply("0ex", S()));
             case "com":
                 return _d.Lift(ph, pr.Apply("omex", S()));
+            case "cn0":
+                return _d.Lift(ph, pr.Apply("nn0ex", S()));   // lean.String.-cons's domain, in a map built over it
             case "cop":
                 return _d.Lift(ph, pr.Apply("opex", S(("A", C(0)), ("B", C(1)))));
             case "csn":
