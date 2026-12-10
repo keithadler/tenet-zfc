@@ -359,6 +359,22 @@ public sealed partial class Model
         foreach (string a in rest)
         {
             SyntaxTree tn = pr.Parse("class", ty.Split(' '))!;
+            for (int unfolds = 0; unfolds < 4 && tn.Rule.Label is not ("co" or "cixp"); unfolds++)
+            {
+                // A type that is a definition applied, DecidableEq Nat for instDecidableEqNat a b: unfolded to the
+                // function type it abbreviates.
+                if (ConstApp(ty) is not (Name th, List<string> targs) || env.Find(th) is not { Kind: ConstKind.Definition })
+                {
+                    break;
+                }
+                Define(th);
+                string tyNow = ty;
+                (Proof eqTy, _, _) = Unfold(d.Ph, Token(th)!, targs,
+                    (i, dd) => TryHyp(d, $"{targs[i]} e. {dd}") ?? HypAlpha(d, targs[i], dd) ?? TextMem(d, targs[i], dd));
+                cur = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", f), ("B", tyNow), ("C", Rhs(eqTy))), cur, eqTy);
+                ty = Rhs(eqTy);
+                tn = pr.Parse("class", ty.Split(' '))!;
+            }
             if (tn.Rule.Label is not ("co" or "cixp"))
             {
                 throw new Refused($"applying {head}, whose type {ty} isn't a function type");
