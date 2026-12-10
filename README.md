@@ -158,6 +158,7 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 ### Next
 
 - [ ] **Release v0.2.0** with the headline outputs and the count of what needed universes attached (Task E step 4).
+- [ ] **Check McLarty's argument by machine, in full** ([tasks2.md](tasks2.md#task-h-check-mclartys-argument-by-machine-the-finding), Task H): a lowered run of all of `Init`'s theorems with a verdict for each, the list of any theorem that truly needs its universes (so far none is known), and a count of which ZFC axioms each plain-ZFC output uses.
 - [ ] **Arithmetic on large number literals:** Lean's kernel evaluates `2^16`, `65536 * 65536` and comparisons of such numbers in one step. Here each needs a proof, through the `Nat` bridge and `set.mm`'s decimal arithmetic. Until then `UInt8`…`UInt64`, `BitVec` and `Fin (2^n)` theorems stop.
 - [ ] **Mutual and nested inductive types in theorems:** their definitions translate; their typing in proofs does not yet (`Lean.Syntax` and what is built on it).
 - [ ] **A full run of `Init`'s theorems**, not a sample, after those.
