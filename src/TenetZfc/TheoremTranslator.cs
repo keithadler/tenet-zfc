@@ -2456,8 +2456,13 @@ public sealed partial class Model
         {
             return _d.Symm(sb);
         }
+        if (Debugging && _convRefCount++ < 4)
+        {
+            Console.Error.WriteLine($"CONVREF {a.GetType().Name} vs {b.GetType().Name}: {ta}\n   =?= {tb}");
+        }
         throw new Refused($"can't show {ta} = {tb}");
     }
+    private int _convRefCount;
 
     /// <summary>Two Π-types: their domains, then their bodies under the binder (ixpeq2dva, or ralbidva for propositions).</summary>
     private Proof? ConvPi(PCtx c, Binder a, Binder b)

@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.ge_two_pow_of_testBit", "Nat.Coprime.gcd_left", "Array.le_sum_div_length_of_min?_eq_some_nat", "List.max_replicate", "UInt16.toUInt64_lt", "List.getElem_filter", "UInt16.toFin_ofBitVec", "List.reverse_pmap", "Lean.Syntax.node.inj", "_private.Init.Data.String.Lemmas.Pattern.Char.0.String.Slice.Pattern.Model.Char.matchesAt_iff._simp_1_2"]
-        ref: [main]
+        t: ["List.reverse_pmap", "UInt16.toFin_ofBitVec", "UInt16.toUInt64_lt"]
+        ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,5 +56,5 @@ jobs:
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
           grep -a "not a function type" err.txt | tail -2 | cut -c1-1200
           echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
-          echo "--- inner"; grep -a -A6 "CONVREF" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- inner"; grep -a -A1 "CONVREF" err.txt | head -12 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
