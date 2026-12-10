@@ -39,6 +39,22 @@ ccatlen           $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) =
 
 `scripts/demo` runs that one from the Lean source to the checkers' verdicts in about 10 minutes ([docs/demo.md](docs/demo.md), [docs/milestone4.md](docs/milestone4.md#the-headline-in-plain-zfc-built)).
 
+## The finding: the universes come out, and a machine checks it
+
+Lean's logic assumes a tower of universes, and that is more than ZFC can prove exists: it needs inaccessible cardinals. So a Lean proof is, on its face, a proof in something stronger than ZFC.
+
+Colin McLarty argued on paper that this strength is a convenience and not a need. The universes Grothendieck's methods invoke, and with them the published proof of Fermat's Last Theorem, can be founded far below ZFC, with no inaccessible cardinal ([*What does it take to prove Fermat's Last Theorem?*](https://doi.org/10.2178/bsl/1286284558), Bulletin of Symbolic Logic 16(3), 2010; [*The large structures of Grothendieck founded on finite-order arithmetic*](https://arxiv.org/abs/1102.1773), Review of Symbolic Logic 13(2), 2020).
+
+**tenet-zfc checks that kind of argument mechanically, one proof at a time, on proofs Lean has accepted.** With `--lowered` it replaces each universe by a weak universe, a set ZFC proves exists, discharges the hypothesis, and hands the result to three independent checkers. `scripts/check-axioms` then confirms that no universe axiom (`ax-groth`) is used. What has come out so far, all measured:
+
+- **Euclid's theorem** and **`List.length_append`**, from Lean's proofs, as `set.mm`'s own `infpn` and `ccatlen` in plain ZFC (above).
+- **Every one of the 20,302 equations and computation rules** translated from `Init`'s definitions.
+- **1,022 of 1,125 sampled `Init` theorems (91%)**: the theorems that proved with universes, proved again with none ([docs/milestone4.md](docs/milestone4.md#init-in-plain-zfc-the-lowered-library-and-the-sample-measured)).
+
+So far no theorem has been found that needs its universes. The 9% that do not lower yet are refused for reasons about the lowering as built (recursive types with more than one parameter, unions over type families, quotients), not because a universe is known to be needed.
+
+What this is not: a formalization of McLarty's papers. His subject is cohomological number theory and his target is finite-order arithmetic, far below ZFC. This is the same claim, that the universes are removable, tested by machine on a different body of mathematics (Lean's core library) and down to ZFC only.
+
 ## Where it stands
 
 **About 80% of the way to the goal.** [v0.1.0](https://github.com/keithadler/tenet-zfc/releases/tag/v0.1.0) is released; the headline result above is new since then.
@@ -47,15 +63,25 @@ ccatlen           $p |- ( ( S e. Word A /\ T e. Word B ) -> ( # ` ( S ++ T ) ) =
 |---|---|---|---|
 | 1 | **Trace** | Replaying Tenet's trace re-derives every check it made, on all of Lean core | ✅ 64,045 declarations, 86 million steps, 0 failures |
 | 2 | **Bridge library** | `2 + 2 = 4` and `List.length_append` translate, and the checkers accept them | ✅ verified in CI |
-| 3 | **Full kernel** | All of Lean core translates and verifies | 🚧 about 80%: 98.5% of `Init`'s definitions with verified equations; theorems from their own proof terms, 27.0% of a 1-in-10 sample of `Init`, every chunk checked |
+| 3 | **Full kernel** | All of Lean core translates and verifies | 🚧 about 80%: 98.5% of `Init`'s definitions with verified equations; theorems from their own proof terms, 34.6% of a 1-in-10 sample of `Init`, every chunk checked |
 | 4 | **Universe elimination** | Mathlib's `Nat` and `Int` files come out in plain ZFC | 🚧 about 45%: every translated `Init` definition and most proved theorems lower to plain ZFC; mathlib's `Nat` and `Int` files surveyed in the tower ([docs/mathlib.md](docs/mathlib.md)), not yet in plain ZFC |
 | 5 | **Headline result** | A famous theorem end to end in plain ZFC, with outputs and counts published | ✅ about 95%: `infinitude_of_primes` is `infpn` in plain ZFC (above); left: publishing the outputs with the release |
 
 In numbers:
 
 - **Definitions:** 17,329 of `Init`'s 17,590 (98.5%) translate with their equations verified by all three checkers, in a complete run on GitHub's runners. Every one of the 19,618 translated equations also comes out in plain ZFC (`define --lowered`).
-- **Theorems:** proved from Lean's own proof terms. A full run over all 45,588 of `Init`'s theorems proved 8,287 (18.2%). Since then, on a 1-in-10 sample with a shared library of 4,359 lemmas proved once, **1,233 of 4,559 prove (27.0%)**, every chunk accepted by all three checkers. The top remaining blocker is well-founded recursion (`Acc.rec`, 1,116 of the sample), in progress ([#48](https://github.com/keithadler/tenet-zfc/issues/48)).
-- **Plain ZFC:** in a lowered sample of `Init`, 1,022 theorems come out in plain ZFC against 1,125 with universes in the same run; the 28-theorem starter library is all plain ZFC, and so are `ccatlen` and `infpn`.
+- **Theorems:** proved from Lean's own proof terms. A full run over all 45,588 of `Init`'s theorems proved 8,287 (18.2%). Since then the measure is a 1-in-10 sample with a shared library of lemmas proved once, every chunk accepted by all three checkers. The latest (9 December 2026, run 48367527979): **1,579 of 4,559 prove (34.6%)**.
+
+  | Sample | Proved |
+  |---|---|
+  | late November, the first with a lemma library | 956 of 4,439 (21.5%) |
+  | 28 November | 1,147 of 4,559 (25.2%) |
+  | 29 November | 1,233 of 4,559 (27.0%) |
+  | 9 December, with `Acc.rec`, `Eq.rec` into data and η for structures | 1,579 of 4,559 (34.6%) |
+
+  Ten fixes have merged since that sample and are **not measured yet**: η for structures in iota, well-founded recursion on two arguments (`Nat.gcd`), `Nat.shiftRight` and `Nat.bitwise`, `List.Mem`, induction on `List.Pairwise` and `Relation.TransGen`, the equations of definitions by structural recursion, closed conversions through choice, and string literals (#94 to #103).
+- **What stops the rest** (of the 2,980 not proved on 9 December): conversions the kernel does silently and the model can't yet show, 2,158, of which about 1,300 were one family, `Nat` division and modulo inside well-founded recursion, that the fixes above target; over the time budget, 159; stopped for memory, 40. Two gaps are whole features, not single fixes: **arithmetic on large number literals** (`2^16 = 65536` is one kernel step in Lean and has no counterpart here yet, which stops `UInt`, `BitVec` and much of `Fin`), and **mutual and nested inductive types in theorems** (`Lean.Syntax`).
+- **Plain ZFC:** the samples above are run with the tower of universes as a hypothesis, so each of those theorems is conditional on it. The last lowered sample of `Init` (end of November) is the measure of how many need it: 1,022 theorems come out in plain ZFC, with no hypothesis and no inaccessible cardinal, against 1,125 with universes on the same chunks (91%). The 9 December sample has not been run lowered yet; the 28-theorem starter library is all plain ZFC, and so are `ccatlen` and `infpn`.
 - **Bridges into `set.mm`'s vocabulary:** Lean's `+`, `*`, `-` (truncated), `≤`, `<`, `∣` and `Prime` on `Nat`, `List`/`length`/`++` as `Word`/`#`/`++`, and `Int` as `ZZ` with `+`, `*`, negation and order ([docs/bridges.md](docs/bridges.md)).
 - **Cost:** translating the sample takes 16 hours of CPU, down from 28, and mmj2's definition check 15 hours, down from 32, after a shared lemma library and a faster parser.
 
@@ -121,7 +147,9 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 
 - [x] **The headline theorem:** `infinitude_of_primes` from Lean's proof is `set.mm`'s `infpn` in plain ZFC, next to `set.mm`'s own proof, with sabotage checks ([docs/milestone5.md](docs/milestone5.md)).
 - [x] **Plain ZFC for theorems and definitions:** `List α` lowered and `ccatlen` in plain ZFC; `theorem`, `theorem-all`, `define` and `define-all` take `--lowered`; every translated `Init` equation and most proved theorems lower ([docs/milestone4.md](docs/milestone4.md)).
-- [x] **Theorem coverage measured and raised:** a full run over all of `Init`, then fixes in rank order, re-measured each time: choice in theorems, `Int.NonNeg` and other typing gaps, types the kernel reduces silently, a shared lemma library and a faster parser. The sample went from 21.5% to 27.0%, every chunk checked ([docs/milestone3.md](docs/milestone3.md#theorems-across-init-the-full-run-measured)).
+- [x] **Theorem coverage measured and raised:** a full run over all of `Init`, then fixes in rank order, re-measured each time: choice in theorems, `Int.NonNeg` and other typing gaps, types the kernel reduces silently, a shared lemma library and a faster parser. The sample went from 21.5% to 34.6%, every chunk checked ([docs/milestone3.md](docs/milestone3.md#theorems-across-init-the-full-run-measured)).
+- [x] **Well-founded recursion:** `Acc.rec` on its least fixed point, with inversion, well-foundedness, its computation rule and typing into `Type` and `Prop` ([#48](https://github.com/keithadler/tenet-zfc/issues/48)); recursion on two arguments, so `Nat.gcd`'s theorems prove; `Nat.bitwise`'s defining equation.
+- [x] **Kernel reductions the model lacked:** η for structures in conversion and in iota, K, `Eq.rec` into data, a projection of a constructor, string literals as `String.ofList` of their characters.
 - [x] **Bridges:** `Nat.sub`, `∣`, `Prime` and `Int` into `set.mm`'s vocabulary ([docs/bridges.md](docs/bridges.md)).
 - [x] **Mathlib, first runs** (mathlib v4.36.0, [docs/mathlib.md](docs/mathlib.md)): 99–100% of the definitions translate with everything they use, in the cone of mathlib's `Nat.exists_infinite_primes`, in the 23 basic `Nat`/`Int` files and in all 123 `Nat`/`Int` files. Theorems, every chunk checked by all three checkers: 1,011 of the cone's 1,586 (63.7%, mostly core Lean the proof reaches); mathlib's own `Nat`/`Int` lemmas 20.2% and 16.8% of the two samples.
 - [x] **`Init`'s definitions re-totalled** with the fixed script, and 14 more computation rules proved.
@@ -130,7 +158,10 @@ Two are refused, each with its reason: `Nat.succ_ne_zero` and `Nat.le_refl`. Siz
 ### Next
 
 - [ ] **Release v0.2.0** with the headline outputs and the count of what needed universes attached (Task E step 4).
-- [ ] **Well-founded recursion (`Acc.rec`)**, the top blocker of the sample at 1,116 theorems ([#48](https://github.com/keithadler/tenet-zfc/issues/48)).
+- [ ] **Check McLarty's argument by machine, in full** ([tasks2.md](tasks2.md#task-h-check-mclartys-argument-by-machine-the-finding), Task H): a lowered run of all of `Init`'s theorems with a verdict for each, the list of any theorem that truly needs its universes (so far none is known), and a count of which ZFC axioms each plain-ZFC output uses.
+- [ ] **Arithmetic on large number literals:** Lean's kernel evaluates `2^16`, `65536 * 65536` and comparisons of such numbers in one step. Here each needs a proof, through the `Nat` bridge and `set.mm`'s decimal arithmetic. Until then `UInt8`…`UInt64`, `BitVec` and `Fin (2^n)` theorems stop.
+- [ ] **Mutual and nested inductive types in theorems:** their definitions translate; their typing in proofs does not yet (`Lean.Syntax` and what is built on it).
+- [ ] **A full run of `Init`'s theorems**, not a sample, after those.
 - [ ] **Lowering as the default**, with the universe tower as a fallback reported per declaration.
 - [ ] **Mathlib's headline:** mathlib's own proof of the infinitude of primes as `infpn` ([#78](https://github.com/keithadler/tenet-zfc/issues/78)). In the tower no refusal is left; the cone's library has been built in three stages on GitHub's runners (4,204 lemmas, as of 1 December 2026), and the headline itself is running on top of it. What's left is cost, on the path through `Nat.minFac`: the `Nat.sqrt`, `Nat.log2` and `Int` division lemmas it needs ran out of a 16 GB runner's memory. Swap proves the lighter ones (`Int.emod_self`, `Lean.Omega.Constraint.add_sat`); `Nat.sqrt_le` still runs past 2½ hours, and profiling put most of that in comparing the same terms up to bound-variable names, now being cached. In plain ZFC it stops at `WellFounded.Nat.fix`, which needs reflection (a union over a family of types in a weak universe).
 - [ ] **The rest of `Init`:** the definitions too large for mmj2's check ([why](docs/milestone3.md#inits-definitions-the-leftovers-built-task-b-54)), `Int.mul_one` and `Int.le_refl` (out of memory), and the next blockers in the ranking.
@@ -173,7 +204,7 @@ The translator unfolds Lean's own definitions of ℕ, ℝ, ζ and the rest into 
 - **Never supported:** `sorry`, and `native_decide`, which trusts compiled code rather than a kernel proof. A project's own axioms can only appear as hypotheses.
 - **Universes, unless lowered:** by default every output assumes a tower of Grothendieck universes, `U e. lean.-tower`, as a hypothesis; no axiom is added, and each output's header says which declarations need it. With `--lowered` ([docs/milestone4.md](docs/milestone4.md)) the tower is made of weak universes, which ZFC proves exist, and the hypothesis is discharged: that's how `infpn`, `ccatlen`, the starter library, every translated `Init` equation and most proved `Init` theorems come out in plain ZFC, each checked by `scripts/check-axioms`. Recursive types with more than one parameter, unions over type families and quotients don't lower yet. What uses `Classical.choice` takes a well-ordering `W` of the tower's union as a parameter, which ZFC can discharge (`weth`). Theorems whose proofs genuinely need a universe will stay "ZFC plus universes", and are reported as such.
 - **Refused, with a reason:** what the model doesn't cover yet is reported per declaration, never translated approximately. Examples: an inductive proposition with a data field that eliminates into data; a proposition with several constructors that eliminates into any sort; universe levels above 4.
-- **Most of Lean core's theorems don't go through yet:** 18% of `Init`'s 45,588 in the last full run, and 27.0% of the latest 1-in-10 sample. The 98.5% figure is definitions. Each fix moves some theorems on to their next obstacle rather than finishing them, so the rest comes in steps, measured after each one.
+- **Most of Lean core's theorems don't go through yet:** 18% of `Init`'s 45,588 in the last full run, and 34.6% of the latest 1-in-10 sample (9 December 2026). The 98.5% figure is definitions. Each fix moves some theorems on to their next obstacle rather than finishing them, so the rest comes in steps, measured after each one.
 - **Impractical:** computation-heavy proofs such as large `decide` calls translate in principle, but each kernel evaluation step becomes explicit proof steps.
 - **Not readable:** the outputs are machine-checked certificates, not mathematics to read.
 
