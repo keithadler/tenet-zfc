@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.Pairwise.imp"]
-        ref: [main, claude/pairwise-step]
+        t: ["String.default_eq", "String.intercalate_nil", "String.Pos.splits_empty_left_iff", "String.ofList_eq_empty_iff", "String.toByteArray_eq_empty_iff", "List.back!_toArray"]
+        ref: [claude/strlit]
     steps:
       - uses: actions/checkout@v4
         with:
