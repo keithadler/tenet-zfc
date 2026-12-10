@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.bitwise_zero_left", "Nat.bitwise_zero_right", "Nat.zero_and", "Nat.and_zero"]
-        ref: [main, claude/wfparam-applied]
+        t: ["List.Pairwise.imp"]
+        ref: [main, claude/pairwise-step]
     steps:
       - uses: actions/checkout@v4
         with:
