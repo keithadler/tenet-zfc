@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.getElem_pmap", "List.getElem_attach", "List.attach_cons", "List.pmap_cons"]
+        t: ["List.attach_cons"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
@@ -56,5 +56,5 @@ jobs:
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
           grep -a "not a function type" err.txt | tail -2 | cut -c1-1200
           echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
-          echo "--- inner"; grep -a -A1 "CONVREF" err.txt | cut -c1-2500 | tail -12 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- inner"; grep -a -A1 "CONVREF" err.txt | tail -60 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
