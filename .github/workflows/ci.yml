@@ -447,6 +447,20 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" shiftright.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/shiftright.mm"
+      # A theorem through Nat.bitwise's defining equation, whose arguments are marked wfParam: the wrapper applied
+      # further is typed and stepped as the value inside, a function variable is applied to constants, and a type that
+      # is a definition applied (DecidableEq Nat) is unfolded to its function type. On main the translator failed
+      # (syl). Heavy: about 10 minutes and 15 GB on a runner.
+      - name: Prove a theorem through Nat.bitwise's equation, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/andzero.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/andzero.mm" Nat.and_zero | cut -c1-600 | tee "$RUNNER_TEMP/andzero.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/andzero.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read andzero.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" andzero.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm"
+          rm -f "$RUNNER_TEMP/mm/setmm/andzero.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
