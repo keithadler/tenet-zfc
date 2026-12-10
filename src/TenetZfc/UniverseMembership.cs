@@ -1126,8 +1126,9 @@ public sealed partial class Model
             {
                 aIn = TextMem(d, a, dom);
             }
-            catch (Refused)
+            catch (Refused fe)
             {
+                Console.Error.WriteLine($"FNTYPE {a[..Math.Min(60,a.Length)]} in {dom}: {fe.Message[..Math.Min(1200, fe.Message.Length)]}\n{string.Join("\n", (fe.StackTrace ?? "").Split('\n').Take(8))}");
                 return null;
             }
         }

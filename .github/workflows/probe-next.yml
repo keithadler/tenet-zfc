@@ -52,7 +52,5 @@ jobs:
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
-          echo "--- inner refusals"; grep -a -A7 "CONVREF" err.txt | tail -18 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1200
-          echo "--- smallest cant-show"; grep -a "CANTSHOW" err.txt | sort -t' ' -k2,2n | head -3 | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1700
-          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -4 | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv2882303761520/v/g" | cut -c1-1800
+          echo "--- fntype"; grep -a -A8 "^FNTYPE" err.txt | grep -av "not a level of the tower: Bool" | tail -27 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
