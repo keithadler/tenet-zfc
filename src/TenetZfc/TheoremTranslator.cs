@@ -1444,12 +1444,28 @@ public sealed partial class Model
                 continue;
             }
             (Proof eqP, _, _) = Unfold(d.Ph, tok, cargs, (i, dom) => TryHyp(d, $"{cargs[i]} e. {dom}") ?? TextMem(d, cargs[i], dom));
-            if (LeastCond(Part(Rhs(eqP), "ph")) is not (string idx, string lst) || lst != least)
+            if (LeastCond(Part(Rhs(eqP), "ph")) is not (string idx, string lst))
             {
                 throw new Refused($"{ind.Name}'s premise unfolds to {Rhs(eqP)}");
             }
             Proof inIf = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", "(/)"), ("B", prop), ("C", Rhs(eqP))), f, eqP);
-            recIdx.Add((idx, _d.Syl(inIf, Bi1(ApplyId("lean-prop", S(("ph", $"{idx} e. {least}")))))));
+            Proof inLst = _d.Syl(inIf, Bi1(ApplyId("lean-prop", S(("ph", $"{idx} e. {lst}")))));
+            if (lst != least)
+            {
+                // The same least set up to bound names (the premise's unfolding names its stage and step variables
+                // apart from the letters its own arguments use: List.Mem's premise over w).
+                Proof same;
+                try
+                {
+                    same = AlphaIn(d.Ph, lst, least);
+                }
+                catch (Refused)
+                {
+                    throw new Refused($"{ind.Name}'s premise unfolds to {Rhs(eqP)}");
+                }
+                inLst = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", idx), ("B", lst), ("C", least)), inLst, same);
+            }
+            recIdx.Add((idx, inLst));
         }
         if (recIdx.Select(r => r.Idx).Distinct().Count() > 1)
         {
