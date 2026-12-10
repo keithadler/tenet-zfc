@@ -433,6 +433,18 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdzero.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdzero.mm"
+      # A theorem through the eq_def of a definition by structural recursion (List.dropLast.eq_def): a member of the
+      # whole tower through the first level that has it (UnivMem), and two functions whose domains are convertible,
+      # PUnit against List.below at [] (ConvLam, mpteq12dva). On main it was refused at the tower.
+      - name: Prove a theorem through a structural recursion's eq_def, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/droplast.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/droplast.mm" List.dropLast_append_cons | tee "$RUNNER_TEMP/droplast.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/droplast.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read droplast.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" droplast.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/droplast.mm"
       # Relation.TransGen, a recursive proposition whose step binds the letter the stage's own step variable has: the
       # stage and a recursive premise's stage are taken up to bound names (StageStep, Premise), and an if on a
       # membership test has its two sides simplified (Simp). On main: "the step came out as …".
@@ -460,6 +472,34 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" shiftright.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/shiftright.mm"
+      # A theorem through Nat.bitwise's defining equation, whose arguments are marked wfParam: the wrapper applied
+      # further is typed and stepped as the value inside, a function variable is applied to constants, and a type that
+      # is a definition applied (DecidableEq Nat) is unfolded to its function type. On main the translator failed
+      # (syl). Heavy: about 10 minutes and 15 GB on a runner.
+      - name: Prove a theorem through Nat.bitwise's equation, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/andzero.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/andzero.mm" Nat.and_zero | cut -c1-600 | tee "$RUNNER_TEMP/andzero.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/andzero.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read andzero.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" andzero.mm)
+          # Nat.bitwise's equation has a proof step past mmj2's 32,000 symbols (A-PR-0002, run 48464080813): mmj2 still
+          # checks the definitions; metamath-exe and mmverify.py check that proof (as scripts/verify-all does).
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm" --long-proofs-ok
+          rm -f "$RUNNER_TEMP/mm/setmm/andzero.mm"
+      # A string literal: in String as String.ofList of its characters, lean.String.-cons unfolded once per
+      # character, and convertible to that form. On main: "no typing rule yet for StrLit".
+      - name: Prove a theorem with a string literal, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/strlit.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/strlit.mm" String.default_eq | cut -c1-600 | tee "$RUNNER_TEMP/strlit.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/strlit.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read strlit.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" strlit.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/strlit.mm"
+          rm -f "$RUNNER_TEMP/mm/setmm/strlit.mm"
       # A lemma through choice whose typing has a closed conversion: the conversion cache proved closed conversions
       # under the universe hypothesis alone, which doesn't carry choice's well-ordering, and the lemma was refused
       # even with it among its hypotheses (Classical.choose_spec under Lean.Order.inf_le).

@@ -574,13 +574,19 @@ public sealed partial class Model
                     Expr cur = head;
                     foreach (Expr a in args)
                     {
-                        m = ApplyArg(c, m, cur, a);
-                        cur = t.App(cur, a);
+                        Expr next = t.App(cur, a);
+                        // A wrapper applied further, wfParam ( Bool → Bool → Bool ) f x (Nat.bitwise's equation under
+                        // BitVec.zero_xor): Tr writes the wrapper at its arguments as the value inside, so the
+                        // membership must be the value's too, not the application's.
+                        m = next is App na && Unwrapped(na) is Expr inner ? MemOf(c, inner) : ApplyArg(c, m, cur, a);
+                        cur = next;
                     }
                     return m;
                 }
             case NatLit lit:
                 return LitMem(c, lit);
+            case StrLit str:
+                return StrMem(c, str);
             case Proj p:
                 return ProjMem(c, p);
         }
@@ -2421,6 +2427,17 @@ public sealed partial class Model
             (Expr cb, Proof plb) = LitToCtor(c, lb.Value);
             return _d.Trans(Conv(c, a, cb), _d.Symm(plb));
         }
+        // A string literal against anything else: the literal as String.ofList of its characters.
+        if (a is StrLit strA && b is not StrLit)
+        {
+            (Expr strCa, Proof strPa) = StrToCtor(c, strA);
+            return _d.Trans(strPa, Conv(c, strCa, b));
+        }
+        if (b is StrLit strB && a is not StrLit)
+        {
+            (Expr strCb, Proof strPb) = StrToCtor(c, strB);
+            return _d.Trans(Conv(c, a, strCb), _d.Symm(strPb));
+        }
         // η: a λ against a stuck function (ConvEta.cs).
         if (a is Binder { IsPi: false } ea && b is not Binder && EtaConv(c, ea, b) is Proof pea)
         {
@@ -2515,16 +2532,30 @@ public sealed partial class Model
             throw new Refused($"a λ that isn't a map in the model: {ta}  or  {tb}");
         }
         string da = KidOf("class", ta, "A"), db = KidOf("class", tb, "A");
+        Proof? dom = null;
         if (da != db)
         {
-            _ = AlphaIn(c.Ph, da, db);   // the same domain up to bound variables, or refused
+            try
+            {
+                _ = AlphaIn(c.Ph, da, db);   // the same domain up to bound variables
+            }
+            catch (Refused)
+            {
+                // Convertible domains: a matcher's alternative over PUnit against one over List.below … [], which
+                // is PUnit by iota (the eq_def of a definition by structural recursion, List.dropLast.eq_def).
+                Proof pd = Conv(c, a.Domain, b.Domain);
+                dom = _d.Trans(_d.Trans(AlphaIn(c.Ph, da, Lhs(pd)), pd), AlphaIn(c.Ph, Rhs(pd), db));
+            }
         }
         string v = FreshFor(c.Ph, ta, tb, string.Join(' ', c.Binders));
         (PCtx d, Expr fv) = Enter(c, a.Domain, v, da);
         Proof pb = Conv(d, _ops.Instantiate(a.Body, [fv]), _ops.Instantiate(b.Body, [fv]));
         string ba = Lhs(pb), bb = Rhs(pb);
-        Proof mid = pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb);
-        return _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {da} |-> {bb} )", tb));
+        string dr = dom is null ? da : db;
+        Proof mid = dom is null
+            ? pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb)
+            : pr.Apply("mpteq12dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", db), ("D", bb)), dom.Value, pb);
+        return _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {dr} |-> {bb} )", tb));
     }
 
     /// <summary>Same head and argument count: the arguments pairwise. Null when that doesn't work out.</summary>
@@ -2634,6 +2665,15 @@ public sealed partial class Model
             return (inner, _d.Refl(c.Ph, TrIn(c, e)));
         }
         Expr head = Ops.Spine(e, out List<Expr> args);
+        for (int k = 1; k <= 2 && k < args.Count; k++)
+        {
+            // A wrapper applied further, wfParam T f x y: one step to f x y, again with the same text. Unfolding the
+            // wrapper would state the step about the wrapped text, which Tr never writes.
+            if (t.MkApp(head, args.Take(k).ToList()) is App pre && Unwrapped(pre) is Expr inner2)
+            {
+                return (t.MkApp(inner2, args.Skip(k).ToList()), _d.Refl(c.Ph, TrIn(c, e)));
+            }
+        }
         switch (head)
         {
             case Let l:
