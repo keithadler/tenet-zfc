@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Std.IterM.TerminationMeasures.instWellFoundedRelationFinite._proof_1", "Std.IterM.TerminationMeasures.instWellFoundedRelationProductive._proof_1"]
-        ref: [main, claude/stage-step-alpha]
+        t: ["BitVec.zero_xor", "instAssociativeUSizeHAnd", "UInt64.or_eq_zero_iff._simp_1", "List.getElem?_replace_of_ne", "Ordering.isGT_gt", "Nat.testBit_add_one", "Nat.land_comm"]
+        ref: [main]
     steps:
       - uses: actions/checkout@v4
         with:
