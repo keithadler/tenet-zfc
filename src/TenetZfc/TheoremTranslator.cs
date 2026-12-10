@@ -1499,9 +1499,24 @@ public sealed partial class Model
             }
             string un = Rhs(eqStep);
             SyntaxTree unN = pr.Parse("class", un.Split(' '))!;
+            if (unN.Rule.Label == "cun" && pr.Render(unN.Children[0]) != sb)
+            {
+                // The old stage up to bound names: renaming the parts' binders apart renamed the stage's own (as in
+                // StageStep, RecPropInduction.cs; List.Pairwise.below's step).
+                string want = $"( {sb} u. {pr.Render(unN.Children[1])} )";
+                try
+                {
+                    eqStep = _d.Trans(eqStep, AlphaIn(ctx, un, want));
+                    un = want;
+                    unN = pr.Parse("class", un.Split(' '))!;
+                }
+                catch (Refused)
+                {
+                }
+            }
             if (unN.Rule.Label != "cun" || pr.Render(unN.Children[0]) != sb)
             {
-                throw new Refused($"{ind.Name}'s step came out as {un}");
+                throw new Refused($"{ind.Name}'s step came out as {un} (for the stage {sb})");
             }
             string parts = pr.Render(unN.Children[1]);
             Proof Pick(int kk, string h)
