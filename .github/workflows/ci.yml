@@ -476,6 +476,18 @@ jobs:
           # checks the definitions; metamath-exe and mmverify.py check that proof (as scripts/verify-all does).
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/andzero.mm" --long-proofs-ok
           rm -f "$RUNNER_TEMP/mm/setmm/andzero.mm"
+      # A lemma through choice whose typing has a closed conversion: the conversion cache proved closed conversions
+      # under the universe hypothesis alone, which doesn't carry choice's well-ordering, and the lemma was refused
+      # even with it among its hypotheses (Classical.choose_spec under Lean.Order.inf_le).
+      - name: Prove a theorem whose lemmas convert closed terms through choice, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/choiceconv.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/choiceconv.mm" Lean.Order.inf_le | tee "$RUNNER_TEMP/choiceconv.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/choiceconv.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read choiceconv.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" choiceconv.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/choiceconv.mm"
       # List.Pairwise, a recursive proposition with a field that is a Π-proposition over the parameters: Simp reads
       # the parameters out of the packed argument under the ∀, and the constructor's proof takes the stage, and a
       # premise that is a test of the stage, up to bound names. On main: "not alpha-equivalent: ( 1st ` … ) vs x".
