@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.attach_cons"]
+        t: ["List.attach_cons", "List.attach_append", "List.map_attach_eq_pmap"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
