@@ -192,14 +192,14 @@ public sealed partial class NatBridge
             {
                 Proof ift = Use("syl", First0(h, "A"), UseS("iftrue", [("ph", cond), ("A", Fv(P1(tv))), ("B", $"-u ( {Fv(P2(tv))} + 1 )")]));
                 val = Trans(fv, toT, ift, Ce(Fv("Y"), ProjOfN(h, "A", av)));
-                Thm("lean-int-gofnat", "G takes ofNat n to F n.", val);
+                Thm("lean-int-gofnat", "G takes ofNat n to F n. G is the bridge from the model's Int to ZZ. Lean's Int has two constructors: ofNat n is the non-negative integer n, and negSucc n is the negative integer -(n+1).", val);
             }
             else
             {
                 Proof notc = Use("mtbird", Lift(h, Use("neii", Use("1n0"))), UseS("eqeq1d", [("C", "(/)")], First1(h, "A")));
                 Proof iff = Use("syl", notc, UseS("iffalse", [("ph", cond), ("A", Fv(P1(tv))), ("B", $"-u ( {Fv(P2(tv))} + 1 )")]));
                 val = Trans(fv, toT, iff, Ce($"-u ( {Fv("Y")} + 1 )", ProjNegS(h, "A", av)));
-                Thm("lean-int-gnegsucc", "G takes negSucc n to -u ( F n + 1 ).", val);
+                Thm("lean-int-gnegsucc", "G takes negSucc n to -u ( F n + 1 ). negSucc n stands for -(n+1), not -n: that way 0 has one representation, ofNat 0, and every integer has exactly one.", val);
             }
         }
         // G takes values in ZZ.
@@ -213,7 +213,7 @@ public sealed partial class NatBridge
                     Proof z = Imp(c, "nn0z", [FIn(c, n, Hyp(c, $"U e. {D}"), Hyp(c, $"{n} e. {Nat}"))]);
                     return Use("eqeltrd", GAt(c, "A", n, true, Hyp(c, $"U e. {D}")), Imp(c, "znegcl", [Imp(c, "peano2z", [z])]));
                 });
-            Thm("lean-int-gcl", "G takes the model's Int into ZZ.", p);
+            Thm("lean-int-gcl", "G takes the model's Int into ZZ. Unlike Nat, Lean's Int has negatives, so its set.mm counterpart is ZZ. With lean-int-ginj and lean-int-dinv, G is a bijection onto ZZ.", p);
         }
         IntInjective();
         IntPreimage();
@@ -517,7 +517,7 @@ public sealed partial class NatBridge
                 Imp(c, "negsubdi2", [Imp(c, "recn", [bRe]), Imp(c, "recn", [aRe])]));
             lt = g;
         }
-        Thm("lean-int-gsubnn", "G takes subNatNat m n to F m - F n, from Lean's Int.subNatNat_of_le and Int.subNatNat_of_lt.", Use("pm2.61dan", le, lt));
+        Thm("lean-int-gsubnn", "G takes subNatNat m n to F m - F n. subNatNat is the true difference of two naturals, as an integer: it can be negative, unlike Nat's own - , which stops at 0 (lean-nat-sub). From Lean's Int.subNatNat_of_le and Int.subNatNat_of_lt.", Use("pm2.61dan", le, lt));
     }
 
     /// <summary>( c -> ( G ` x ) = value ) for x built from ofNat, negSucc, negOfNat and subNatNat of Nat terms.</summary>
