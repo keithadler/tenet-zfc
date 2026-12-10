@@ -259,9 +259,23 @@ public sealed partial class Model
         const string pre = "( 2o ^m ";
         foreach ((_, Expr pe, _) in largs)
         {
-            if (TrIn(c, pe) != fn)
+            // The parameter may be a λ whose bound variable is written differently in the field's type.
+            string pfn = TrIn(c, pe);
+            Proof? same = null;
+            if (pfn != fn)
             {
-                continue;
+                if (pfn.Length != fn.Length)
+                {
+                    continue;
+                }
+                try
+                {
+                    same = AlphaIn(c.Ph, pfn, fn);
+                }
+                catch (Refused)
+                {
+                    continue;
+                }
             }
             Typed m = MemOf(c, pe);
             if (!m.Ty.StartsWith(pre, StringComparison.Ordinal))
@@ -277,8 +291,14 @@ public sealed partial class Model
                 {
                     continue;
                 }
-                Proof isF = _d.Syl(m.P, pr.Apply("elmapi", S(("A", fn), ("B", "2o"), ("C", dom))));
-                return pr.Apply("ffvelcdmd", S(("ph", c.Ph), ("F", fn), ("A", dom), ("B", "2o"), ("C", arg)), isF, pk);
+                Proof isF = _d.Syl(m.P, pr.Apply("elmapi", S(("A", pfn), ("B", "2o"), ("C", dom))));
+                Proof at = pr.Apply("ffvelcdmd", S(("ph", c.Ph), ("F", pfn), ("A", dom), ("B", "2o"), ("C", arg)), isF, pk);
+                if (same is null)
+                {
+                    return at;
+                }
+                Proof fv = pr.Apply("fveq1d", S(("ph", c.Ph), ("F", pfn), ("G", fn), ("A", arg)), same);
+                return pr.Apply("eqeltrrd", S(("ph", c.Ph), ("A", $"( {pfn} ` {arg} )"), ("B", $"( {fn} ` {arg} )"), ("C", "2o")), fv, at);
             }
         }
         return null;
