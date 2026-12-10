@@ -127,7 +127,7 @@ public sealed partial class NatBridge
             Proof iff = Use("syl", Hyp(h, $"-. {c}"), UseS("iffalse", [("ph", c), ("A", diff), ("B", "0")]));
             no = Trans(fz, Symm(iff));
         }
-        Thm("lean-nat-sub", "Bridge: Lean's Nat.sub is truncated subtraction through F, from Lean's Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.",
+        Thm("lean-nat-sub", "Bridge: Lean's - on Nat is truncated subtraction. Nat has no negatives, so Lean defines a - b as 0 whenever b is larger than a (3 - 5 = 0). set.mm has no such operation, so the statement is an if over its own - : F a - F b when F b <_ F a, and 0 otherwise. From Lean's Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.",
             Use("pm2.61dan", yes, no));
     }
 

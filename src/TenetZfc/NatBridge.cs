@@ -587,7 +587,7 @@ public sealed partial class NatBridge
             Proof c = Imp(h, "f1ocnv", [Imp(h, "lean-nat-litf1onat", [Hyp(h, h)])]);
             Proof obi = Imp(null, "f1oeq1", [Use("eqcomi", Ax("lean-nat-ofnumcnv"))], s: [("A", "_om"), ("B", "NN0")]);
             Proof o = Use("mpbi", gom, obi);
-            Thm("lean-nat-f1o", "Bridge: F is a bijection from the model's Nat onto NN0.", Imp(h, "f1oco", [Lift(h, o), c]));
+            Thm("lean-nat-f1o", "Bridge: F is a bijection from the model's Nat onto NN0. Lean's Nat is the natural numbers from 0: no negatives and no fractions. So its set.mm counterpart is NN0, not NN (which starts at 1) and not ZZ. Every Nat bridge below is stated through F.", Imp(h, "f1oco", [Lift(h, o), c]));
         }
         {
             string h = $"( U e. {D} /\\ A e. ( lean.Nat ` U ) )";
@@ -612,7 +612,7 @@ public sealed partial class NatBridge
             Proof e = Trans(z, Lift(h, Use("eqcomi", Ax("lean-nat-lit0"))));
             Proof f2 = Lift(h, Imp(null, "lean-nat-flit", [Use("peano1")]));
             Proof f3 = Lift(h, Use("om2uz0i", Use("0z"), eqG));
-            Thm("lean-nat-fzero", "Bridge: F takes the model's zero to 0.", Trans(Ce(Fv("Y"), e), f2, f3));
+            Thm("lean-nat-fzero", "Bridge: F takes the model's zero to 0. Lean's Nat starts at 0, which is why F lands in NN0.", Trans(Ce(Fv("Y"), e), f2, f3));
         }
 
         // Headline: F takes succ to + 1.
@@ -636,7 +636,7 @@ public sealed partial class NatBridge
             Proof f2 = Imp(h, "lean-nat-flit", [Imp(h, "peano2", [kom])]);
             Proof f3 = Imp(h, "om2uzsuci", [kom], closed: [Use("0z"), eqG]);
             Proof f4 = Symm(Imp(h, "lean-nat-fval", [ar]));
-            Thm("lean-nat-fsucc", "Bridge: F takes the model's successor to + 1.", Trans(f1, f2, f3, Ce("( Y + 1 )", f4)));
+            Thm("lean-nat-fsucc", "Bridge: F takes the model's successor to + 1. Lean builds every natural from zero by succ; in NN0 that is adding 1.", Trans(f1, f2, f3, Ce("( Y + 1 )", f4)));
         }
 
         // Headline: F takes the literal of a numeral to the numeral.
@@ -648,7 +648,7 @@ public sealed partial class NatBridge
             Thm("lean-nat-ofnumom", "lean.Nat.-ofnum takes NN0 into omega.", om);
             Proof f1 = Imp(h, "lean-nat-flit", [om]);
             Proof f3 = Imp(h, "f1ocnvfv2", [Lift(h, gom), Hyp(h, h)]);
-            Thm("lean-nat-flitnum", "Bridge: F takes the model's literal of a numeral to the numeral.", Trans(f1, Ce(Gv("Y"), o), f3));
+            Thm("lean-nat-flitnum", "Bridge: F takes the model's literal of a numeral to the numeral. A Lean numeral such as 256 is read back as set.mm's decimal numeral 256, so set.mm's decimal arithmetic applies to it.", Trans(f1, Ce(Gv("Y"), o), f3));
             string h2 = $"( U e. {D} /\\ A e. NN0 )";
             Thm("lean-nat-litnumel", "The literal of a numeral is in the model's Nat.",
                 Imp(h2, "lean-nat-litnat", [Hyp(h2, $"U e. {D}"), Imp(h2, "lean-nat-ofnumom", [Hyp(h2, "A e. NN0")])]));
@@ -659,7 +659,7 @@ public sealed partial class NatBridge
             string h = $"( U e. {D} /\\ ( A e. ( lean.Nat ` U ) /\\ B e. ( lean.Nat ` U ) ) )";
             Proof f1 = Imp(h, "f1of1", [Imp(h, "lean-nat-f1o", [Hyp(h, $"U e. {D}")])]);
             Proof bi = Imp(h, "f1fveq", [f1, Hyp(h, "( A e. ( lean.Nat ` U ) /\\ B e. ( lean.Nat ` U ) )")]);
-            Thm("lean-nat-eq", "Bridge: two elements of the model's Nat are equal when their values under F are.", Use("bicomd", bi));
+            Thm("lean-nat-eq", "Bridge: two elements of the model's Nat are equal exactly when their values under F are. An equation between Lean naturals is the same equation in NN0.", Use("bicomd", bi));
         }
     }
 
@@ -807,7 +807,7 @@ public sealed partial class NatBridge
         string hab = $"( {h} /\\ ( A e. {Nat} /\\ B e. {Nat} ) )";
         Proof rr = Imp(hab, "lean-nat-natadd-rules", [Hyp(hab, h)]);
         Proof ab = Hyp(hab, $"( A e. {Nat} /\\ B e. {Nat} )");
-        Thm("lean-nat-natadd", "Bridge: the model's Nat.add is + through F (no hypotheses but the tower's).",
+        Thm("lean-nat-natadd", "Bridge: Lean's + on Nat is set.mm's + through F, F ( a + b ) = F a + F b. A sum of naturals is a natural, so nothing is lost. No hypotheses but the tower's.",
             Imp(hab, "lean-nat-add", [rr, ab]));
         Thm("lean-nat-natadd-el", "The model's Nat.add stays in the model's Nat.", Imp(hab, "lean-nat-addel", [rr, ab]));
         Thm("lean-nat-natadd-2p2e4", "Cross-check: 2 + 2 = 4 for the model's Nat.add, from set.mm's 2p2e4.",
@@ -914,7 +914,7 @@ public sealed partial class NatBridge
         string hab = $"( {hu0} /\\ ( A e. {Nat} /\\ B e. {Nat} ) )";
         Proof rr = Imp(hab, "lean-nat-natmul-rules", [Hyp(hab, hu0)]);
         Proof ab = Hyp(hab, $"( A e. {Nat} /\\ B e. {Nat} )");
-        Thm("lean-nat-natmul", "Bridge: the model's Nat.mul is x. through F (no hypotheses but the tower's).", Imp(hab, "lean-nat-mul", [rr, ab]));
+        Thm("lean-nat-natmul", "Bridge: Lean's * on Nat is set.mm's x. through F, F ( a * b ) = F a x. F b. A product of naturals is a natural, so nothing is lost. No hypotheses but the tower's.", Imp(hab, "lean-nat-mul", [rr, ab]));
         Thm("lean-nat-natmul-el", "The model's Nat.mul stays in the model's Nat.", Imp(hab, "lean-nat-mulel", [rr, ab]));
 
         // 2 * 2 = 4 through the bridge, and set.mm's 2t2e4 back in the model.
@@ -1064,7 +1064,7 @@ public sealed partial class NatBridge
             Proof le = Imp(h, "lean-thm-Nat.le.intro", [Use("jca", Use("jca", Use("jca", Use("jca", hu, ha), hb), cIn), inEq)]);
             bwd = Use("ex", le);
         }
-        Thm("lean-nat-le", "Bridge: Lean's <= on the model's Nat is <_ through F, from Lean's Nat.sub_add_cancel and Nat.le.intro.",
+        Thm("lean-nat-le", "Bridge: Lean's <= on Nat is set.mm's <_ through F. Lean defines a <= b on Nat by induction (b is reached from a by successors); set.mm's <_ is the order of the reals. On NN0 they agree. From Lean's Nat.sub_add_cancel and Nat.le.intro.",
             Use("impbid", fwd, bwd));
 
         // A < B is Nat.lt A B, which is Nat.le ( succ A ) B by definition: so < through F (nn0ltp1le).
@@ -1090,7 +1090,7 @@ public sealed partial class NatBridge
             Proof f = Imp(h, "f1of", [Imp(h, "lean-nat-f1o", [hu])]);
             Proof step4 = Use("bicomd", Imp(h, "nn0ltp1le", [Imp(h, "ffvelcdm", [f, ha]), Imp(h, "ffvelcdm", [f, hb])]));
             Proof all = Use("bitrd", Use("bitrd", Use("bitrd", step1, step2), step3), step4);
-            Thm("lean-nat-lt", "Bridge: Lean's < on the model's Nat is < through F (Nat.lt is succ n <= m, then lean-nat-le and nn0ltp1le).", all);
+            Thm("lean-nat-lt", "Bridge: Lean's < on Nat is set.mm's < through F. Lean defines a < b on Nat as succ a <= b, which is the same thing only because there is no natural strictly between a and a + 1 (then lean-nat-le and nn0ltp1le).", all);
         }
     }
 
@@ -1228,7 +1228,7 @@ public sealed partial class NatBridge
         {
             r = Rw(r, Imp(ph2, "f1ocnvfv2", [f1o, Hyp(ph2, $"{v} e. NN0")]));
         }
-        Thm($"lean-nn0-{lp}", $"The Lean theorem {name}, restated in set.mm's arithmetic: derived from Lean's proof through the model and the bridge F.", r);
+        Thm($"lean-nn0-{lp}", $"The Lean theorem {name}, restated in set.mm's arithmetic. Its variables range over NN0, since Lean's Nat has no negatives, and a - in it is truncated at 0. Derived from Lean's proof through the model and the bridge F.", r);
         if (_lowered)
         {
             // Universe elimination (docs/milestone4.md): ZFC proves a lowered tower exists, and U is in neither side.
