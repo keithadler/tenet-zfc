@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["BitVec.zero_xor", "UInt64.or_eq_zero_iff._simp_1", "Nat.and_zero", "Nat.land_comm"]
+        t: ["Nat.and_zero"]
         ref: [probe/next-wide]
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +50,9 @@ jobs:
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
-          sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-900; grep -a "^wall" err.txt
-          grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\// /" | cut -c1-130 | head -6
+          cut -c1-200 out.txt; grep -a "^wall" err.txt
+          grep -a "was refused" err.txt | cut -c1-200 | head -4
+          echo "--- inner refusals"; grep -a -A7 "CONVREF" err.txt | tail -18 | sed "s/ in .*TenetZfc\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1200
+          echo "--- smallest cant-show"; grep -a "CANTSHOW" err.txt | sort -t' ' -k2,2n | head -3 | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1700
+          echo "--- last conv"; grep -a "debug. conv" err.txt | tail -4 | sed "s/_@[A-Za-z0-9_.]*//g; s/_fv2882303761520/v/g" | cut -c1-1800
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi

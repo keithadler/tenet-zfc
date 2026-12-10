@@ -2282,6 +2282,10 @@ public sealed partial class Model
         {
             result = ConvUncached(c, a, b, ta, tb);
         }
+        catch (Refused e0) when (LogRef(e0))
+        {
+            throw;
+        }
         catch (Refused) when (NatNeutral && !_natNeutralOff && _natNeutralSkips > skipsBefore)
         {
             // A stuck Nat call was left neutral on the way and the conversion failed: it may have needed that call
@@ -2328,6 +2332,13 @@ public sealed partial class Model
                     || System.Text.RegularExpressions.Regex.IsMatch(name, @"\.casesOn\.\{|\.match_\d+(\.\{|$)") ? 1 : 0;
         }
         return 0;
+    }
+
+    private bool LogRef(Refused e)
+    {
+        if (!e.Message.StartsWith("can't show")) Console.Error.WriteLine($"CONVREF {e.Message[..Math.Min(900, e.Message.Length)]}\n{string.Join("\n", (e.StackTrace ?? "").Split('\n').Take(7))}");
+        else Console.Error.WriteLine($"CANTSHOW {e.Message.Length} {e.Message[..Math.Min(1500, e.Message.Length)]}");
+        return false;
     }
 
     private Proof ConvUncached(PCtx c, Expr a, Expr b, string ta, string tb)
