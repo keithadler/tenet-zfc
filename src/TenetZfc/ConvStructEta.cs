@@ -158,6 +158,15 @@ public sealed partial class Model
             Proof eta = InstLemma(c, StructEtaLemma(ind), largs);
             if (Rhs(cur) != Lhs(eta))
             {
+                // A proof field: the translation writes (/), lean-eta-S its projection (EraseProofFields).
+                Proof er = EraseProofFields(c, ind, nf, b, largs, Lhs(eta));
+                if (Rhs(er) != Lhs(eta))
+                {
+                    eta = _d.Trans(_d.Symm(er), eta);
+                }
+            }
+            if (Rhs(cur) != Lhs(eta))
+            {
                 cur = _d.Trans(cur, AlphaIn(c.Ph, Rhs(cur), Lhs(eta)));
             }
             Proof r = _d.Trans(cur, eta);

@@ -183,6 +183,10 @@ public sealed partial class Model
             largs.Add((ClassVars[ps.Count], x, sTy));
             Proof eta = _d.Symm(InstLemma(c, StructEtaLemma(ind), largs));   // ( ph -> ⟦x⟧ = mk at the fields )
             string want = TrIn(c, app);
+            if (Rhs(eta) != want)
+            {
+                eta = _d.Trans(eta, EraseProofFields(c, ind, ctor.NumFields, x, largs, Rhs(eta)));
+            }
             return (app, Rhs(eta) == want ? eta : _d.Trans(eta, AlphaIn(c.Ph, Rhs(eta), want)));
         }
         catch (Refused e)
@@ -190,6 +194,40 @@ public sealed partial class Model
             Debug($"StructExpand: {e.Message}");
             return null;
         }
+    }
+
+    /// <summary>
+    /// ( ph -> text = text' ), text' being text with each proof field of the structure member x, written as its
+    /// projection ( 1st ` ( 2nd ` … x ) ) by lean-eta-S and lean-proj-S-j, replaced by (/): the field is in its
+    /// proposition (lean-proj-S-j), and a member of a proposition is (/) (lean-pf0). The translation of a proof is
+    /// (/), so this is what joins lean-eta-S to the translation of S.mk at x's projections (Subtype, Fin).
+    /// </summary>
+    private Proof EraseProofFields(PCtx c, ConstInfo ind, int nf, Expr x, List<(string, Expr, Expr)> largs, string text)
+    {
+        Proof cur = _d.Refl(c.Ph, text);
+        for (int j = 0; j < nf; j++)
+        {
+            if (TrIn(c, t.Proj(ind.Name, j, x)) != "(/)")
+            {
+                continue;
+            }
+            Proof pj = InstLemma(c, ProjLemma(ind, j), largs);
+            (_, string concl) = _d.Split(pj.Proves);
+            SyntaxTree n = pr.Parse("wff", concl.Split(' '))!;
+            if (n.Rule.Label != "wcel")
+            {
+                continue;
+            }
+            string f = pr.Render(n.Children[0]), ty = pr.Render(n.Children[1]), now = Rhs(cur);
+            if (f == "(/)" || !now.Contains(f, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            EnsurePf0();
+            Proof is0 = _d.Syl(_d.Jca(UnivMem(c, ty, "2o"), pj), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+            cur = _d.Trans(cur, _d.Congruence("class", now.Replace(f, "Z", StringComparison.Ordinal), "Z", is0));
+        }
+        return cur;
     }
 
     /// <summary>
