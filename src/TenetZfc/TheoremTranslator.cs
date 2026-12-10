@@ -1501,9 +1501,24 @@ public sealed partial class Model
             }
             string un = Rhs(eqStep);
             SyntaxTree unN = pr.Parse("class", un.Split(' '))!;
+            if (unN.Rule.Label == "cun" && pr.Render(unN.Children[0]) != sb)
+            {
+                // The old stage up to bound names: renaming the parts' binders apart renamed the stage's own (as in
+                // StageStep, RecPropInduction.cs; List.Pairwise.below's step).
+                string want = $"( {sb} u. {pr.Render(unN.Children[1])} )";
+                try
+                {
+                    eqStep = _d.Trans(eqStep, AlphaIn(ctx, un, want));
+                    un = want;
+                    unN = pr.Parse("class", un.Split(' '))!;
+                }
+                catch (Refused)
+                {
+                }
+            }
             if (unN.Rule.Label != "cun" || pr.Render(unN.Children[0]) != sb)
             {
-                throw new Refused($"{ind.Name}'s step came out as {un}");
+                throw new Refused($"{ind.Name}'s step came out as {un} (for the stage {sb})");
             }
             string parts = pr.Render(unN.Children[1]);
             Proof Pick(int kk, string h)
@@ -1546,6 +1561,31 @@ public sealed partial class Model
                         try
                         {
                             return pr.Apply("eleqtrd", S(("ph", ctx), ("A", "(/)"), ("B", have[7..]), ("C", h[7..])), _d.Syl(Restrict(ctx, d.Ph), f), AlphaIn(ctx, have[7..], h[7..]));
+                        }
+                        catch (Refused)
+                        {
+                        }
+                    }
+                }
+                if (h.StartsWith("(/) e. if ( ", StringComparison.Ordinal)
+                    && pr.Parse("class", h[7..].Split(' ')) is { Rule.Label: "cif" } ifN && ifN.Children[0].Rule.Label == "wcel"
+                    && pr.Render(ifN.Children[1]) == "1o" && pr.Render(ifN.Children[2]) == "(/)")
+                {
+                    // A recursive premise read as a test of the stage, if ( idx e. stage , 1o , (/) ): the context has
+                    // idx in the stage, up to the stage's bound names (List.Pairwise.below).
+                    string pidx = pr.Render(ifN.Children[0].Children[0]), pset = pr.Render(ifN.Children[0].Children[1]);
+                    foreach (string cj in Conjuncts(ctx))
+                    {
+                        if (!cj.StartsWith($"{pidx} e. ", StringComparison.Ordinal) || Hyp(ctx, cj) is not Proof inHave)
+                        {
+                            continue;
+                        }
+                        string haveSet = cj[(pidx.Length + 4)..];
+                        try
+                        {
+                            Proof inSet = haveSet == pset ? inHave
+                                : pr.Apply("eleqtrd", S(("ph", ctx), ("A", pidx), ("B", haveSet), ("C", pset)), inHave, AlphaIn(ctx, haveSet, pset));
+                            return _d.Syl(inSet, Bi2(ApplyId("lean-prop", S(("ph", $"{pidx} e. {pset}")))));
                         }
                         catch (Refused)
                         {
