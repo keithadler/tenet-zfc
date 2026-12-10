@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["String.intercalate_nil", "String.toByteArray_eq_empty_iff", "List.back!_toArray", "String.default_eq"]
-        ref: [claude/strlit]
+        t: ["String.default_eq"]
+        ref: [main, claude/strlit]
     steps:
       - uses: actions/checkout@v4
         with:
