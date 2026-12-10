@@ -2621,6 +2621,15 @@ public sealed partial class Model
                 Debug("NatEqStep: stuck, left neutral");
                 _natNeutralSkips++;
                 return null;
+            case Const dk when NatNeutral && !_natNeutralOff && _natEqInProgress.Count == 0 && args.Count == 2
+                && BaseName(dk.Name) is "Nat.div" or "Nat.mod" && args.Any(x => x.HasFVar):
+                // Nat.div and Nat.mod at a variable: defined by well-founded recursion, they don't reduce, and unfolding
+                // them drags Nat.div.go's fuel through every conversion. Left as they are, as a stuck Nat.add is, so
+                // the other side steps first ( x / 2 against 0 >>> ( t + 1 ), Nat.zero_shiftRight); a conversion that
+                // fails after leaving one so is redone unfolding everything (Conv).
+                Debug("NatEqStep: stuck, left neutral");
+                _natNeutralSkips++;
+                return null;
             case Const k when env.Find(k.Name) is { Kind: ConstKind.Definition or ConstKind.Opaque } ci && (ci.Value ?? ci.OpaqueValue) is Expr v:
                 {
                     if (Debugging && BaseName(k.Name) is "Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.div" or "Nat.mod" or "Nat.ble" or "Nat.beq" or "Nat.pow" or "Nat.log2" or "Nat.sqrt")

@@ -33,7 +33,7 @@ public sealed partial class Model
         _natStuck = false;
         string f = BaseName(k.Name);
         int arity = f == "Nat.pred" ? 1 : 2;
-        if (f is not ("Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.pred" or "Nat.ble" or "Nat.beq") || args.Count != arity || k.Levels.Length != 0)
+        if (f is not ("Nat.add" or "Nat.sub" or "Nat.mul" or "Nat.pred" or "Nat.ble" or "Nat.beq" or "Nat.shiftRight" or "Nat.shiftLeft") || args.Count != arity || k.Levels.Length != 0)
         {
             return null;
         }
@@ -130,6 +130,12 @@ public sealed partial class Model
         Expr zero = t.Const(t.Of("Nat.zero"), []), succ = t.Const(t.Of("Nat.succ"), []);
         Expr tt = t.Const(t.Of("Bool.true"), []), ff = t.Const(t.Of("Bool.false"), []);
         Expr Op(string name, params Expr[] xs) => t.MkApp(name == f ? k : t.Const(t.Of(name), []), xs);
+        Expr nat = t.Const(t.Of("Nat"), []);
+        // Constants at closed levels are instances named by their levels (Monomorph.cs): HDiv.hDiv.{0,0,0}.
+        Expr Inst(string name, string levels) => t.Const(t.Str(t.Of(name), levels), []);
+        Expr Two() => t.MkApp(Inst("OfNat.ofNat", "{0}"), [nat, t.Nat(2), t.App(t.Const(t.Of("instOfNatNat"), []), t.Nat(2))]);
+        Expr Bin(string h, string inst, string natInst, Expr a, Expr b) => t.MkApp(Inst(h, "{0,0,0}"),
+            [nat, nat, nat, t.MkApp(Inst(inst, "{0}"), [nat, t.Const(t.Of(natInst), [])]), a, b]);
         return (f, shape) switch
         {
             ("Nat.add", "zero") => v[0],
@@ -140,6 +146,11 @@ public sealed partial class Model
             ("Nat.mul", "succ") => Op("Nat.add", Op("Nat.mul", v[0], v[1]), v[0]),
             ("Nat.pred", "zero") => zero,
             ("Nat.pred", "succ") => v[0],
+            // shiftRight n (succ m) = shiftRight n m / 2 and shiftLeft n (succ m) = shiftLeft (2 * n) m, as Lean wrote
+            // them (HDiv and HMul at Nat, the literal 2 through OfNat).
+            ("Nat.shiftRight", "zero") or ("Nat.shiftLeft", "zero") => v[0],
+            ("Nat.shiftRight", "succ") => Bin("HDiv.hDiv", "instHDiv", "Nat.instDiv", Op("Nat.shiftRight", v[0], v[1]), Two()),
+            ("Nat.shiftLeft", "succ") => Op("Nat.shiftLeft", Bin("HMul.hMul", "instHMul", "instMulNat", Two(), v[0]), v[1]),
             ("Nat.ble", "zero_any") => tt,
             ("Nat.ble", "succ_zero") => ff,
             ("Nat.ble", "succ_succ") => Op("Nat.ble", v[0], v[1]),
