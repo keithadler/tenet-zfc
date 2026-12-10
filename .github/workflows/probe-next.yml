@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["BitVec.zero_xor", "instAssociativeUSizeHAnd", "UInt64.or_eq_zero_iff._simp_1", "List.getElem?_replace_of_ne", "Ordering.isGT_gt", "Nat.testBit_add_one", "Nat.land_comm"]
-        ref: [main]
+        t: ["BitVec.zero_xor", "UInt64.or_eq_zero_iff._simp_1", "instAssociativeUSizeHAnd", "Nat.land_comm", "Ordering.isGT_gt"]
+        ref: [claude/wfparam-applied]
     steps:
       - uses: actions/checkout@v4
         with:
