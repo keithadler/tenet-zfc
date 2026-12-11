@@ -305,8 +305,28 @@ public sealed partial class Model
             ("OfNat.ofNat", 3) when a[1] is NatLit o => o.Value,
             ("Nat.zero", 0) => System.Numerics.BigInteger.Zero,
             ("Nat.succ", 1) => LitValue(a[0], depth + 1) + 1,
+            // Arithmetic on literals, bare or through Lean's notation at Nat (its first argument): what NatLitStep
+            // itself evaluates when the term is reduced.
+            ("Nat.add" or "Nat.mul" or "Nat.pow", 2) => LitArith(n, LitValue(a[0], depth + 1), LitValue(a[1], depth + 1)),
+            ("HAdd.hAdd" or "HMul.hMul" or "HPow.hPow", 6) when a[0] is Const { Levels.Length: 0 } ty && $"{ty.Name}" == "Nat" =>
+                LitArith(n, LitValue(a[4], depth + 1), LitValue(a[5], depth + 1)),
             (_, 0) when env.Find(k.Name) is { Kind: ConstKind.Definition, Value: Expr v } => LitValue(v, depth + 1),
             _ => null,
+        };
+    }
+
+    private static System.Numerics.BigInteger? LitArith(string op, System.Numerics.BigInteger? a, System.Numerics.BigInteger? b)
+    {
+        if (a is not { } x || b is not { } y)
+        {
+            return null;
+        }
+        return op switch
+        {
+            "Nat.add" or "HAdd.hAdd" => x + y,
+            "Nat.mul" or "HMul.hMul" => x * y,
+            _ when y > 4096 || (x > 1 && (double)y * System.Numerics.BigInteger.Log10(x) > 400) => null,
+            _ => System.Numerics.BigInteger.Pow(x, (int)y),
         };
     }
 
