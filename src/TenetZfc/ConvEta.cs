@@ -50,6 +50,16 @@ public sealed partial class Model
             (PCtx d, Expr fv) = Enter(c, lam.Domain, v, da);
             Proof pb = Conv(d, _ops.Instantiate(lam.Body, [fv]), t.App(f, fv));
             string ba = Lhs(pb), bb = Rhs(pb);
+            if (bb == $"( {tf} ` (/) )" && TrIn(d, fv) == "(/)")
+            {
+                // The domain is a proposition: its member v is translated as (/), so the body reads ( f ` (/) ) where
+                // dffn5 has ( f ` v ). A member of a proposition is (/) (lean-pf0), so the two are equal (fveq2d).
+                EnsurePf0();
+                Proof v0 = _d.Syl(_d.Jca(PropIn2o(d, da), HypIn(d, $"{v} e. {da}")), pr.Apply("lean-pf0", S(("A", da), ("B", v))));
+                Proof at = pr.Apply("fveq2d", S(("ph", d.Ph), ("A", "(/)"), ("B", v), ("F", tf)), _d.Symm(v0));
+                pb = _d.Trans(pb, at);
+                bb = Rhs(pb);
+            }
             Proof mid = pr.Apply("mpteq2dva", S(("ph", c.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), pb);
             string expanded = $"( {v} e. {da} |-> ( {tf} ` {v} ) )";
             Proof toExpanded = _d.Trans(_d.Trans(AlphaIn(c.Ph, ta, $"( {v} e. {da} |-> {ba} )"), mid), AlphaIn(c.Ph, $"( {v} e. {da} |-> {bb} )", expanded));
