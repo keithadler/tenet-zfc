@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["WellFounded.fixF_eq", "String.endPos._proof_1", "List.toArray_ofFn", "String.Pos.sliceTo_inj"]
+        t: ["Std.IterM.DefaultConsumers.forIn'_eq_match_step", "Std.Slice.length_toList_eq_size"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
