@@ -393,6 +393,9 @@ public sealed partial class Model
         // equations can't take a literal past 10 apart, so nothing is lost by trying).
         System.Numerics.BigInteger? r0 = LitValue(args[0]), r1 = LitValue(args[1]);
         bool reduce = (f is "Nat.ble" or "Nat.beq") && ((r0 is null && r1 > 10) || (r1 is null && r0 > 10));
+        // Or a literal and a bare constant that may reduce to one: 2 ^ System.Platform.numBits, where numBits is
+        // the first field of a structure value and not a literal by definition.
+        reduce |= (r0 is null) != (r1 is null) && args[r0 is null ? 0 : 1] is Const { Levels.Length: 0 };
         if ((r0 is null || r1 is null) && !reduce)
         {
             return null;
