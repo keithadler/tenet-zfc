@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["UInt8.toUInt64._proof_2", "UInt16.toUInt64_lt", "UInt32.toFin_ofNatTruncate_of_le", "Nat.digitChar_eq_three", "UInt16.instLawfulHasSize_1", "UInt16.toUSize_ofNatTruncate_of_lt", "UInt8.toUInt64_ofNatTruncate_of_lt", "UInt16.toUInt32_ofNatTruncate_of_lt", "Char.succMany?_eq", "UInt32.instLawfulHasSize_2"]
+        t: ["UInt8.toUInt64._proof_2", "UInt16.toUInt64_lt", "UInt32.toFin_ofNatTruncate_of_le", "Nat.digitChar_eq_three", "Nat.digitChar_eq_three._simp_1", "Nat.underscore_not_in_toDigits._simp_1", "UInt32.toUSize_toUInt8", "UInt16.toUInt32_toUInt64", "UInt16.toUInt64_ofNat", "UInt32.toUInt64_and"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -49,7 +49,7 @@ jobs:
           gh run download 48711741401 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
           t="$T"
           echo "=== $t"
-          /usr/bin/time -f 'wall %es rss %MkB' timeout 1800 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 300 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
           cut -c1-1500 out.txt; grep -a "^wall" err.txt
           echo "--- bridge"; grep -a "^bridge: " err.txt | sed -n '1p;$p'; grep -a -c "^bridge: " err.txt
           echo "--- litstep"; grep -a "NatLitStep" err.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-300
