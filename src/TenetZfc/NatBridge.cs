@@ -118,6 +118,14 @@ public sealed partial class NatBridge
                     model.Define(((Const)tt.Const0("Nat.pow")).Name);
                     bridge.NatPowRules(tt);
                     bridge.LiteralRules();
+                    if (new[] { "Nat.ble", "Bool.true", "Bool.false" }.All(c => env.Find(t.Of(c)) is not null))
+                    {
+                        foreach (string c in new[] { "Bool", "Bool.true", "Bool.false", "Nat.ble" })
+                        {
+                            model.Define(((Const)tt.Const0(c)).Name);
+                        }
+                        bridge.NatBleRules(tt);
+                    }
                 }
                 if (env.Find(t.Of("Nat.instDvd")) is not null)
                 {
