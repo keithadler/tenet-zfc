@@ -248,13 +248,21 @@ jobs:
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/natmul.mm" 2 4 Nat.mul_zero Nat.zero_mul Nat.mul_succ
           grep -q 'lean-nn0-Nat.mul_succ \$p |- ( ( ( U e. lean.-tower /\\ A e. NN0 ) /\\ B e. NN0 ) -> ( A x. ( B + 1 ) ) = ( ( A x. B ) + A ) )' "$RUNNER_TEMP/mm/setmm/natmul.mm"
           grep -q 'lean-nat-natmul-2t2e4 \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
-          # The power bridge: the model's Nat.pow is ^ through F, and 2 ^ 8 = 256 (UInt8.size) by decimal arithmetic.
-          grep -q 'lean-nat-natpow \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
-          grep -q 'lean-nat-natpow-2exp8 \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read natmul.mm" "verify proof *" "exit")
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" natmul.mm)
+      # The power bridge: the model's Nat.pow is ^ through F, its rules proved from its definition, and 2 ^ 8 = 256
+      # (UInt8.size) by set.mm's decimal arithmetic (DecimalArith.cs). blockers.ndjson is a fixture that has Nat.pow.
+      - name: Prove the Nat.pow bridge and 2 ^ 8 = 256, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/blockers.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/natpow.mm" 2 | cut -c1-300 | tail -20
+          grep -q 'lean-nat-natpow \$p' "$RUNNER_TEMP/mm/setmm/natpow.mm"
+          grep -q 'lean-nat-natpow-2exp8 \$p' "$RUNNER_TEMP/mm/setmm/natpow.mm"
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read natpow.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" natpow.mm)
       # The order bridge (docs/bridges.md): Lean's <= and < on Nat are <_ and <, from Lean's Nat.sub_add_cancel and
       # Nat.le.intro; Nat.le_add_right restated as A <_ ( A + B ), next to the same statement from set.mm's nn0addge1.
       - name: Prove the order bridge, restate Lean's order theorems in NN0, and verify
