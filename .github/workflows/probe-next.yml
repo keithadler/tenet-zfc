@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["String.endPos._proof_1", "List.toArray_ofFn", "Array.mem_dite_empty_right", "Std.IterM.DefaultConsumers.forIn'_eq_match_step"]
-        ref: [probe/next-univ]
+        t: ["Array.mem_dite_empty_right", "Bool.dite_false_left_eq_true", "Option.dite_none_right_eq_some._simp_1"]
+        ref: [claude/eta-prop-domain]
     steps:
       - uses: actions/checkout@v4
         with:
