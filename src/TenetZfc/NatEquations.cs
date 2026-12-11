@@ -52,7 +52,7 @@ public sealed partial class Model
             var forms = new Dictionary<int, (bool Succ, Expr? Pred)>();
             foreach (int i in which)
             {
-                if (ToCtor(c, shaped[i]) is not (Expr ctor, Proof pc, bool isSucc, var pred))
+                if (ToCtor(c, shaped[i], allowBig: f == "Nat.pred") is not (Expr ctor, Proof pc, bool isSucc, var pred))
                 {
                     _natStuck = true;
                     return null;
@@ -102,12 +102,13 @@ public sealed partial class Model
     }
 
     /// <summary>x in constructor form: ( ph -> ⟦x⟧ = ⟦Nat.zero⟧ ) or ( ph -> ⟦x⟧ = ⟦Nat.succ X⟧ ), or null.</summary>
-    private (Expr Ctor, Proof P, bool Succ, Expr? Pred)? ToCtor(PCtx c, Expr x)
+    private (Expr Ctor, Proof P, bool Succ, Expr? Pred)? ToCtor(PCtx c, Expr x, bool allowBig = false)
     {
         (Expr w, Proof pw) = WhnfFull(c, x);
         if (w is NatLit lit)
         {
-            (Expr ctor, Proof pl) = LitToCtor(c, lit.Value);
+            // A big literal only for Nat.pred, which takes one step ( x - 1 on UInt32.size ); the others would walk it.
+            (Expr ctor, Proof pl) = LitToCtor(c, lit.Value, allowBig);
             (w, pw) = (ctor, _d.Trans(pw, pl));
         }
         Expr head = Ops.Spine(w, out List<Expr> wargs);
@@ -330,38 +331,47 @@ public sealed partial class Model
         };
     }
 
-    /// <summary>( ph -> ⟦x⟧ = ⟦n⟧ ) for a term LitValue reads as the literal n (null when x is that literal already).</summary>
-    private Proof? ToLit(PCtx c, Expr x, System.Numerics.BigInteger n)
+    /// <summary>
+    /// A term reduced to a literal: its value and ( ph -> ⟦x⟧ = ⟦n⟧ ) (no proof when x is that literal already), or
+    /// null when it doesn't reduce to one. Weak head normal form, then under Nat.succ: what the kernel does to an
+    /// argument of Nat.ble before it computes ( UInt32.toNat of a constant, succ ( 2 ^ 8 ) ).
+    /// </summary>
+    private (System.Numerics.BigInteger Value, Proof? P)? LitOf(PCtx c, Expr x, int depth = 0)
     {
-        if (x is NatLit)
+        if (x is NatLit xl)
+        {
+            return (xl.Value, null);
+        }
+        if (depth > 16)
         {
             return null;
         }
         (Expr w, Proof pw) = WhnfFull(c, x);
         if (w is NatLit wl)
         {
-            return wl.Value == n ? pw : throw new Refused("a literal reduced to another value");
+            return (wl.Value, pw);
         }
         Proof hu = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
         Proof Aligned(Proof step) => Lhs(step) == Rhs(pw) ? _d.Trans(pw, step) : _d.Trans(pw, _d.Trans(AlphaTo(c, Rhs(pw), Lhs(step)), step));
         Expr head = Ops.Spine(w, out List<Expr> a);
-        if (head is Const { Levels.Length: 0 } hk && $"{hk.Name}" == "Nat.zero" && a.Count == 0 && n.IsZero)
+        if (head is Const { Levels.Length: 0 } hk && $"{hk.Name}" == "Nat.zero" && a.Count == 0 && pr.Database.Statements.ContainsKey("lean-nat-litzero"))
         {
-            return Aligned(_d.Syl(hu, pr.Apply("lean-nat-litzero", S(("U", "U")))));
+            return (0, Aligned(_d.Syl(hu, pr.Apply("lean-nat-litzero", S(("U", "U"))))));
         }
-        if (head is Const { Levels.Length: 0 } sk && $"{sk.Name}" == "Nat.succ" && a.Count == 1 && n > 0)
+        if (head is Const { Levels.Length: 0 } sk && $"{sk.Name}" == "Nat.succ" && a.Count == 1 && pr.Database.Statements.ContainsKey("lean-nat-litsucc")
+            && LitOf(c, a[0], depth + 1) is var (m, inner))
         {
-            if (ToLit(c, a[0], n - 1) is { } inner)
+            if (inner is not null)
             {
                 pw = _d.Trans(pw, ArgCong(c, head, a, 0, inner));
             }
             _arith ??= new DecimalArith(pr, pr.Database);
-            string A = DecimalArith.Numeral(n - 1), C = DecimalArith.Numeral(n);
-            Proof cf = pr.Apply("pm3.2i", S(("ph", $"{C} e. NN0"), ("ps", $"( {A} + 1 ) = {C}")), _arith.Nn0(n), _arith.Add(n - 1, 1));
-            Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, _arith.Nn0(n - 1))), _d.Lift(c.Ph, cf));
-            return Aligned(_d.Syl(hyps, pr.Apply("lean-nat-litsucc", S(("U", "U"), ("A", A), ("C", C)))));
+            string A = DecimalArith.Numeral(m), C = DecimalArith.Numeral(m + 1);
+            Proof cf = pr.Apply("pm3.2i", S(("ph", $"{C} e. NN0"), ("ps", $"( {A} + 1 ) = {C}")), _arith.Nn0(m + 1), _arith.Add(m, 1));
+            Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, _arith.Nn0(m))), _d.Lift(c.Ph, cf));
+            return (m + 1, Aligned(_d.Syl(hyps, pr.Apply("lean-nat-litsucc", S(("U", "U"), ("A", A), ("C", C))))));
         }
-        throw new Refused($"not a literal after reduction: {w}");
+        return null;
     }
 
     /// <summary>
@@ -375,12 +385,31 @@ public sealed partial class Model
     {
         string f = BaseName(k.Name);
         if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
-            || LitValue(args[0]) is not { } v0 || LitValue(args[1]) is not { } v1)
+            )
+        {
+            return null;
+        }
+        // Both plainly literals; or, for Nat.ble, one a literal past 10 and the other to be reduced (the recursion
+        // equations can't take a literal past 10 apart, so nothing is lost by trying).
+        System.Numerics.BigInteger? r0 = LitValue(args[0]), r1 = LitValue(args[1]);
+        bool reduce = f == "Nat.ble" && ((r0 is null && r1 > 10) || (r1 is null && r0 > 10));
+        if ((r0 is null || r1 is null) && !reduce)
         {
             return null;
         }
         try
         {
+            System.Numerics.BigInteger v0 = r0 ?? 0, v1 = r1 ?? 0;
+            Proof?[] argEq = [null, null];
+            if (reduce)
+            {
+                if (!EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litble-f")
+                    || LitOf(c, args[0]) is not var (w0, p0) || LitOf(c, args[1]) is not var (w1, p1))
+                {
+                    return null;
+                }
+                (v0, v1, argEq) = (w0, w1, [p0, p1]);
+            }
             if (f == "Nat.pow" && (v1 > 4096 || (v0 > 1 && (double)v1 * System.Numerics.BigInteger.Log10(v0) > 400)))
             {
                 return null;   // a number of more than 400 digits
@@ -405,7 +434,15 @@ public sealed partial class Model
             var v = new[] { v0, v1 };
             for (int i = 0; i < 2; i++)
             {
-                if (ToLit(c, shaped[i], v[i]) is { } pl)
+                if (!reduce)
+                {
+                    if (LitOf(c, shaped[i]) is not var (wv, wp) || wv != v[i])
+                    {
+                        return null;
+                    }
+                    argEq[i] = wp;
+                }
+                if (argEq[i] is { } pl)
                 {
                     cur = _d.Trans(cur, ArgCong(c, k, shaped, i, pl));
                     shaped[i] = t.Nat(v[i]);
