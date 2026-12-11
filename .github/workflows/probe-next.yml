@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.gcd_dvd", "Int.add_emod_emod", "Int.mul_le_mul_of_nonneg_left", "Lean.Omega.LinearCombo.add_eval", "Nat.ge_two_pow_of_testBit"]
-        ref: [main, 2e690575e34fc1a86a15afdd65e13056a618bcce]
+        t: ["Nat.gcd_le_left", "List.getElem_cons_drop", "List.map_inj_left._simp_1"]
+        ref: [main]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +49,7 @@ jobs:
           tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
           t="$T"
           echo "=== $t"
-          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --lowered > out.txt 2> err.txt || true
           sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-5000
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
