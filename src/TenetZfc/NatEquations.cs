@@ -363,7 +363,7 @@ public sealed partial class Model
         {
             if (inner is not null)
             {
-                pw = _d.Trans(pw, ArgCong(c, head, a, 0, inner));
+                pw = _d.Trans(pw, ArgCong(c, head, a, 0, inner.Value));
             }
             _arith ??= new DecimalArith(pr, pr.Database);
             string A = DecimalArith.Numeral(m), C = DecimalArith.Numeral(m + 1);
