@@ -263,6 +263,23 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" natpow.mm)
+      # Arithmetic on Nat literals in one step (NatLitStep, NatEquations.cs): UInt16.toUInt64_lt needs 2 ^ 16 and
+      # 2 ^ 64 as literals and decide ( 65536 < 2 ^ 64 ), which unfolding one successor at a time cannot reach. The
+      # translator builds the Nat bridge in the run and cites lean-nat-litpow and lean-nat-litble-t, with set.mm's
+      # decimal arithmetic. Refused on main ("can't show").
+      - name: Prove a theorem through arithmetic on big literals, and verify
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/litarith.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/litarith.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" \
+            UInt16.toUInt64_lt | cut -c1-600 | tee "$RUNNER_TEMP/litarith.log"
+          if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/litarith.log"; then exit 1; fi
+          for l in lean-thm-UInt16.toUInt64_lt lean-nat-litpow lean-nat-litble-t lean-nat-litble-f; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read litarith.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" litarith.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
+          rm -f "$out"
       # The order bridge (docs/bridges.md): Lean's <= and < on Nat are <_ and <, from Lean's Nat.sub_add_cancel and
       # Nat.le.intro; Nat.le_add_right restated as A <_ ( A + B ), next to the same statement from set.mm's nn0addge1.
       - name: Prove the order bridge, restate Lean's order theorems in NN0, and verify
