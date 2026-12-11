@@ -183,6 +183,10 @@ public sealed partial class Model
             largs.Add((ClassVars[ps.Count], x, sTy));
             Proof eta = _d.Symm(InstLemma(c, StructEtaLemma(ind), largs));   // ( ph -> ⟦x⟧ = mk at the fields )
             string want = TrIn(c, app);
+            if (Rhs(eta) != want)
+            {
+                eta = _d.Trans(eta, EraseProofFields(c, ind, ctor.NumFields, x, largs, Rhs(eta)));
+            }
             return (app, Rhs(eta) == want ? eta : _d.Trans(eta, AlphaIn(c.Ph, Rhs(eta), want)));
         }
         catch (Refused e)
@@ -190,6 +194,114 @@ public sealed partial class Model
             Debug($"StructExpand: {e.Message}");
             return null;
         }
+    }
+
+    /// <summary>
+    /// ( ph -> text = text' ), text' being text with each proof field of the structure member x, written as its
+    /// projection ( 1st ` ( 2nd ` … x ) ) by lean-eta-S and lean-proj-S-j, replaced by (/): the field is in its
+    /// proposition (lean-proj-S-j), and a member of a proposition is (/) (lean-pf0). The translation of a proof is
+    /// (/), so this is what joins lean-eta-S to the translation of S.mk at x's projections (Subtype, Fin).
+    /// </summary>
+    private Proof EraseProofFields(PCtx c, ConstInfo ind, int nf, Expr x, List<(string, Expr, Expr)> largs, string text)
+    {
+        Proof cur = _d.Refl(c.Ph, text);
+        for (int j = 0; j < nf; j++)
+        {
+            if (TrIn(c, t.Proj(ind.Name, j, x)) != "(/)")
+            {
+                continue;
+            }
+            Proof pj = InstLemma(c, ProjLemma(ind, j), largs);
+            (_, string concl) = _d.Split(pj.Proves);
+            SyntaxTree n = pr.Parse("wff", concl.Split(' '))!;
+            if (n.Rule.Label != "wcel")
+            {
+                continue;
+            }
+            string f = pr.Render(n.Children[0]), ty = pr.Render(n.Children[1]), now = Rhs(cur);
+            if (f == "(/)" || !now.Contains(f, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            EnsurePf0();
+            Proof isProp;
+            try
+            {
+                isProp = UnivMem(c, ty, "2o");
+            }
+            catch (Refused)
+            {
+                // The field's proposition is a predicate parameter at an earlier field (Subtype's p at val).
+                if (PropAtField(c, ind, j, largs, ty) is not Proof alt)
+                {
+                    throw;
+                }
+                isProp = alt;
+            }
+            Proof is0 = _d.Syl(_d.Jca(isProp, pj), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+            cur = _d.Trans(cur, _d.Congruence("class", now.Replace(f, "Z", StringComparison.Ordinal), "Z", is0));
+        }
+        return cur;
+    }
+
+    /// <summary>
+    /// ( ph -> ( P ` F ) e. 2o ) for a proof field's type that is a parameter P of the structure, a predicate in
+    /// ( 2o ^m D ), at an earlier field F, which is in D by lean-proj-S-k; null when the type isn't of that shape.
+    /// </summary>
+    private Proof? PropAtField(PCtx c, ConstInfo ind, int j, List<(string, Expr, Expr)> largs, string ty)
+    {
+        SyntaxTree n = pr.Parse("class", ty.Split(' '))!;
+        if (n.Rule.Label != "cfv")
+        {
+            return null;
+        }
+        string arg = pr.Render(n.Children[0]), fn = pr.Render(n.Children[1]);
+        const string pre = "( 2o ^m ";
+        foreach ((_, Expr pe, _) in largs)
+        {
+            // The parameter may be a λ whose bound variable is written differently in the field's type.
+            string pfn = TrIn(c, pe);
+            Proof? same = null;
+            if (pfn != fn)
+            {
+                if (pfn.Length != fn.Length)
+                {
+                    continue;
+                }
+                try
+                {
+                    same = AlphaIn(c.Ph, pfn, fn);
+                }
+                catch (Refused)
+                {
+                    continue;
+                }
+            }
+            Typed m = MemOf(c, pe);
+            if (!m.Ty.StartsWith(pre, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            string dom = m.Ty[pre.Length..^2];
+            for (int k = 0; k < j; k++)
+            {
+                Proof pk = InstLemma(c, ProjLemma(ind, k), largs);
+                (_, string ck) = _d.Split(pk.Proves);
+                if (ck != $"{arg} e. {dom}")
+                {
+                    continue;
+                }
+                Proof isF = _d.Syl(m.P, pr.Apply("elmapi", S(("A", pfn), ("B", "2o"), ("C", dom))));
+                Proof at = pr.Apply("ffvelcdmd", S(("ph", c.Ph), ("F", pfn), ("A", dom), ("B", "2o"), ("C", arg)), isF, pk);
+                if (same is null)
+                {
+                    return at;
+                }
+                Proof fv = pr.Apply("fveq1d", S(("ph", c.Ph), ("F", pfn), ("G", fn), ("A", arg)), same.Value);
+                return pr.Apply("eqeltrrd", S(("ph", c.Ph), ("A", $"( {pfn} ` {arg} )"), ("B", $"( {fn} ` {arg} )"), ("C", "2o")), fv, at);
+            }
+        }
+        return null;
     }
 
     /// <summary>

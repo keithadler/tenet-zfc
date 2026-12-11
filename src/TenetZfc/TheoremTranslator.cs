@@ -942,7 +942,29 @@ public sealed partial class Model
         }
         args.Add((ClassVars[ps.Count], p.Struct, sTy));
         Proof r = InstLemma(c, label, args);
-        string ty = pr.Render(pr.Parse("wff", _d.Split(r.Proves).X.Split(' '))!.Children[1]);
+        SyntaxTree mem = pr.Parse("wff", _d.Split(r.Proves).X.Split(' '))!;
+        string f = pr.Render(mem.Children[0]), ty = pr.Render(mem.Children[1]);
+        if (f != "(/)" && TrIn(c, p) == "(/)")
+        {
+            // A proof field (Subtype.property): the lemma states the projection ( 1st ` ( 2nd ` x ) ) is in its
+            // proposition, the translation of a proof is (/). A member of a proposition is (/) (lean-pf0), so (/) is in it.
+            // When the translator can't show the type is a proposition, the lemma's statement stands as it was.
+            EnsurePf0();
+            Proof? isProp;
+            try
+            {
+                isProp = UnivMem(c, ty, "2o");
+            }
+            catch (Refused)
+            {
+                isProp = PropAtField(c, ind, p.Idx, args, ty);
+            }
+            if (isProp is Proof ip)
+            {
+                Proof is0 = _d.Syl(_d.Jca(ip, r), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+                r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", "(/)"), ("B", f), ("C", ty)), _d.Symm(is0), r);
+            }
+        }
         return new Typed(r, ty, InferIn(c, p));
     }
 
@@ -988,7 +1010,7 @@ public sealed partial class Model
             var arg = args.FirstOrDefault(a => a.Var == v0);
             if (h == UHyp || arg.E is null)
             {
-                proofs.Add(HypIn(c, hi));
+                proofs.Add(v0 == "(/)" && hi.StartsWith("(/) e. ", StringComparison.Ordinal) ? ProofHyp(c, hi, args) : HypIn(c, hi));
                 continue;
             }
             string dom = hi[(sub[v0].Length + 4)..];
@@ -1015,6 +1037,38 @@ public sealed partial class Model
             r = pr.Apply("sylib", S(("ph", c.Ph), ("ps", concl), ("ch", want)), r, bi);
         }
         return r;
+    }
+
+    /// <summary>
+    /// ( c.Ph -> (/) e. P ), a lemma's hypothesis that a proof field holds (Subtype.mk's property in its iota rule):
+    /// from the context, or by typing the argument given for that field, a proof, whose translation is (/).
+    /// </summary>
+    private Proof ProofHyp(PCtx c, string hi, List<(string Var, Expr E, Expr Ty)> args)
+    {
+        try
+        {
+            return HypIn(c, hi);
+        }
+        catch (Refused)
+        {
+            string dom = hi["(/) e. ".Length..];
+            foreach (var a in args)
+            {
+                if (TrIn(c, a.E) != "(/)")
+                {
+                    continue;
+                }
+                try
+                {
+                    return Check(c, a.E, a.Ty, dom);
+                }
+                catch (Refused e)
+                {
+                    Debug($"ProofHyp: {e.Message}");
+                }
+            }
+            throw;
+        }
     }
 
     /// <summary>
