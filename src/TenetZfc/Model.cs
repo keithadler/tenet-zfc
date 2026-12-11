@@ -65,6 +65,10 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     {
         public Refused(string why) : base(why)
         {
+            if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null && why.StartsWith("can't show", StringComparison.Ordinal))
+            {
+                Console.Error.WriteLine("CANT " + why.Length + " " + (why.Length > 1400 ? why[..1400] : why));
+            }
             if (System.Environment.GetEnvironmentVariable("TENET_DEBUG") is not null && !why.StartsWith("can't show", StringComparison.Ordinal))
             {
                 string st = System.Environment.StackTrace;

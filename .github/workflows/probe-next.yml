@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Array.mem_dite_empty_right", "Bool.dite_false_left_eq_true", "Option.dite_none_right_eq_some._simp_1"]
-        ref: [claude/eta-prop-domain]
+        t: ["WellFounded.fixF_eq"]
+        ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,5 +56,6 @@ jobs:
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-120 | head -6
           grep -a "not a function type" err.txt | tail -2 | cut -c1-1200
           echo "--- fntype"; grep -a -A6 "^FNTYPE" err.txt | tail -14 | sed "s/ in .*TenetZfc\\// /" | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' | cut -c1-1300
+          echo "--- cant shortest"; grep -a "^CANT" err.txt | sort -u | sort -n -k2 | head -8 | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g'; echo "--- cant order"; grep -a "^CANT" err.txt | cut -c1-12 | head -30 | tr '\n' ' '; echo
           echo "--- inner"; grep -a "StructExpand\|StructEta\|ConvLam\|^REFUSED" err.txt | grep -av "no hypothesis\|no renaming rule\|alpha-equivalent\|not a level\|UnivMem:179 < Erase" | cut -c1-600 | sort | uniq -c | sort -rn | head -14; echo "--- conv"; grep -a -A1 "CONVREF" err.txt | cut -c1-1500 | head -12; echo "--- lam other"; grep -a "ConvLam: " err.txt | grep -av "ConvLam: can't show" | cut -c1-900 | sort | uniq -c | sort -rn | head -8; echo "--- hyp stack"; grep -a "^REFUSED no hypothesis (/)" err.txt | sed 's/.* @ / @ /' | sort | uniq -c | head -6; grep -a "ProofHyp" err.txt | sort -u | cut -c1-500 | head -4; echo "--- shortest lam"; grep -a "ConvLam: " err.txt | sort -u | awk '{print length($0) "\t" $0}' | sort -n | head -5; echo "--- convref count"; grep -ac "^CONVREF" err.txt; echo "--- shortest conv"; awk '/^CONVREF/{a=$0; getline b; print length(a)+length(b) "\t" a " " b}' err.txt | sort -n -u | cut -c1-300 | head -6; echo "--- last conv"; awk '/^CONVREF/{a=$0; getline b; print a " " b}' err.txt | tail -6 | cut -c1-1200
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
