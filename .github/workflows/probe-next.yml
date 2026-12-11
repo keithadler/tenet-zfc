@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["UInt8.toUInt64._proof_2", "UInt16.toUInt64_lt", "UInt32.toFin_ofNatTruncate_of_le", "Nat.digitChar_eq_three", "Nat.digitChar_eq_three._simp_1", "Nat.underscore_not_in_toDigits._simp_1", "UInt32.toUSize_toUInt8", "UInt16.toUInt32_toUInt64", "UInt16.toUInt64_ofNat", "UInt32.toUInt64_and"]
+        t: ["UInt16.toUInt64_lt", "UInt16.toUSize_ofNatTruncate_of_lt", "UInt32.toUSize_toUInt8", "UInt16.toUSize_toUInt8", "UInt8.toUSize_ofNat'", "UInt16.toUSize_ofFin", "UInt16.ofNatLT_uSizeToNat", "USize.toUInt64_or", "UInt32.toUSize_shiftLeft", "Nat.digitChar_eq_three"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
