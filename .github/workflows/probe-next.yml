@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.gcd_le_left", "List.getElem_cons_drop", "List.map_inj_left._simp_1"]
+        t: ["String.endPos._proof_1", "List.toArray_ofFn", "Array.mem_dite_empty_right", "Std.IterM.DefaultConsumers.forIn'_eq_match_step"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +49,7 @@ jobs:
           tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
           t="$T"
           echo "=== $t"
-          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --lowered > out.txt 2> err.txt || true
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" > out.txt 2> err.txt || true
           sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-5000
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
