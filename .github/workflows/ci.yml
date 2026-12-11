@@ -248,6 +248,9 @@ jobs:
           dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/library.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/natmul.mm" 2 4 Nat.mul_zero Nat.zero_mul Nat.mul_succ
           grep -q 'lean-nn0-Nat.mul_succ \$p |- ( ( ( U e. lean.-tower /\\ A e. NN0 ) /\\ B e. NN0 ) -> ( A x. ( B + 1 ) ) = ( ( A x. B ) + A ) )' "$RUNNER_TEMP/mm/setmm/natmul.mm"
           grep -q 'lean-nat-natmul-2t2e4 \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
+          # The power bridge: the model's Nat.pow is ^ through F, and 2 ^ 8 = 256 (UInt8.size) by decimal arithmetic.
+          grep -q 'lean-nat-natpow \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
+          grep -q 'lean-nat-natpow-2exp8 \$p' "$RUNNER_TEMP/mm/setmm/natmul.mm"
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read natmul.mm" "verify proof *" "exit")
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
