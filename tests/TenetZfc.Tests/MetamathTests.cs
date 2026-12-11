@@ -263,6 +263,65 @@ public class MetamathTests
         }
     }
 
+    /// <summary>Sums, products and powers of decimal numerals of any size (DecimalArith), checked by both real verifiers.</summary>
+    [VerifierFact("TENET_ZFC_SETMM", "TENET_ZFC_METAMATH", "TENET_ZFC_MMVERIFY")]
+    public void DecimalArithmeticOfAnySizePassesBothVerifiers()
+    {
+        string? dir = System.Environment.GetEnvironmentVariable("TENET_ZFC_SETMM");
+        string? metamath = System.Environment.GetEnvironmentVariable("TENET_ZFC_METAMATH");
+        string? mmverify = System.Environment.GetEnvironmentVariable("TENET_ZFC_MMVERIFY");
+        if (dir is null || metamath is null || mmverify is null)
+        {
+            return;   // set.mm and the verifiers are not available here
+        }
+        var db = Database.Read(Path.Combine(dir, "set.mm"));
+        var arith = new DecimalArith(new Prover(db), db);
+        var w = new Writer("set.mm", "tenet-zfc decimal arithmetic test", db);
+        static string N(System.Numerics.BigInteger n) => DecimalArith.Numeral(n);
+        int k = 0;
+        void Check((List<string> Proof, MmExpr Proves) p, string want)
+        {
+            Assert.Equal("|- " + want, p.Proves.ToString());
+            w.Theorem($"lean-test-dec-{k++}", "test", p.Proves, p.Proof);
+        }
+        // Every pair of digits, then carries, zeros, and numbers of different lengths.
+        var pairs = new List<(System.Numerics.BigInteger, System.Numerics.BigInteger)>();
+        for (int a = 0; a <= 9; a++)
+        {
+            for (int b = 0; b <= 9; b++)
+            {
+                pairs.Add((a, b));
+            }
+        }
+        pairs.AddRange([(10, 0), (0, 10), (10, 1), (1, 10), (19, 1), (99, 1), (7, 95), (95, 7), (120, 5), (105, 95), (999, 999), (1000, 1),
+            (256, 256), (65536, 65536), (4294967295, 1), (123456789, 987654321), (305, 40), (40, 305), (11, 11), (25, 4)]);
+        foreach ((System.Numerics.BigInteger a, System.Numerics.BigInteger b) in pairs)
+        {
+            Check(arith.Add(a, b), $"( {N(a)} + {N(b)} ) = {N(a + b)}");
+            Check(arith.Mul(a, b), $"( {N(a)} x. {N(b)} ) = {N(a * b)}");
+        }
+        foreach ((int a, int n) in new[] { (2, 0), (2, 1), (2, 2), (2, 3), (2, 8), (2, 16), (2, 32), (2, 64), (3, 5), (10, 9), (0, 3), (1, 7), (7, 1), (12, 11), (255, 2) })
+        {
+            Check(arith.Pow(a, n), $"( {N(a)} ^ {N(n)} ) = {N(System.Numerics.BigInteger.Pow(a, n))}");
+        }
+        // The values Init's UInt sizes need.
+        Assert.EndsWith(N(System.Numerics.BigInteger.Parse("18446744073709551616")), arith.Pow(2, 64).Proves.ToString());
+        string file = Path.Combine(dir, $"tenet-zfc-test-{Guid.NewGuid():N}.mm");
+        File.WriteAllText(file, w.ToString());
+        try
+        {
+            string mmOut = Run(metamath, dir, $"\"read {Path.GetFileName(file)}\" \"verify proof *\" \"exit\"", out _);
+            Assert.DoesNotContain("?Error", mmOut);
+            Assert.Contains("verified", mmOut);
+            Run("python3", dir, $"-I \"{mmverify}\" \"{Path.GetFileName(file)}\"", out int code);
+            Assert.Equal(0, code);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private static string Run(string exe, string dir, string args, out int code)
     {
         var psi = new ProcessStartInfo(exe, args) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true };
