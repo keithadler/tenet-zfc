@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["List.cons.inj", "Lean.Omega.positivize_sat", "BitVec.decEq._proof_1"]
-        ref: [main]
+        t: ["Nat.gcd_dvd", "Int.add_emod_emod", "Int.mul_le_mul_of_nonneg_left", "Lean.Omega.LinearCombo.add_eval", "Nat.ge_two_pow_of_testBit"]
+        ref: [main, 2e690575e34fc1a86a15afdd65e13056a618bcce]
     steps:
       - uses: actions/checkout@v4
         with:
