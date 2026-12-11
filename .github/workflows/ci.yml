@@ -564,6 +564,19 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" attachcons.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/attachcons.mm"
           rm -f "$RUNNER_TEMP/mm/setmm/attachcons.mm"
+      # η for a function on the proofs of a proposition (exists_true_left: ( ∃ h : True, p h ) against p at a proof).
+      # A proof is (/) in the model, so fun h => p h reads ( h e. P |-> ( p ` (/) ) ), where η (dffn5) has ( p ` h ).
+      # The two are equal because a member of a proposition is (/) (lean-pf0). On main: "can't show".
+      - name: Prove a theorem that needs η over a proposition, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/etaprop.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/etaprop.mm" Array.mem_dite_empty_right | cut -c1-600 | tee "$RUNNER_TEMP/etaprop.txt"
+          grep -q "new lemmas" "$RUNNER_TEMP/etaprop.txt" || { echo "not proved"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read etaprop.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" etaprop.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/etaprop.mm"
+          rm -f "$RUNNER_TEMP/mm/setmm/etaprop.mm"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
