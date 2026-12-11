@@ -588,6 +588,23 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" etaprop.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/etaprop.mm"
           rm -f "$RUNNER_TEMP/mm/setmm/etaprop.mm"
+      # Acc.rec at Acc.intro inside a conversion (WellFounded.fixF_eq: fixF F x (Acc.intro x h) against F x (fun y p =>
+      # fixF F y (h y p)), by rfl). The rule (lean-iota-Acc.intro) states its major premise as Acc.intro's application;
+      # a proof is (/) in the model, so the step had (/) there and the two texts were never joined. They are equal by
+      # the constructor's own equation. On main: "can't show" (run 48759024212), and WellFounded.fix_eq with it.
+      - name: Prove WellFounded.fixF_eq and fix_eq, and verify
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/fixeq.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- library tests/fixtures/fixeq.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" \
+            'WellFounded.fixF_eq.{1,1}' 'WellFounded.fix_eq.{1,1}' | cut -c1-600 | tee "$RUNNER_TEMP/fixeq.log"
+          if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/fixeq.log"; then exit 1; fi
+          for l in lean-ty-WellFounded.fixF_eq.u1_1 lean-ty-WellFounded.fix_eq.u1_1; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read fixeq.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" fixeq.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
+          rm -f "$out"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).
