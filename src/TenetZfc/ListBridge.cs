@@ -725,7 +725,7 @@ public sealed class ListBridge
         Proof f1 = Use("syl", Hyp(H, H), wf1);
         Proof frn = Imp(H, "frn", [Imp(H, "f1f", [f1])]);
         Thm("lean-list-wrn", "Every word over A is W of an element of the model's List A.", Use("eqssd", frn, ssr));
-        Thm("lean-list-wf1o", "Bridge: W is a bijection from the model's List A onto Word A.",
+        Thm("lean-list-wf1o", "Bridge: W is a bijection from the model's List A onto Word A. Lean's List A is finite sequences built from nil by cons at the front; set.mm's Word A is functions from ( 0 ..^ n ) into A. W reads a list as the word with the same letters in the same order.",
             Use("mpbid", Imp(H, "f1f1orn", [f1]), Imp(H, "f1oeq3", [Imp(H, "lean-list-wrn", [Hyp(H, H)])], s: [("F", W), ("C", L)])));
     }
 
@@ -875,7 +875,7 @@ public sealed class ListBridge
             Proof r = ListInd(H, P, nilP, ConsP, "B");
             Thm("lean-list-len", "List.length through W, by induction over the model's List.", r);
             Thm("lean-list-lenel", "List.length stays in the model's Nat.", Use("simpld", Use("lean-list-len")));
-            Thm("lean-list-flen", "Bridge: F ( List.length B ) = # ( W ( B ) ): List.length is #.", Use("simprd", Use("lean-list-len")));
+            Thm("lean-list-flen", "Bridge: F ( List.length B ) = # ( W ( B ) ): List.length is #. Lean's length is a Nat, so it is read through F; a length is never negative.", Use("simprd", Use("lean-list-len")));
         }
         // Append: W ( List.append l C ) = ( W ( l ) ++ W ( C ) ), carrying List.append l C e. L.
         {

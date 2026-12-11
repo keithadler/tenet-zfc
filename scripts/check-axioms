@@ -11,6 +11,10 @@
 #
 # --axioms-only: check only the axioms, for the labels after it (lean-wit-tw states that lean.-wit is a lowered tower,
 # so it names one; it is not a hypothesis).
+#
+# After the labels it prints a summary: of the theorems that passed, how many rest on each of ZF's set-theory axioms
+# and on choice (ax-ac, ax-ac2, ax-cc, ax-dc). This is a measurement, not a check: it says how far below ZFC the
+# outputs sit as proved, through set.mm's own lemmas, which may use an axiom the mathematics does not need.
 set -eu
 mm="$1"; file="$2"; shift 2
 only=""
@@ -22,6 +26,7 @@ cd "$dir"
 # complex-number axioms, which set.mm proves from its construction of the reals and restates as axioms.
 zfc='ax-(mp|gen|[0-9]+|ext|rep|sep|nul|pow|pr|un|reg|inf|inf2|ac|ac2|cc|dc|resscn|1cn|icn|addcl|addrcl|mulcl|mulrcl|mulcom|addass|mulass|distr|i2m1|1ne0|1rid|rnegex|rrecex|cnre|cnex|pre-lttri|pre-lttrn|pre-ltadd|pre-mulgt0|pre-sup|addf|mulf)'
 status=0
+passed=0; used=""
 for label in "$@"; do
   out=$("$mm" "read $name" "show statement $label" "show trace_back $label /axioms" "exit")
   if echo "$out" | grep -q '?Error\|?There is no statement'; then
@@ -46,10 +51,20 @@ for label in "$@"; do
   if [ -z "$only" ] && echo "$stmt" | grep -Eq '(^| )(lean\.-tower|lean\.-wtower|Univ|WUni|U)( |$)'; then
     echo "check-axioms: $label still has a universe hypothesis: $stmt"; status=1; continue
   fi
+  passed=$((passed + 1)); used="$used $axioms"
   if [ -n "$only" ]; then
     echo "check-axioms: $label uses no ax-groth (axioms: $axioms)"
   else
     echo "check-axioms: $label is plain ZFC (axioms: $axioms)"
   fi
 done
+if [ "$passed" -gt 0 ]; then
+  line="check-axioms: summary: of $passed checked,"
+  for a in ax-ext ax-sep ax-nul ax-pr ax-un ax-pow ax-inf2 ax-reg ax-rep; do
+    n=$(echo "$used" | tr ' ' '\n' | grep -c "^$a\$" || true)
+    line="$line $a $n,"
+  done
+  n=$(echo "$used" | tr ' ' '\n' | grep -Ec '^ax-(ac|ac2|cc|dc)$' || true)
+  echo "$line choice (ax-ac, ax-ac2, ax-cc, ax-dc) $n"
+fi
 exit $status

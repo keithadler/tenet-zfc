@@ -379,7 +379,7 @@ public sealed partial class NatBridge
         // In the order bridge's hypotheses: ( U e. D /\ ( A e. N /\ B e. N ) ).
         string h0 = $"( U e. {D} /\\ ( A e. {Nat} /\\ B e. {Nat} ) )";
         Proof ctx = Use("jca", Use("jca", Hyp(h0, $"U e. {D}"), Hyp(h0, $"A e. {Nat}")), Hyp(h0, $"B e. {Nat}"));
-        Thm("lean-nat-dvd", "Bridge: Lean's ∣ on the model's Nat is set.mm's || through F (Nat.instDvd's ∃ c, b = a * c, then lean-dvds-nn0).",
+        Thm("lean-nat-dvd", "Bridge: Lean's ∣ on Nat is set.mm's || through F. Lean's a ∣ b says b = a * c for some natural c, so 0 divides 0 and nothing else. set.mm's || is defined on ZZ with an integer witness; on NN0 a natural witness is enough (Nat.instDvd's ∃ c, b = a * c, then lean-dvds-nn0).",
             Use("syl", ctx, both));
     }
 

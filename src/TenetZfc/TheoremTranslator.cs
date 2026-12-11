@@ -948,22 +948,22 @@ public sealed partial class Model
         {
             // A proof field (Subtype.property): the lemma states the projection ( 1st ` ( 2nd ` x ) ) is in its
             // proposition, the translation of a proof is (/). A member of a proposition is (/) (lean-pf0), so (/) is in it.
+            // When the translator can't show the type is a proposition, the lemma's statement stands as it was.
             EnsurePf0();
-            Proof isProp;
+            Proof? isProp;
             try
             {
                 isProp = UnivMem(c, ty, "2o");
             }
             catch (Refused)
             {
-                if (PropAtField(c, ind, (int)p.Idx, args, ty) is not Proof alt)
-                {
-                    throw;
-                }
-                isProp = alt;
+                isProp = PropAtField(c, ind, p.Idx, args, ty);
             }
-            Proof is0 = _d.Syl(_d.Jca(isProp, r), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
-            r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", "(/)"), ("B", f), ("C", ty)), _d.Symm(is0), r);
+            if (isProp is Proof ip)
+            {
+                Proof is0 = _d.Syl(_d.Jca(ip, r), pr.Apply("lean-pf0", S(("A", ty), ("B", f))));
+                r = pr.Apply("eqeltrd", S(("ph", c.Ph), ("A", "(/)"), ("B", f), ("C", ty)), _d.Symm(is0), r);
+            }
         }
         return new Typed(r, ty, InferIn(c, p));
     }
@@ -2523,13 +2523,8 @@ public sealed partial class Model
         {
             return _d.Symm(sb);
         }
-        if (Debugging && _convRefCount++ < 4000)
-        {
-            Console.Error.WriteLine($"CONVREF {a.GetType().Name} vs {b.GetType().Name}: {ta}\n   =?= {tb}");
-        }
         throw new Refused($"can't show {ta} = {tb}");
     }
-    private int _convRefCount;
 
     /// <summary>Two Π-types: their domains, then their bodies under the binder (ixpeq2dva, or ralbidva for propositions).</summary>
     private Proof? ConvPi(PCtx c, Binder a, Binder b)

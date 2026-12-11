@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         t: ["Nat.gcd_le_left", "List.getElem_cons_drop", "List.map_inj_left._simp_1"]
-        ref: [main]
+        ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
         with:
