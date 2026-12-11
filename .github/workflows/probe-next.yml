@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["ByteArray.toList_empty", "Char.val_ofOrdinal", "BitVec.ofNatLT_uInt32ToNat", "UInt8.toUInt64._proof_2"]
+        t: ["UInt8.toUInt64._proof_2", "UInt16.toUInt32._proof_1", "UInt16.instLawfulHasSize_1", "UInt8.toUInt64_le", "UInt16.ofNatLT_toNat", "Nat.digitChar_eq_three", "USize.toFin.ofNat", "UInt16.toUInt64_lt", "Char.val_ofOrdinal", "UInt32.toFin_ofNatTruncate_of_le"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
