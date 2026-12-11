@@ -120,6 +120,19 @@ public sealed partial class Model
         {
             throw new Refused($"iota for the indexed type {ind.Name} isn't supported yet");
         }
+        if (ind.NumIndices > 0 && Rhs(pm) == "(/)")
+        {
+            // The major premise is a proof (Acc.intro x h), translated as (/), where the rule (LeastIota) states the
+            // constructor's application. That application is (/) by the constructor's equation, so the two are equal.
+            Define(ind.Name);
+            var ctexts = margs.Select(a => TrIn(c, a)).ToList();
+            List<Expr> cdoms = PiDomains(cci.Type, margs);
+            (Proof eqV, _, _) = Unfold(c.Ph, Token(ck.Name)!, ctexts, (i, dom) => Check(c, margs[i], cdoms[i], dom));
+            if (Rhs(eqV) == "(/)")
+            {
+                pm = _d.Trans(pm, _d.Symm(eqV));
+            }
+        }
         Proof e1 = ArgCong(c, head, args, mi, pm);
         var fields = margs.Skip(np).ToList();
         var largs = new List<(string, Expr, Expr)>();
