@@ -2516,12 +2516,12 @@ public sealed partial class Model
         // A literal against a constructor: the literal as Nat.zero or Nat.succ.
         if (a is NatLit la && b is not NatLit)
         {
-            (Expr ca, Proof pla) = LitToCtor(c, la.Value);
+            (Expr ca, Proof pla) = LitToCtor(c, la.Value, allowBig: Ops.Spine(b, out _) is Const { Name: var na } && $"{na}" == "Nat.succ");
             return _d.Trans(pla, Conv(c, ca, b));
         }
         if (b is NatLit lb && a is not NatLit)
         {
-            (Expr cb, Proof plb) = LitToCtor(c, lb.Value);
+            (Expr cb, Proof plb) = LitToCtor(c, lb.Value, allowBig: Ops.Spine(a, out _) is Const { Name: var nb } && $"{nb}" == "Nat.succ");
             return _d.Trans(Conv(c, a, cb), _d.Symm(plb));
         }
         // A string literal against anything else: the literal as String.ofList of its characters.
