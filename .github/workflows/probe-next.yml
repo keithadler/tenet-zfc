@@ -64,7 +64,7 @@ jobs:
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
       - name: Pack the debug log
         if: always()
-        run: grep -a -v "^\[debug\] arith-unfold" err.txt | head -c 400000000 | gzip > err.gz; ls -l err.gz
+        run: grep -a -v "^\[debug\] arith-unfold" "$RUNNER_TEMP/mm/err.txt" | head -c 400000000 | gzip > err.gz; ls -l err.gz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
