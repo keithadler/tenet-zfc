@@ -51,6 +51,15 @@ public sealed partial class TheoremTranslator
         bridge.NatMulRules(this);
         bridge.NatPowRules(this);
         bridge.LiteralRules();
+        if (new[] { "Nat.ble", "Bool.true", "Bool.false" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+        {
+            // Comparisons too, when the export has Nat.ble: decide ( a < b ) on literals.
+            foreach (string c in new[] { "Bool", "Bool.true", "Bool.false", "Nat.ble" })
+            {
+                _model.Define(((Const)Const0(c)).Name);
+            }
+            bridge.NatBleRules(this);
+        }
     }
 
     /// <summary>The declarations and lemmas written so far, in order.</summary>

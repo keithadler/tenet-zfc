@@ -159,6 +159,9 @@ public sealed class DecimalArith(Prover pr, Database db)
         return _done[('+', a, b)] = r;
     }
 
+    /// <summary>|- ( ( ⟦a⟧ + ⟦b⟧ ) + 1 ) = ⟦a + b + 1⟧.</summary>
+    public Proof AddPlusOne(BigInteger a, BigInteger b) => Trans(Left(Add(a, b), "+", "1"), Add(a + b, 1));
+
     /// <summary>|- ( ⟦a⟧ x. ⟦b⟧ ) = ⟦a b⟧.</summary>
     public Proof Mul(BigInteger a, BigInteger b)
     {
