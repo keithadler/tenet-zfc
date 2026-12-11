@@ -209,6 +209,32 @@ The first row is the next fix, and most of it is not reflection: a proposition i
 
 Every chunk passes all three checkers and every plain theorem passes `check-axioms`. Of the 140 left: 88 stop at a dependent product or a map into a family (`X_ z e. x ( y ` z )`, reflection's case 2), 35 at a parameter-free type not shown to be in the weak universe around `(/)` (`lean.Int` and the types built on it), 7 at other unions, 3 at conversions, 3 at quotients, 3 over the budget or crashed, 1 at a union whose variable is in the hypotheses. The second is case 2 of [where reflection is needed](#where-reflection-is-needed). The lowered run has far fewer timeouts (57 against 510), but that is not a speed-up: of the 510 theorems over the budget in the tower, 477 are refused lowered, 345 of them at one of the lowered-only obstacles above, before the budget runs out.
 
+**The sample of 10 December (measured).** The same 1-in-10 sample, lowered, on `main` at `6701db3` (run 48645180070; library run 48593216844, 4,066 lemmas; 600 s a theorem, 32 theorems a chunk):
+
+| | Lowered, 30 November (#75) | Lowered, 10 December |
+|---|---|---|
+| theorems sampled | (see above) | 4,559 |
+| proved, all three checkers | 1,022 | 1,574 |
+| plain ZFC (discharged, checked, `check-axioms`) | 1,022 (23.0%) | **1,574 (34.5%)** |
+| refused | | 2,863 |
+| stopped for memory | | 112 |
+| error | | 10 |
+
+All 143 chunks pass all three checkers, and all 1,574 pass `check-axioms`. The tower sample of 9 December proved 1,579 of the same 4,559 (34.6%), with a 120 s budget and on an older commit, so the two are not a like-for-like pair; a tower sample on the current `main` is the comparison still owed.
+
+What stops the 2,863, by the reason given:
+
+| Reason | Theorems |
+|---|---|
+| "no bound yet for the union body": a dependent product over a type family that is a variable ([reflection's case 2](#where-reflection-is-needed)) | 1,879 |
+| a conversion ("can't show") | 333 |
+| quotients and choice in the lowered tower, not built | 235 |
+| a membership not shown | 118 |
+| other unions with no bound (106 on `String`, 55 on `Nat`, and smaller groups) | about 200 |
+| a definition too large for mmj2's definition check | 36 |
+
+The first row is one cause. 1,166 of its theorems carry the same message, from typing `WellFounded.Nat.fix.go` (run 48721518133): its motive is a variable family `y`, and the product `X_ p e. A ( ( y ` p ) ^m … )` is not in a level for an arbitrary `y`. A weak universe is not closed under that, so the generic lemma is false there as stated and only its instances hold. The same happens at `funext` and at a matcher's motive (`List.get.match_1`). Everything on `Nat.gcd`, and so `Int` division, goes through `WellFounded.Nat.fix`. The route: a lemma with a family variable carries the closure as a hypothesis, discharged at each use where the family is concrete (for `Nat.gcd` the motive is the constant `Nat`); a theorem whose own statement quantifies over a family keeps it until the per-theorem reflection witness is built. Not built.
+
 ### Checking for `ax-groth`
 
 `scripts/check-axioms <metamath> <out.mm> <label>…` runs metamath-exe's `show trace_back <label> /axioms`, which lists every axiom a theorem rests on through every theorem it uses, so a use of `ax-groth` anywhere below (through `grothtsk`, `inaex`, …) shows as `ax-groth`. It fails if `ax-groth` is listed, or if the statement still mentions `U`, `lean.-tower`, `lean.-wtower`, `Univ` or `WUni`. CI runs it on `lean-zfc-Nat.add_zero`, and with `--axioms-only` on `lean-wit-tw` (which names the tower by design). It also checks the check: it must fail on `lean-nn0-Nat.add_zero` (the restatement before the discharge, which has the hypothesis) and on `set.mm`'s `inaex` (proved from `ax-groth`). For `lean-zfc-Nat.add_zero` the list is
