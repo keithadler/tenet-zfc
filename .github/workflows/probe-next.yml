@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Std.IterM.DefaultConsumers.forIn'_eq_match_step", "Std.Slice.length_toList_eq_size"]
+        t: ["Std.IterM.DefaultConsumers.forIn'_eq_match_step"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
@@ -62,3 +62,11 @@ jobs:
           echo "--- cant shortest"; grep -a "^CANT" err.txt | sort -u | sort -n -k2 | head -8 | sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g'; echo "--- cant order"; grep -a "^CANT" err.txt | cut -c1-12 | head -30 | tr '\n' ' '; echo
           echo "--- inner"; grep -a "StructExpand\|StructEta\|ConvLam\|^REFUSED" err.txt | grep -av "no hypothesis\|no renaming rule\|alpha-equivalent\|not a level\|UnivMem:179 < Erase" | cut -c1-600 | sort | uniq -c | sort -rn | head -14; echo "--- conv"; grep -a -A1 "CONVREF" err.txt | cut -c1-1500 | head -12; echo "--- lam other"; grep -a "ConvLam: " err.txt | grep -av "ConvLam: can't show" | cut -c1-900 | sort | uniq -c | sort -rn | head -8; echo "--- hyp stack"; grep -a "^REFUSED no hypothesis (/)" err.txt | sed 's/.* @ / @ /' | sort | uniq -c | head -6; grep -a "ProofHyp" err.txt | sort -u | cut -c1-500 | head -4; echo "--- shortest lam"; grep -a "ConvLam: " err.txt | sort -u | awk '{print length($0) "\t" $0}' | sort -n | head -5; echo "--- convref count"; grep -ac "^CONVREF" err.txt; echo "--- shortest conv"; awk '/^CONVREF/{a=$0; getline b; print length(a)+length(b) "\t" a " " b}' err.txt | sort -n -u | cut -c1-300 | head -6; echo "--- last conv"; awk '/^CONVREF/{a=$0; getline b; print a " " b}' err.txt | tail -6 | cut -c1-1200
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
+      - name: Pack the debug log
+        if: always()
+        run: grep -a -v "^\[debug\] arith-unfold" err.txt | head -c 400000000 | gzip > err.gz; ls -l err.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: err-${{ strategy.job-index }}
+          path: err.gz
