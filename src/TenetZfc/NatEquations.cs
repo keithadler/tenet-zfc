@@ -244,4 +244,128 @@ public sealed partial class Model
         }
         return _d.Syl(hyps, pr.Apply(label, sub));
     }
+
+    // ---- literal arithmetic in one step ------------------------------------------------------------------------
+
+    /// <summary>Builds the Nat bridge up to lean-nat-litadd, -litmul and -litpow in this run (set by the theorem translator).</summary>
+    internal Action? NatBridgeBuilder { get; set; }
+
+    private bool _natBridgeBuilding, _natBridgeFailed;
+    private DecimalArith? _arith;
+
+    /// <summary>For the bridge built inside this run: its theorems are written as this run's lemmas.</summary>
+    internal void EmitBridgeLemma(string label, string comment, Proof p) => EmitLemma(label, comment, p);
+
+    /// <summary>Whether lean-nat-litadd, -litmul and -litpow are there: from a library, or built now, once.</summary>
+    private bool EnsureNatBridge()
+    {
+        if (pr.Database.Statements.ContainsKey("lean-nat-litpow"))
+        {
+            return true;
+        }
+        if (_natBridgeBuilding || _natBridgeFailed || NatBridgeBuilder is null)
+        {
+            return false;
+        }
+        _natBridgeBuilding = true;
+        try
+        {
+            NatBridgeBuilder();
+            return pr.Database.Statements.ContainsKey("lean-nat-litpow");
+        }
+        catch (Refused e)
+        {
+            Debug($"NatLitStep: no bridge: {e.Message}");
+            _natBridgeFailed = true;
+            return false;
+        }
+        finally
+        {
+            _natBridgeBuilding = false;
+        }
+    }
+
+    /// <summary>A Nat literal, as itself or as OfNat.ofNat Nat n inst; null for anything else (nothing is reduced to find out).</summary>
+    private static bool LooksLiteral(Expr x) =>
+        x is NatLit || (Ops.Spine(x, out List<Expr> a) is Const k && BaseName(k.Name) == "OfNat.ofNat" && a.Count == 3 && a[1] is NatLit);
+
+    /// <summary>
+    /// Nat.add, Nat.mul or Nat.pow at two literals, in one step: ( ph -> ⟦f a b⟧ = ⟦c⟧ ) for the literal c the kernel
+    /// computes, by lean-nat-litadd, -litmul or -litpow (NatBridge.LiteralRules) and set.mm's decimal arithmetic
+    /// (DecimalArith). Only past 10, where unfolding one successor at a time stops being possible (UInt8.size = 2 ^ 8,
+    /// 2 ^ 32, 2 ^ 64); small sums and products keep the recursion equations. Null when it doesn't apply.
+    /// </summary>
+    private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
+    {
+        string f = BaseName(k.Name);
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
+            || !LooksLiteral(args[0]) || !LooksLiteral(args[1]))
+        {
+            return null;
+        }
+        try
+        {
+            var shaped = new List<Expr>(args);
+            Proof cur = _d.Refl(c.Ph, TrIn(c, t.MkApp(k, args)));
+            var v = new System.Numerics.BigInteger[2];
+            for (int i = 0; i < 2; i++)
+            {
+                Expr w = shaped[i];
+                if (w is not NatLit)
+                {
+                    (w, Proof pw) = WhnfFull(c, shaped[i]);
+                    if (w is not NatLit)
+                    {
+                        return null;
+                    }
+                    cur = _d.Trans(cur, ArgCong(c, k, shaped, i, pw));
+                    shaped[i] = w;
+                }
+                v[i] = ((NatLit)w).Value;
+            }
+            if (f == "Nat.pow" && (v[1] > 4096 || (v[0] > 1 && (double)v[1] * System.Numerics.BigInteger.Log10(v[0]) > 400)))
+            {
+                return null;   // a number of more than 400 digits
+            }
+            System.Numerics.BigInteger r = f switch
+            {
+                "Nat.add" => v[0] + v[1],
+                "Nat.mul" => v[0] * v[1],
+                _ => System.Numerics.BigInteger.Pow(v[0], (int)v[1]),
+            };
+            if (v[0] <= 10 && v[1] <= 10 && r <= 10)
+            {
+                return null;
+            }
+            if (!EnsureNatBridge())
+            {
+                return null;
+            }
+            _arith ??= new DecimalArith(pr, pr.Database);
+            (string label, string op, Proof fact) = f switch
+            {
+                "Nat.add" => ("lean-nat-litadd", "+", _arith.Add(v[0], v[1])),
+                "Nat.mul" => ("lean-nat-litmul", "x.", _arith.Mul(v[0], v[1])),
+                _ => ("lean-nat-litpow", "^", _arith.Pow(v[0], (int)v[1])),
+            };
+            string A = DecimalArith.Numeral(v[0]), B = DecimalArith.Numeral(v[1]), C = DecimalArith.Numeral(r);
+            Proof ab = pr.Apply("pm3.2i", S(("ph", $"{A} e. NN0"), ("ps", $"{B} e. NN0")), _arith.Nn0(v[0]), _arith.Nn0(v[1]));
+            Proof cf = pr.Apply("pm3.2i", S(("ph", $"{C} e. NN0"), ("ps", $"( {A} {op} {B} ) = {C}")), _arith.Nn0(r), fact);
+            Proof hu = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
+            Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, ab)), _d.Lift(c.Ph, cf));
+            Proof step = _d.Syl(hyps, pr.Apply(label, S(("U", "U"), ("A", A), ("B", B), ("C", C))));
+            Expr next = t.Nat(r);
+            if (Lhs(step) != Rhs(cur))
+            {
+                step = _d.Trans(AlphaTo(c, Rhs(cur), Lhs(step)), step);
+            }
+            Debug($"NatLitStep {f} {v[0]} {v[1]} = {r}");
+            return (next, Reconcile(c, _d.Trans(cur, step), next));
+        }
+        catch (Refused e)
+        {
+            Debug($"NatLitStep {f}: {e.Message}");
+            return null;
+        }
+    }
 }

@@ -54,8 +54,14 @@ public sealed partial class NatBridge
     /// <summary>Whether the tower is lowered (docs/milestone4.md): restated theorems then also come out in plain ZFC.</summary>
     private readonly bool _lowered;
 
-    public NatBridge(Prover pr, bool tower = true, bool lowered = false)
+    /// <summary>Where a theorem goes when the bridge is built inside a translator's run instead of as a file of its own.</summary>
+    private readonly Action<string, string, Proof>? _sink;
+
+    /// <param name="sink">When given, each theorem is handed to it (the translator's lemma writer, which also teaches it
+    /// to the prover) instead of being recorded here.</param>
+    public NatBridge(Prover pr, bool tower = true, bool lowered = false, Action<string, string, Proof>? sink = null)
     {
+        _sink = sink;
         _pr = pr;
         _k = new ProofKit(pr);
         D = !tower ? "Univ" : lowered ? Model.LoweredTowerToken : Model.TowerToken;
@@ -111,6 +117,7 @@ public sealed partial class NatBridge
                     // Powers too: Lean's ^ on Nat is set.mm's ^, and 2 ^ 8 = 256 by decimal arithmetic.
                     model.Define(((Const)tt.Const0("Nat.pow")).Name);
                     bridge.NatPowRules(tt);
+                    bridge.LiteralRules();
                 }
                 if (env.Find(t.Of("Nat.instDvd")) is not null)
                 {
@@ -255,8 +262,13 @@ public sealed partial class NatBridge
     /// <summary>Record a theorem, teach it to the prover, and return it by label.</summary>
     public void Thm(string label, string comment, Proof p, string[]? extraDistinct = null)
     {
-        string[] distinct = [.. Distinct(p), .. extraDistinct ?? []];
         Progress(label);
+        if (_sink is not null)
+        {
+            _sink(label, comment, p);
+            return;
+        }
+        string[] distinct = [.. Distinct(p), .. extraDistinct ?? []];
         Theorems.Add((label, comment, p.Proves, p.Proof, distinct));
         string text = "${ " + string.Join(' ', distinct.Select(d => $"$d {d} $.")) + $" {label} $p {p.Proves} $= {string.Join(' ', p.Proof)} $. $}}";
         Db.Extend(text);
@@ -266,6 +278,11 @@ public sealed partial class NatBridge
     public void Add(string label, string comment, MmExpr statement, List<string> proof, string[] distinct)
     {
         Progress(label);
+        if (_sink is not null)
+        {
+            _sink(label, comment, (proof, statement));
+            return;
+        }
         Theorems.Add((label, comment, statement, proof, distinct));
         Db.Extend("${ " + string.Join(' ', distinct.Select(d => $"$d {d} $.")) + $" {label} $p {statement} $= {string.Join(' ', proof)} $. $}}");
     }

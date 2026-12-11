@@ -30,6 +30,27 @@ public sealed partial class TheoremTranslator
         pr.Sharing = true;
         _mono = new Monomorph(t, env);
         _model = new Model(t, _mono.Env, pr, tower: true, lowered: lowered);
+        _model.NatBridgeBuilder = () => BuildNatBridge(pr, lowered);
+    }
+
+    /// <summary>
+    /// The Nat bridge inside this run, up to literal arithmetic (NatBridge.LiteralRules): what a conversion needs to
+    /// evaluate Nat.add, Nat.mul and Nat.pow on literals in one step. Its theorems are written as this run's lemmas,
+    /// so a library that has them is cited instead.
+    /// </summary>
+    private void BuildNatBridge(Prover pr, bool lowered)
+    {
+        foreach (string c in new[] { "Nat", "Nat.zero", "Nat.succ", "Nat.add", "Nat.mul", "Nat.pow" })
+        {
+            _model.Define(((Const)Const0(c)).Name);
+        }
+        _model.Class(_t.Nat(2), "U", new Dictionary<ulong, string>());   // declares the literal maps
+        var bridge = new NatBridge(pr, tower: true, lowered: lowered, sink: _model.EmitBridgeLemma);
+        bridge.ProveAll([]);
+        bridge.NatAddRules(this);
+        bridge.NatMulRules(this);
+        bridge.NatPowRules(this);
+        bridge.LiteralRules();
     }
 
     /// <summary>The declarations and lemmas written so far, in order.</summary>
@@ -2771,6 +2792,8 @@ public sealed partial class Model
                 return ProjStep(c, pj, args);
             case Const k when args.Count >= 6 && BaseName(k.Name) == "Quot.lift" && env.Find(k.Name) is { Kind: ConstKind.Quot }:
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
+            case Const lk when NatLitStep(c, lk, args) is { } byLiteral:
+                return byLiteral;    // NatEquations.cs: arithmetic on literals in one step, through the Nat bridge
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
             case Const when NatNeutral && !_natNeutralOff && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
