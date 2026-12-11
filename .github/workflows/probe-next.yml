@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Std.IterM.DefaultConsumers.forIn'_eq_match_step"]
+        t: ["WellFounded.fixF_eq", "WellFounded.fix_eq"]
         ref: [probe/next-univ]
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           gh run download 48711741401 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
           t="$T"
           echo "=== $t"
-          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 2400 $tz library "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t.{1,1}" --library init-library.mm > out.txt 2> err.txt || true
           sed 's/( lean\.\([A-Za-z0-9_.{},-]*\) ` U )/\1/g' out.txt | cut -c1-5000
           cut -c1-200 out.txt; grep -a "^wall" err.txt
           grep -a "was refused" err.txt | cut -c1-200 | head -4
