@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["UInt16.toUInt64_lt", "UInt16.toUSize_ofNatTruncate_of_lt", "UInt32.toUSize_toUInt8", "UInt16.toUSize_toUInt8", "UInt8.toUSize_ofNat'", "UInt16.toUSize_ofFin", "UInt16.ofNatLT_uSizeToNat", "USize.toUInt64_or", "UInt32.toUSize_shiftLeft", "Nat.digitChar_eq_three"]
+        t: ["String.Slice.Pos.str_le_endExclusive", "BitVec.getElem_shiftLeft._proof_2", "Array.eraseP_eq_self_iff._simp_1", "List.flatMap_wfParam", "Nat.add_eq_min_iff", "Int.mul_shiftLeft", "Vector.append_assoc._proof_2", "Std.instStreamIterOfProductiveOfIteratorAccessId._proof_1", "Lean.Data.AC.evalList.eq_def", "Int8.maxValue_le_iff"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,13 +46,15 @@ jobs:
           curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
           git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
-          gh run download 48711741401 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
+          gh run download 48817994250 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 300 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
           cut -c1-1500 out.txt; grep -a "^wall" err.txt
           echo "--- bridge"; grep -a "^bridge: " err.txt | sed -n '1p;$p'; grep -a -c "^bridge: " err.txt
           echo "--- litstep"; grep -a "NatLitStep" err.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-300
+          echo "--- biggest lemmas"; grep -a "^\[debug\] lemma .*: [0-9]* steps" err.txt | sed 's/^\[debug\] lemma //' | awk '{print $(NF-1), $1}' | sort -rn | head -12
+          echo "--- lemma count"; grep -a -c "^\[debug\] lemma " err.txt; echo "--- last lemma"; grep -a "^\[debug\] lemma \|^\[debug\] typing " err.txt | tail -3 | cut -c1-200
           echo "--- errors"; grep -a "Unhandled\|Exception\|needs .* given\|was refused" err.txt | cut -c1-700 | head -8
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-140 | head -8
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
