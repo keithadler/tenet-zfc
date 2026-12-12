@@ -106,6 +106,12 @@ public sealed partial class NatBridge
                 // Multiplication too, when the export has it (tasks2.md, task 4).
                 model.Define(((Const)tt.Const0("Nat.mul")).Name);
                 bridge.NatMulRules(tt);
+                if (env.Find(t.Of("Nat.pow")) is not null)
+                {
+                    // Powers too: Lean's ^ on Nat is set.mm's ^, and 2 ^ 8 = 256 by decimal arithmetic.
+                    model.Define(((Const)tt.Const0("Nat.pow")).Name);
+                    bridge.NatPowRules(tt);
+                }
                 if (env.Find(t.Of("Nat.instDvd")) is not null)
                 {
                     // Divisibility (tasks2.md, task D item 3): Lean's ∣ is set.mm's ||.
