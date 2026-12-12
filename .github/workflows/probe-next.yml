@@ -6,13 +6,50 @@ permissions:
   contents: read
   actions: read
 jobs:
+  lib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | grep -a 'error\|Error' | sort -u | head -20
+      - name: Extend the library with Nat.one_and_eq_mod_two
+        env:
+          TENET_DEBUG: '1'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q 0562d84c5bad6e94f6c330754d61e51324fc905e
+          (cd "$RUNNER_TEMP/leanout" && lake build leanout 2>&1 | tail -1)
+          (cd "$RUNNER_TEMP/leanout" && .lake/build/bin/leanout Init -o "$RUNNER_TEMP/cone.ndjson" -- Nat.one_and_eq_mod_two)
+          mkdir -p "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
+          tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          gh run download 48817994250 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 1500 $tz library "$RUNNER_TEMP/cone.ndjson" set.mm part.mm Nat.one_and_eq_mod_two --library init-library.mm --budget 1400 > out.txt 2> err.txt || true
+          cut -c1-600 out.txt; grep -a "^wall" err.txt; grep -a "Unhandled\|Exception" err.txt | head -3 | cut -c1-400
+          grep -a "^\[debug\] lemma .*: [0-9]* steps" err.txt | sed 's/^\[debug\] lemma //' | awk '{print $(NF-1), $1}' | sort -rn | head -6
+          ls -l part.mm
+          grep -v -E '^\$\[ [^ ]* \$\]$' part.mm >> init-library.mm
+          grep -a -o "^ *lean-[a-z]*-Nat.one_and_eq_mod_two \$p" init-library.mm | head -2
+          gzip -1 -c init-library.mm > "$RUNNER_TEMP/init-library.mm.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-library
+          path: ${{ runner.temp }}/init-library.mm.gz
   probe:
+    needs: lib
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        t: ["UInt16.toUInt64_lt", "UInt16.toUSize_ofFin", "Int.mul_shiftLeft", "BitVec.getElem_shiftLeft._proof_2", "Nat.add_eq_min_iff", "Int8.maxValue_le_iff", "Nat.div_add_mod", "Lean.Data.AC.evalList.eq_def"]
+        t: ["UInt16.toUSize_ofFin", "Int.mul_shiftLeft", "BitVec.getElem_shiftLeft._proof_2", "Nat.add_eq_min_iff", "Int8.maxValue_le_iff", "Lean.Data.AC.evalList.eq_def", "String.Slice.Pos.str_le_endExclusive", "Vector.append_assoc._proof_2"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -29,7 +66,7 @@ jobs:
           git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
           git -C "$RUNNER_TEMP/leanout" checkout -q 0562d84c5bad6e94f6c330754d61e51324fc905e
           (cd "$RUNNER_TEMP/leanout" && lake build leanout 2>&1 | tail -1)
-          (cd "$RUNNER_TEMP/leanout" && .lake/build/bin/leanout Init -o "$RUNNER_TEMP/cone.ndjson" -- "$T")
+          (cd "$RUNNER_TEMP/leanout" && .lake/build/bin/leanout Init -o "$RUNNER_TEMP/cone.ndjson" -- "$T" Nat.one_and_eq_mod_two)
           ls -l "$RUNNER_TEMP/cone.ndjson"
       - uses: actions/upload-artifact@v4
         with:
@@ -46,7 +83,7 @@ jobs:
           curl -fsSL -o set.mm https://raw.githubusercontent.com/metamath/set.mm/6315535f37e5e58d14ece8c34ddb204926446264/set.mm
           git clone -q https://github.com/metamath/metamath-exe mx && git -C mx checkout -q 580b4bd5ae6f2a0d746398b0033cddccba1b418b && cc -O2 -w -o metamath mx/src/*.c
           tz="dotnet $GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
-          gh run download 48817994250 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n probe-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
           t="$T"
           echo "=== $t"
           /usr/bin/time -f 'wall %es rss %MkB' timeout 400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
@@ -55,7 +92,7 @@ jobs:
           echo "--- litstep"; grep -a "NatLitStep" err.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-300
           echo "--- biggest lemmas"; grep -a "^\[debug\] lemma .*: [0-9]* steps" err.txt | sed 's/^\[debug\] lemma //' | awk '{print $(NF-1), $1}' | sort -rn | head -12
           echo "--- lemma count"; grep -a -c "^\[debug\] lemma " err.txt; echo "--- last lemma"; grep -a "^\[debug\] lemma \|^\[debug\] typing " err.txt | tail -3 | cut -c1-200
-          echo "--- divsteps"; grep -a "NatLitStep Nat.div\|NatLitStep Nat.mod\|^bridge: " err.txt | sort | uniq -c | sort -rn | head -6
+          echo "--- divsteps"; grep -a "NatLitStep Nat.div\|NatLitStep Nat.mod\|NatLitStep Nat.land\|bridge: lean-nat-litland1\|no bridge" err.txt | sort | uniq -c | sort -rn | head -6
           echo "--- errors"; grep -a "Unhandled\|Exception\|needs .* given\|was refused" err.txt | cut -c1-700 | head -8
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-140 | head -8
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
