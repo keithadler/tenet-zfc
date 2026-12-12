@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["Nat.div_add_mod", "Nat.mod_lt", "Nat.mod_add_div", "Nat.one_and_eq_mod_two", "Nat.and_one_is_mod", "Nat.shiftRight_eq_div_pow", "Nat.testBit_to_div_mod", "Nat.div_eq", "Nat.mod_eq", "Nat.testBit"]
+        t: ["UInt16.toUInt64_lt", "UInt16.toUSize_ofFin", "Int.mul_shiftLeft", "BitVec.getElem_shiftLeft._proof_2", "Nat.add_eq_min_iff", "Int8.maxValue_le_iff", "Nat.div_add_mod", "Lean.Data.AC.evalList.eq_def"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -49,12 +49,13 @@ jobs:
           gh run download 48817994250 --repo "$GITHUB_REPOSITORY" -n init-library -D lib && gunzip -c lib/init-library.mm.gz > init-library.mm && echo "library: $(grep -c ' \$p ' init-library.mm) lemmas"
           t="$T"
           echo "=== $t"
-          /usr/bin/time -f 'wall %es rss %MkB' timeout 900 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
+          /usr/bin/time -f 'wall %es rss %MkB' timeout 400 $tz theorem "$RUNNER_TEMP/cone.ndjson" set.mm out.mm "$t" --library init-library.mm > out.txt 2> err.txt || true
           cut -c1-1500 out.txt; grep -a "^wall" err.txt
           echo "--- bridge"; grep -a "^bridge: " err.txt | sed -n '1p;$p'; grep -a -c "^bridge: " err.txt
           echo "--- litstep"; grep -a "NatLitStep" err.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-300
           echo "--- biggest lemmas"; grep -a "^\[debug\] lemma .*: [0-9]* steps" err.txt | sed 's/^\[debug\] lemma //' | awk '{print $(NF-1), $1}' | sort -rn | head -12
           echo "--- lemma count"; grep -a -c "^\[debug\] lemma " err.txt; echo "--- last lemma"; grep -a "^\[debug\] lemma \|^\[debug\] typing " err.txt | tail -3 | cut -c1-200
+          echo "--- divsteps"; grep -a "NatLitStep Nat.div\|NatLitStep Nat.mod\|^bridge: " err.txt | sort | uniq -c | sort -rn | head -6
           echo "--- errors"; grep -a "Unhandled\|Exception\|needs .* given\|was refused" err.txt | cut -c1-700 | head -8
           grep -a "^   at " err.txt | sed "s/ in .*TenetZfc\\// /" | cut -c1-140 | head -8
           if grep -q "lean-thm-$t \$p" out.mm 2>/dev/null; then ./metamath "read out.mm" "verify proof *" "exit" | tail -2; fi
