@@ -2890,7 +2890,7 @@ public sealed partial class Model
         _citeTheorem = cite && pr.Database.Statements.ContainsKey($"lean-ty-{LabelOf(thm.Name)}");
         try
         {
-            return ProveTheorem(thm, choice: false);
+            return ProveTheoremCore(thm, choice: false);
         }
         catch (ChoiceNeeded)
         {
@@ -2898,7 +2898,7 @@ public sealed partial class Model
             // as the output's header says. ZFC proves such a W exists (weth).
             try
             {
-                return ProveTheorem(thm, choice: true);
+                return ProveTheoremCore(thm, choice: true);
             }
             catch (ChoiceNeeded)
             {
@@ -2909,7 +2909,7 @@ public sealed partial class Model
 
     private bool _citeTheorem;
 
-    private (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm, bool choice)
+    private (MmExpr Statement, List<string> Proof) ProveTheoremCore(ConstInfo thm, bool choice)
     {
         _typing.Reduce = LeanWhnf;
         EnsureTowerLemmas();
