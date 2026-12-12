@@ -2843,7 +2843,9 @@ public sealed partial class Model
                 _natNeutralSkips++;
                 return null;
             case Const dk when NatNeutral && !_natNeutralOff && _natEqInProgress.Count == 0 && args.Count == 2
-                && BaseName(dk.Name) is "Nat.div" or "Nat.mod" && args.Any(x => x.HasFVar):
+                && BaseName(dk.Name) is "Nat.div" or "Nat.mod" or "Nat.gcd" && args.Any(x => x.HasFVar):
+                // Nat.gcd likewise ( Nat.gcd |y| ( IntList.gcd w ) against IntList.gcd ( y :: w ), in omega's lemmas: the
+                // list side steps to the same Nat.gcd, where unfolding Nat.gcd first went into WellFounded.fix and failed).
                 // Nat.div and Nat.mod at a variable: defined by well-founded recursion, they don't reduce, and unfolding
                 // them drags Nat.div.go's fuel through every conversion. Left as they are, as a stuck Nat.add is, so
                 // the other side steps first ( x / 2 against 0 >>> ( t + 1 ), Nat.zero_shiftRight); a conversion that
