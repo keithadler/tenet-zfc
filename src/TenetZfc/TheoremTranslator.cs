@@ -39,6 +39,9 @@ public sealed partial class TheoremTranslator
     /// so a library that has them is cited instead.
     /// </summary>
     /// <summary>The constant's typing lemma (lean-ty-…), written if it isn't there yet.</summary>
+    /// <summary>Whether the export has the constant.</summary>
+    public bool Has(string name) => _mono.Env.Find(_t.Of(name)) is not null;
+
     public void EnsureTy(string name) => _model.EnsureTy(((Const)Const0(name)).Name);
 
     private void BuildNatBridge(Prover pr, bool lowered)
@@ -71,6 +74,11 @@ public sealed partial class TheoremTranslator
                 }
                 bridge.NatLeBridge(this, withLt: true);
                 bridge.NatDivBridge(this);
+                if (bridge.HasLandTheorem(this))
+                {
+                    _model.Define(((Const)Const0("Nat.land")).Name);
+                    bridge.NatLandBridge(this);
+                }
             }
             if (_mono.Env.Find(_t.Of("Nat.beq")) is not null)
             {

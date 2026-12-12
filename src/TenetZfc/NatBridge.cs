@@ -146,6 +146,10 @@ public sealed partial class NatBridge
                 {
                     // Division and remainder, from Lean's own Nat.div_add_mod and Nat.mod_lt.
                     bridge.NatDivBridge(tt);
+                    if (bridge.HasLandTheorem(tt))
+                    {
+                        bridge.NatLandBridge(tt);
+                    }
                 }
                 if (env.Find(t.Of("Nat.sub_eq_zero_of_le")) is not null)
                 {
@@ -1302,6 +1306,8 @@ public sealed partial class NatBridge
             (_, "Nat.sub", 2) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[0])), Nf(tt, a[1])),
             (_, "Nat.div" or "Nat.mod", 2) => t.App(t.App(tt.Const0(hn), Nf(tt, a[0])), Nf(tt, a[1])),
             (_, "HDiv.hDiv.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.div"), Nf(tt, a[4])), Nf(tt, a[5])),
+            (_, "Nat.land", 2) => t.App(t.App(tt.Const0("Nat.land"), Nf(tt, a[0])), Nf(tt, a[1])),
+            (_, "HAnd.hAnd.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.land"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "HMod.hMod.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.mod"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "HSub.hSub.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "OfNat.ofNat.{0}", 3) when a[1] is NatLit l && l.Value <= 10 => Lit(l.Value),
@@ -1330,8 +1336,8 @@ public sealed partial class NatBridge
                 string x = _pr.Render(inner.Children[0]);
                 return Imp(ph, "lean-nat-natadd-el", [hu, Use("jca", Mem(ph, x, hu), Mem(ph, arg, hu))]);
             }
-            if (inner.Rule.Label == "cfv" && _pr.Render(inner.Children[1]) is "( lean.Nat.sub ` U )" or "( lean.Nat.div ` U )" or "( lean.Nat.mod ` U )"
-                && $"lean-ty-Nat.{_pr.Render(inner.Children[1])[11..14]}" is string tyLabel && Db.Statements.ContainsKey(tyLabel))
+            if (inner.Rule.Label == "cfv" && _pr.Render(inner.Children[1]) is "( lean.Nat.sub ` U )" or "( lean.Nat.div ` U )" or "( lean.Nat.mod ` U )" or "( lean.Nat.land ` U )"
+                && $"lean-ty-{_pr.Render(inner.Children[1]).Split(' ')[1][5..]}" is string tyLabel && Db.Statements.ContainsKey(tyLabel))
             {
                 // Nat.sub, Nat.div or Nat.mod: a map into ( ( N ^m N ) ^m N ) by its typing lemma, applied twice (elmapi, ffvelcdm).
                 string x = _pr.Render(inner.Children[0]);
