@@ -384,7 +384,7 @@ public sealed partial class Model
     private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
     {
         string f = BaseName(k.Name);
-        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
             )
         {
             return null;
@@ -392,7 +392,10 @@ public sealed partial class Model
         // Both plainly literals; or, for Nat.ble, one a literal past 10 and the other to be reduced (the recursion
         // equations can't take a literal past 10 apart, so nothing is lost by trying).
         System.Numerics.BigInteger? r0 = LitValue(args[0]), r1 = LitValue(args[1]);
-        bool reduce = f == "Nat.ble" && ((r0 is null && r1 > 10) || (r1 is null && r0 > 10));
+        bool reduce = (f is "Nat.ble" or "Nat.beq") && ((r0 is null && r1 > 10) || (r1 is null && r0 > 10));
+        // Or a literal and a bare constant that may reduce to one: 2 ^ System.Platform.numBits, where numBits is
+        // the first field of a structure value and not a literal by definition.
+        reduce |= (r0 is null) != (r1 is null) && args[r0 is null ? 0 : 1] is Const { Levels.Length: 0 };
         if ((r0 is null || r1 is null) && !reduce)
         {
             return null;
@@ -403,7 +406,7 @@ public sealed partial class Model
             Proof?[] argEq = [null, null];
             if (reduce)
             {
-                if (!EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litble-f")
+                if (!EnsureNatBridge() || !pr.Database.Statements.ContainsKey(f == "Nat.beq" ? "lean-nat-litbeq-gt" : "lean-nat-litble-f")
                     || LitOf(c, args[0]) is not var (w0, p0) || LitOf(c, args[1]) is not var (w1, p1))
                 {
                     return null;
@@ -425,7 +428,8 @@ public sealed partial class Model
             {
                 return null;
             }
-            if (!EnsureNatBridge() || (f == "Nat.ble" && !pr.Database.Statements.ContainsKey("lean-nat-litble-f")))
+            if (!EnsureNatBridge() || (f == "Nat.ble" && !pr.Database.Statements.ContainsKey("lean-nat-litble-f"))
+                || (f == "Nat.beq" && !pr.Database.Statements.ContainsKey("lean-nat-litbeq-gt")))
             {
                 return null;
             }
@@ -449,12 +453,27 @@ public sealed partial class Model
                 }
             }
             _arith ??= new DecimalArith(pr, pr.Database);
+            if (f == "Nat.beq" && v0 == v1)
+            {
+                // The same numeral twice: lean-nat-litbeq-t needs no fact from set.mm.
+                Proof hu1 = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
+                Proof same = _d.Syl(_d.Jca(hu1, _d.Lift(c.Ph, _arith.Nn0(v0))), pr.Apply("lean-nat-litbeq-t", S(("U", "U"), ("A", DecimalArith.Numeral(v0)))));
+                if (Lhs(same) != Rhs(cur))
+                {
+                    same = _d.Trans(AlphaTo(c, Rhs(cur), Lhs(same)), same);
+                }
+                Expr tru = t.Const(t.Of("Bool.true"), []);
+                Debug($"NatLitStep {f} {v0} {v1}");
+                return (tru, Reconcile(c, _d.Trans(cur, same), tru));
+            }
             // The lemma, its numerals A, B and C, and set.mm's fact about them.
             (string label, System.Numerics.BigInteger a, System.Numerics.BigInteger b, System.Numerics.BigInteger cc, Proof fact, Expr next) = f switch
             {
                 "Nat.add" => ("lean-nat-litadd", v0, v1, r, _arith.Add(v0, v1), t.Nat(r)),
                 "Nat.mul" => ("lean-nat-litmul", v0, v1, r, _arith.Mul(v0, v1), t.Nat(r)),
                 "Nat.pow" => ("lean-nat-litpow", v0, v1, r, _arith.Pow(v0, (int)v1), t.Nat(r)),
+                "Nat.beq" when v0 < v1 => ("lean-nat-litbeq-lt", v0, v1 - v0 - 1, v1, _arith.AddPlusOne(v0, v1 - v0 - 1), (Expr)t.Const(t.Of("Bool.false"), [])),
+                "Nat.beq" => ("lean-nat-litbeq-gt", v1, v0 - v1 - 1, v0, _arith.AddPlusOne(v1, v0 - v1 - 1), (Expr)t.Const(t.Of("Bool.false"), [])),
                 _ when v0 <= v1 => ("lean-nat-litble-t", v0, v1 - v0, v1, _arith.Add(v0, v1 - v0), (Expr)t.Const(t.Of("Bool.true"), [])),
                 _ => ("lean-nat-litble-f", v1, v0 - v1 - 1, v0, _arith.AddPlusOne(v1, v0 - v1 - 1), (Expr)t.Const(t.Of("Bool.false"), [])),
             };

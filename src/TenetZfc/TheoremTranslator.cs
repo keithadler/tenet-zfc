@@ -59,6 +59,12 @@ public sealed partial class TheoremTranslator
                 _model.Define(((Const)Const0(c)).Name);
             }
             bridge.NatBleRules(this);
+            if (_mono.Env.Find(_t.Of("Nat.beq")) is not null)
+            {
+                // And equality tests: decide ( a = b ) on literals.
+                _model.Define(((Const)Const0("Nat.beq")).Name);
+                bridge.NatBeqRules(this);
+            }
         }
     }
 

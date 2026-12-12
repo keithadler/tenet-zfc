@@ -125,6 +125,11 @@ public sealed partial class NatBridge
                             model.Define(((Const)tt.Const0(c)).Name);
                         }
                         bridge.NatBleRules(tt);
+                        if (env.Find(t.Of("Nat.beq")) is not null)
+                        {
+                            model.Define(((Const)tt.Const0("Nat.beq")).Name);
+                            bridge.NatBeqRules(tt);
+                        }
                     }
                 }
                 if (env.Find(t.Of("Nat.instDvd")) is not null)
