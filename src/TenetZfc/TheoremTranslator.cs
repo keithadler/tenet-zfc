@@ -38,6 +38,9 @@ public sealed partial class TheoremTranslator
     /// evaluate Nat.add, Nat.mul and Nat.pow on literals in one step. Its theorems are written as this run's lemmas,
     /// so a library that has them is cited instead.
     /// </summary>
+    /// <summary>The constant's typing lemma (lean-ty-…), written if it isn't there yet.</summary>
+    public void EnsureTy(string name) => _model.EnsureTy(((Const)Const0(name)).Name);
+
     private void BuildNatBridge(Prover pr, bool lowered)
     {
         foreach (string c in new[] { "Nat", "Nat.zero", "Nat.succ", "Nat.add", "Nat.mul", "Nat.pow" })
@@ -59,6 +62,16 @@ public sealed partial class TheoremTranslator
                 _model.Define(((Const)Const0(c)).Name);
             }
             bridge.NatBleRules(this);
+            if (new[] { "Nat.le.intro", "Nat.sub_add_cancel", "LT.lt", "instLTNat", "Nat.div_add_mod", "Nat.mod_lt" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+            {
+                // Division and remainder, from Lean's own theorems and the order bridge.
+                foreach (string c in new[] { "Nat.div", "Nat.mod" })
+                {
+                    _model.Define(((Const)Const0(c)).Name);
+                }
+                bridge.NatLeBridge(this, withLt: true);
+                bridge.NatDivBridge(this);
+            }
             if (_mono.Env.Find(_t.Of("Nat.beq")) is not null)
             {
                 // And equality tests: decide ( a = b ) on literals.

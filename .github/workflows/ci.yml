@@ -280,6 +280,22 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" litarith.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
           rm -f "$out"
+      # Equality tests of big literals in one step, and a literal against a constant that reduces to one:
+      # UInt16.toUSize_ofFin needs decide ( 2 ^ 64 = 18446744073709551616 ) (Nat.beq, lean-nat-litbeq-t) and
+      # 2 ^ System.Platform.numBits, where numBits reduces to 64 but is not a literal by definition. Refused on main.
+      - name: Prove a theorem through an equality test of big literals, and verify
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/litbeq.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/litbeq.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" \
+            UInt16.toUSize_ofFin | cut -c1-600 | tee "$RUNNER_TEMP/litbeq.log"
+          if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/litbeq.log"; then exit 1; fi
+          for l in lean-thm-UInt16.toUSize_ofFin lean-nat-litbeq-t lean-nat-litbeq-lt lean-nat-litbeq-gt; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read litbeq.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" litbeq.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
+          rm -f "$out"
       # The order bridge (docs/bridges.md): Lean's <= and < on Nat are <_ and <, from Lean's Nat.sub_add_cancel and
       # Nat.le.intro; Nat.le_add_right restated as A <_ ( A + B ), next to the same statement from set.mm's nn0addge1.
       - name: Prove the order bridge, restate Lean's order theorems in NN0, and verify
@@ -605,6 +621,23 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" etaprop.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/etaprop.mm"
           rm -f "$RUNNER_TEMP/mm/setmm/etaprop.mm"
+      # Acc.rec at Acc.intro inside a conversion (WellFounded.fixF_eq: fixF F x (Acc.intro x h) against F x (fun y p =>
+      # fixF F y (h y p)), by rfl). The rule (lean-iota-Acc.intro) states its major premise as Acc.intro's application;
+      # a proof is (/) in the model, so the step had (/) there and the two texts were never joined. They are equal by
+      # the constructor's own equation. On main: "can't show" (run 48759024212), and WellFounded.fix_eq with it.
+      - name: Prove WellFounded.fixF_eq and fix_eq, and verify
+        run: |
+          out="$RUNNER_TEMP/mm/setmm/fixeq.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- library tests/fixtures/fixeq.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$out" \
+            'WellFounded.fixF_eq.{1,1}' 'WellFounded.fix_eq.{1,1}' | cut -c1-600 | tee "$RUNNER_TEMP/fixeq.log"
+          if grep -qE 'refused|failed|Unhandled' "$RUNNER_TEMP/fixeq.log"; then exit 1; fi
+          for l in lean-ty-WellFounded.fixF_eq.u1_1 lean-ty-WellFounded.fix_eq.u1_1; do grep -qE "^ *$l \\\$p" "$out" || { echo "no $l"; exit 1; }; done
+          res=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read fixeq.mm" "verify proof *" "exit")
+          echo "$res" | tail -2
+          if echo "$res" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" fixeq.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$out" --long-proofs-ok
+          rm -f "$out"
       # Computation rules of structures whose fields are propositions with an existential: the witness's bound
       # variable also occurs in a field's hypothesis, so rspcedvd's $d condition failed and the rule was refused (11 in
       # the Init-wide run). Iota now renames it apart (cbvrexvw), as #28 did for theorems (Task B, #54).

@@ -162,6 +162,9 @@ public sealed class DecimalArith(Prover pr, Database db)
     /// <summary>|- ( ( ⟦a⟧ + ⟦b⟧ ) + 1 ) = ⟦a + b + 1⟧.</summary>
     public Proof AddPlusOne(BigInteger a, BigInteger b) => Trans(Left(Add(a, b), "+", "1"), Add(a + b, 1));
 
+    /// <summary>|- ( ( ⟦a⟧ x. ⟦b⟧ ) + ⟦c⟧ ) = ⟦a b + c⟧.</summary>
+    public Proof MulPlus(BigInteger a, BigInteger b, BigInteger c) => Trans(Left(Mul(a, b), "+", Numeral(c)), Add(a * b, c));
+
     /// <summary>|- ( ⟦a⟧ x. ⟦b⟧ ) = ⟦a b⟧.</summary>
     public Proof Mul(BigInteger a, BigInteger b)
     {
