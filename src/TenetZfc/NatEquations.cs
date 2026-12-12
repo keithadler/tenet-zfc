@@ -386,7 +386,7 @@ public sealed partial class Model
     private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
     {
         string f = BaseName(k.Name);
-        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod" or "Nat.land") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
             )
         {
             return null;
@@ -398,6 +398,8 @@ public sealed partial class Model
         // Or a literal and a bare constant that may reduce to one: 2 ^ System.Platform.numBits, where numBits is
         // the first field of a structure value and not a literal by definition.
         reduce |= (r0 is null) != (r1 is null) && args[r0 is null ? 0 : 1] is Const { Levels.Length: 0 };
+        // Or the bit test of a compiled pattern match: 1 &&& ( mask >>> index ).
+        reduce |= f == "Nat.land" && r0 == 1 && r1 is null;
         if ((r0 is null || r1 is null) && !reduce)
         {
             return null;
@@ -426,8 +428,13 @@ public sealed partial class Model
                 "Nat.pow" => System.Numerics.BigInteger.Pow(v0, (int)v1),
                 _ => 0,
             };
-            bool divMod = f is "Nat.div" or "Nat.mod";
-            if (divMod && (v1 == 0 || !EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litmod")))
+            bool land1 = f == "Nat.land";
+            if (land1 && (v0 != 1 || !EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litland1")))
+            {
+                return null;   // only the lowest bit; the rest of Nat.land keeps the old path
+            }
+            bool divMod = f is "Nat.div" or "Nat.mod" || land1;
+            if (!land1 && divMod && (v1 == 0 || !EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litmod")))
             {
                 return null;   // n / 0 and n % 0 keep the old path
             }
@@ -463,13 +470,16 @@ public sealed partial class Model
             if (divMod)
             {
                 // A = B Q + R with R below B, as ( ( B x. Q ) + R ) = A and ( ( R + K ) + 1 ) = B.
-                System.Numerics.BigInteger dq = System.Numerics.BigInteger.DivRem(v0, v1, out System.Numerics.BigInteger dr), dk = v1 - dr - 1;
-                string nA = DecimalArith.Numeral(v0), nB = DecimalArith.Numeral(v1), nQ = DecimalArith.Numeral(dq), nR = DecimalArith.Numeral(dr), nK = DecimalArith.Numeral(dk);
+                System.Numerics.BigInteger dA = land1 ? v1 : v0, dB = land1 ? 2 : v1;
+                System.Numerics.BigInteger dq = System.Numerics.BigInteger.DivRem(dA, dB, out System.Numerics.BigInteger dr), dk = dB - dr - 1;
+                string nA = DecimalArith.Numeral(dA), nB = DecimalArith.Numeral(dB), nQ = DecimalArith.Numeral(dq), nR = DecimalArith.Numeral(dr), nK = DecimalArith.Numeral(dk);
                 Proof Pair(Proof x, Proof y) => pr.Apply("pm3.2i", S(("ph", $"{x.Proves}"[3..]), ("ps", $"{y.Proves}"[3..])), x, y);
-                Proof facts = Pair(Pair(Pair(_arith.Nn0(dq), _arith.Nn0(dr)), _arith.Nn0(dk)), Pair(_arith.MulPlus(v1, dq, dr), _arith.AddPlusOne(dr, dk)));
+                Proof facts = Pair(Pair(Pair(_arith.Nn0(dq), _arith.Nn0(dr)), _arith.Nn0(dk)), Pair(_arith.MulPlus(dB, dq, dr), _arith.AddPlusOne(dr, dk)));
                 Proof hu2 = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
-                Proof hyps2 = _d.Jca(_d.Jca(hu2, _d.Lift(c.Ph, Pair(_arith.Nn0(v0), _arith.Nn0(v1)))), _d.Lift(c.Ph, facts));
-                Proof dstep = _d.Syl(hyps2, pr.Apply(f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod", S(("U", "U"), ("A", nA), ("B", nB), ("Q", nQ), ("R", nR), ("K", nK))));
+                Proof hyps2 = _d.Jca(_d.Jca(hu2, _d.Lift(c.Ph, land1 ? _arith.Nn0(dA) : Pair(_arith.Nn0(v0), _arith.Nn0(v1)))), _d.Lift(c.Ph, facts));
+                Proof dstep = land1
+                    ? _d.Syl(hyps2, pr.Apply("lean-nat-litland1", S(("U", "U"), ("A", nA), ("Q", nQ), ("R", nR), ("K", nK))))
+                    : _d.Syl(hyps2, pr.Apply(f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod", S(("U", "U"), ("A", nA), ("B", nB), ("Q", nQ), ("R", nR), ("K", nK))));
                 if (Lhs(dstep) != Rhs(cur))
                 {
                     dstep = _d.Trans(AlphaTo(c, Rhs(cur), Lhs(dstep)), dstep);

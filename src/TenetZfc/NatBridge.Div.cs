@@ -152,4 +152,71 @@ public sealed partial class NatBridge
                 Use("mpbird", fEq, Imp(h, "lean-nat-eq", [hu, Use("jca", xIn, lm)])));
         }
     }
+
+    private const string ModelLand = "( lean.Nat.land ` U )";
+
+    /// <summary>
+    /// Whether the bit test 1 &amp;&amp;&amp; n can be bridged cheaply: Lean's Nat.one_and_eq_mod_two is in the export and
+    /// already proved (a library has it). Proving it here would unfold Nat.bitwise, which is well-founded recursion:
+    /// 672 s and 15 GB when measured alone, too much to pay in each run.
+    /// </summary>
+    public bool HasLandTheorem(TheoremTranslator tt)
+    {
+        Terms t = tt.Terms;
+        if (!tt.Has("Nat.one_and_eq_mod_two") || !tt.Has("Nat.land"))
+        {
+            return false;
+        }
+        string lp = Model.LabelOf(t.Of("Nat.one_and_eq_mod_two"));
+        return Db.Statements.ContainsKey($"lean-ty-{lp}") || Db.Statements.ContainsKey($"lean-thm-{lp}");
+    }
+
+    /// <summary>
+    /// The lowest bit of a literal in one step: Nat.land at the literals of 1 and A is the literal of A's remainder by 2
+    /// (lean-nat-litland1), from Lean's Nat.one_and_eq_mod_two and lean-nat-litmod. This is the test Lean's compiled
+    /// pattern matches make (Nat.hasNotBit mask index is 1 &amp;&amp;&amp; ( mask >>> index ) ≠ 1), and Nat.land is defined by
+    /// well-founded recursion, so unfolding it instead takes billions of steps.
+    /// </summary>
+    public void NatLandBridge(TheoremTranslator tt)
+    {
+        Terms t = tt.Terms;
+        var ops = new Ops(t);
+        EnsureLeanThm(tt, "Nat.one_and_eq_mod_two");
+        EnsureEq(tt);
+        tt.EnsureTy("Nat.land");
+        Expr natT = tt.Const0("Nat");
+        string hu0 = $"U e. {D}";
+        Expr sty = tt.Type0("Nat.one_and_eq_mod_two");   // ∀ (n : Nat), 1 &&& n = n % 2
+        var (lS, lP) = tt.ProveDefEq([natT], v => { var e = Conclusion(ops, sty, v); return (e[1], Nf(tt, e[1])); });
+        Add("lean-nat-land1-l", "1 &&& n in Lean's notation, unfolded to Nat.land.", lS, lP, Required(lP));
+        var (rS, rP) = tt.ProveDefEq([natT], v => { var e = Conclusion(ops, sty, v); return (e[2], Nf(tt, e[2])); });
+        Add("lean-nat-land1-r", "n % 2 in Lean's notation, unfolded to Nat.mod.", rS, rP, Required(rP));
+        string one = Succ(Zero), two = Succ(one);
+        {
+            string h = $"( {hu0} /\\ A e. {Nat} )";
+            Proof hu = Hyp(h, hu0), ha = Hyp(h, $"A e. {Nat}");
+            Proof ctx = Use("jca", hu, ha);
+            Proof eq = EqHolds(h, Imp(h, "lean-thm-Nat.one_and_eq_mod_two", [ctx]), Imp(h, "lean-nat-land1-l", [ctx]), Imp(h, "lean-nat-land1-r", [ctx]), hu);
+            Thm("lean-nat-land1", "Lean's 1 &&& n is n % 2 on Nat, as Nat.land and Nat.mod in the model. From Lean's Nat.one_and_eq_mod_two.", eq);
+        }
+        {
+            string f1 = "( ( 2 x. Q ) + R ) = A", f2 = "( ( R + K ) + 1 ) = 2";
+            string h = $"( ( {hu0} /\\ A e. NN0 ) /\\ ( ( ( Q e. NN0 /\\ R e. NN0 ) /\\ K e. NN0 ) /\\ ( {f1} /\\ {f2} ) ) )";
+            Proof hu = Hyp(h, hu0), ha = Hyp(h, "A e. NN0");
+            string la = Lt(Ofn("A"));
+            Proof am = Imp(h, "lean-nat-litnumel", [hu, ha]);
+            Proof n0 = Lift(h, Use("0nn0")), n1 = Lift(h, Use("1nn0")), n2 = Lift(h, Use("2nn0"));
+            // succ zero and succ ( succ zero ) are the literals 1 and 2.
+            Proof z = Imp(h, "lean-nat-litzero", [hu]);                                                    // zero = lit 0
+            Proof s1 = Imp(h, "lean-nat-litsucc", [Use("jca", hu, n0), Use("jca", n1, Lift(h, Use("0p1e1")))], s: [("A", "0"), ("C", "1")]);
+            Proof s2 = Imp(h, "lean-nat-litsucc", [Use("jca", hu, n1), Use("jca", n2, Lift(h, Use("1p1e2")))], s: [("A", "1"), ("C", "2")]);
+            Proof oneEq = Trans(Ce(Succ("Y"), z), s1);                                                     // succ zero = lit 1
+            Proof twoEq = Trans(Ce(Succ("Y"), oneEq), s2);                                                 // succ ( succ zero ) = lit 2
+            Proof land = Imp(h, "lean-nat-land1", [hu, am], s: [("A", la)]);                               // land ( succ zero ) la = mod la ( succ succ zero )
+            Proof facts = Use("jca", Use("jca", Use("jca", Hyp(h, "Q e. NN0"), Hyp(h, "R e. NN0")), Hyp(h, "K e. NN0")), Use("jca", Hyp(h, f1), Hyp(h, f2)));
+            Proof mod = Imp(h, "lean-nat-litmod", [Use("jca", hu, Use("jca", ha, n2)), facts], s: [("B", "2")]);
+            Thm("lean-nat-litland1", "The lowest bit of a literal in one step: when set.mm proves ( ( 2 x. Q ) + R ) = A with R below 2, the model's Nat.land at the literals of 1 and A is the literal of R.",
+                Trans(Symm(Ce(Ga(ModelLand, "Y", la), oneEq)), land, Ce(Ga(ModelMod, la, "Y"), twoEq), mod));
+        }
+    }
 }
