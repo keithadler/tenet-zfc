@@ -176,7 +176,13 @@ public sealed partial class TheoremTranslator
     /// The theorem as |- ( hypotheses -> (/) e. ⟦statement⟧ ), its leading binders opened as hypotheses: U e. lean.-tower,
     /// then A e. ⟦T⟧ for each data binder and (/) e. ⟦P⟧ for each hypothesis. Its universe parameters are set to 0.
     /// </summary>
-    public (MmExpr Statement, List<string> Proof) Prove(Name theorem)
+    public (MmExpr Statement, List<string> Proof) Prove(Name theorem) => Prove(theorem, cite: false);
+
+    /// <summary>
+    /// As <see cref="Prove(Name)"/>; with cite, a theorem whose typing lemma a library already has is applied to its
+    /// hypotheses from that lemma, and its proof term is not gone through again (the bridges' Lean theorems).
+    /// </summary>
+    public (MmExpr Statement, List<string> Proof) Prove(Name theorem, bool cite)
     {
         // A name may give the levels, as define's do: Quot.inductionOn.{1} is Quot.inductionOn at Type.
         var given = System.Text.RegularExpressions.Regex.Match($"{theorem}", @"^(.*)\.\{([0-9]+(?:,[0-9]+)*)\}$");
@@ -198,7 +204,7 @@ public sealed partial class TheoremTranslator
             throw new Model.Refused($"{theorem} has {c.LevelParams.Length} universe parameters, given {levels.Length}");
         }
         Name inst = _mono.Instance(theorem, levels);
-        return _model.ProveTheorem(_mono.Env.Find(inst)!);
+        return _model.ProveTheorem(_mono.Env.Find(inst)!, cite);
     }
 }
 
@@ -2879,8 +2885,9 @@ public sealed partial class Model
     // ---- theorems ----------------------------------------------------------------------------------------------
 
     /// <summary>The theorem's statement with its leading binders opened as hypotheses, and its proof.</summary>
-    public (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm)
+    public (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm, bool cite = false)
     {
+        _citeTheorem = cite && pr.Database.Statements.ContainsKey($"lean-ty-{LabelOf(thm.Name)}");
         try
         {
             return ProveTheorem(thm, choice: false);
@@ -2900,13 +2907,15 @@ public sealed partial class Model
         }
     }
 
+    private bool _citeTheorem;
+
     private (MmExpr Statement, List<string> Proof) ProveTheorem(ConstInfo thm, bool choice)
     {
         _typing.Reduce = LeanWhnf;
         EnsureTowerLemmas();
         var hyps = choice ? new List<string> { UHyp, WSubHyp, WWeHyp } : new List<string> { UHyp };
         var c = new PCtx { Ph = Conj(hyps) };
-        Expr ty = thm.Type, proof = thm.Value!;
+        Expr ty = thm.Type, proof = _citeTheorem ? t.Const(thm.Name, thm.LevelParams.Select(p => t.Param(p)).ToArray()) : thm.Value!;
         int k = 0;
         var pending = new List<(ulong Id, string Hyp)>();
         while (ty is Binder { IsPi: true } b)

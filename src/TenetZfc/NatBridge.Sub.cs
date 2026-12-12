@@ -42,7 +42,7 @@ public sealed partial class NatBridge
         string lp = Model.LabelOf(tt.Terms.Of(name));
         if (!Db.Statements.ContainsKey($"lean-thm-{lp}"))
         {
-            var (ts, tp) = tt.Prove(tt.Terms.Of(name));
+            var (ts, tp) = tt.Prove(tt.Terms.Of(name), cite: true);
             Add($"lean-thm-{lp}", $"The Lean theorem {name}, proved through the model from its proof term.", ts, tp, Required(tp));
         }
     }
