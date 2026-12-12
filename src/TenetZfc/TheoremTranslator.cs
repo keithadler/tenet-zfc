@@ -30,6 +30,36 @@ public sealed partial class TheoremTranslator
         pr.Sharing = true;
         _mono = new Monomorph(t, env);
         _model = new Model(t, _mono.Env, pr, tower: true, lowered: lowered);
+        _model.NatBridgeBuilder = () => BuildNatBridge(pr, lowered);
+    }
+
+    /// <summary>
+    /// The Nat bridge inside this run, up to literal arithmetic (NatBridge.LiteralRules): what a conversion needs to
+    /// evaluate Nat.add, Nat.mul and Nat.pow on literals in one step. Its theorems are written as this run's lemmas,
+    /// so a library that has them is cited instead.
+    /// </summary>
+    private void BuildNatBridge(Prover pr, bool lowered)
+    {
+        foreach (string c in new[] { "Nat", "Nat.zero", "Nat.succ", "Nat.add", "Nat.mul", "Nat.pow" })
+        {
+            _model.Define(((Const)Const0(c)).Name);
+        }
+        _model.Class(_t.Nat(2), "U", new Dictionary<ulong, string>());   // declares the literal maps
+        var bridge = new NatBridge(pr, tower: true, lowered: lowered, sink: _model.EmitBridgeLemma);
+        bridge.ProveAll([]);
+        bridge.NatAddRules(this);
+        bridge.NatMulRules(this);
+        bridge.NatPowRules(this);
+        bridge.LiteralRules();
+        if (new[] { "Nat.ble", "Bool.true", "Bool.false" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+        {
+            // Comparisons too, when the export has Nat.ble: decide ( a < b ) on literals.
+            foreach (string c in new[] { "Bool", "Bool.true", "Bool.false", "Nat.ble" })
+            {
+                _model.Define(((Const)Const0(c)).Name);
+            }
+            bridge.NatBleRules(this);
+        }
     }
 
     /// <summary>The declarations and lemmas written so far, in order.</summary>
@@ -2486,12 +2516,12 @@ public sealed partial class Model
         // A literal against a constructor: the literal as Nat.zero or Nat.succ.
         if (a is NatLit la && b is not NatLit)
         {
-            (Expr ca, Proof pla) = LitToCtor(c, la.Value);
+            (Expr ca, Proof pla) = LitToCtor(c, la.Value, allowBig: Ops.Spine(b, out _) is Const { Name: var na } && $"{na}" == "Nat.succ");
             return _d.Trans(pla, Conv(c, ca, b));
         }
         if (b is NatLit lb && a is not NatLit)
         {
-            (Expr cb, Proof plb) = LitToCtor(c, lb.Value);
+            (Expr cb, Proof plb) = LitToCtor(c, lb.Value, allowBig: Ops.Spine(a, out _) is Const { Name: var nb } && $"{nb}" == "Nat.succ");
             return _d.Trans(Conv(c, a, cb), _d.Symm(plb));
         }
         // A string literal against anything else: the literal as String.ofList of its characters.
@@ -2771,6 +2801,8 @@ public sealed partial class Model
                 return ProjStep(c, pj, args);
             case Const k when args.Count >= 6 && BaseName(k.Name) == "Quot.lift" && env.Find(k.Name) is { Kind: ConstKind.Quot }:
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
+            case Const lk when NatLitStep(c, lk, args) is { } byLiteral:
+                return byLiteral;    // NatEquations.cs: arithmetic on literals in one step, through the Nat bridge
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
             case Const when NatNeutral && !_natNeutralOff && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof

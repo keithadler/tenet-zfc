@@ -220,7 +220,7 @@ Every chunk passes all three checkers and every plain theorem passes `check-axio
 | stopped for memory | | 112 |
 | error | | 10 |
 
-All 143 chunks pass all three checkers, and all 1,574 pass `check-axioms`. The tower sample of 9 December proved 1,579 of the same 4,559 (34.6%), with a 120 s budget and on an older commit, so the two are not a like-for-like pair; a tower sample on the current `main` is the comparison still owed.
+All 143 chunks pass all three checkers, and all 1,574 pass `check-axioms`. The tower sample of 9 December proved 1,579 of the same 4,559 (34.6%), with a 120 s budget and on an older commit, so the two are not a like-for-like pair. The tower sample on `main` at `7168a33` (11 December, run 48722796311, 120 s budget, chunks of 10) proved 1,824 (40.0%); the plain-ZFC sample above ran on `6701db3` with a 600 s budget and chunks of 32, so that pair is closer but still not like for like.
 
 What stops the 2,863, by the reason given:
 
