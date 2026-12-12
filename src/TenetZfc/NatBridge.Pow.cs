@@ -129,4 +129,34 @@ public sealed partial class NatBridge
             Thm("lean-nat-natpow-2exp8", "Cross-check: set.mm's decimal arithmetic proves 2 ^ 8 = 256 for the model's Nat.pow, the size of UInt8.", Use("mpbird", Lift(h, arith.Pow(2, 8)), iff));
         }
     }
+
+    /// <summary>
+    /// Arithmetic on literals in one step, for the translator's conversions (NatLitStep): for numerals A, B and C with
+    /// |- ( A op B ) = C in set.mm, the model's Nat.add, Nat.mul or Nat.pow at the literals of A and B is the literal of
+    /// C. From the op's bridge (F ( a op b ) = F a op F b), F on a literal (lean-nat-flitnum) and F's injectivity
+    /// (lean-nat-eq). Needs NatPowRules first.
+    /// </summary>
+    public void LiteralRules()
+    {
+        foreach ((string name, string op, string token) in new[] { ("add", "+", "lean.Nat.add"), ("mul", "x.", "lean.Nat.mul"), ("pow", "^", "lean.Nat.pow") })
+        {
+            string la = Lt(Ofn("A")), lb = Lt(Ofn("B")), lc = Lt(Ofn("C"));
+            string fact = $"( A {op} B ) = C";
+            string h = $"( ( U e. {D} /\\ ( A e. NN0 /\\ B e. NN0 ) ) /\\ ( C e. NN0 /\\ {fact} ) )";
+            Proof hu = Hyp(h, $"U e. {D}");
+            Proof am = Imp(h, "lean-nat-litnumel", [hu, Hyp(h, "A e. NN0")]);
+            Proof bm = Imp(h, "lean-nat-litnumel", [hu, Hyp(h, "B e. NN0")]);
+            Proof cm = Imp(h, "lean-nat-litnumel", [hu, Hyp(h, "C e. NN0")]);
+            Proof both = Use("jca", am, bm);
+            Proof xm = Imp(h, $"lean-nat-nat{name}-el", [hu, both]);
+            Proof eqb = Imp(h, "lean-nat-eq", [hu, Use("jca", xm, cm)]);
+            Proof fx = Imp(h, $"lean-nat-nat{name}", [hu, both]);
+            Proof fa = Imp(h, "lean-nat-flitnum", [Hyp(h, "A e. NN0")]);
+            Proof fb = Imp(h, "lean-nat-flitnum", [Hyp(h, "B e. NN0")]);
+            Proof fc = Imp(h, "lean-nat-flitnum", [Hyp(h, "C e. NN0")]);
+            Proof val = Trans(fx, Ce($"( Y {op} {Fv(lb)} )", fa), Ce($"( A {op} Y )", fb), Hyp(h, fact), Symm(fc));
+            Thm($"lean-nat-lit{name}", $"Literal arithmetic in one step: when set.mm proves {fact} for numerals, the model's {token[5..]} at the literals of A and B is the literal of C. What Lean's kernel computes with big-number arithmetic, here by set.mm's decimal arithmetic through the bridge F.",
+                Use("mpbird", val, eqb));
+        }
+    }
 }

@@ -441,8 +441,26 @@ public sealed partial class Model
     }
 
     /// <summary>( ph -> ⟦n⟧ = ⟦Nat.zero⟧ ) or ( ph -> ⟦n⟧ = ⟦Nat.succ (n-1)⟧ ).</summary>
-    private (Expr, Proof) LitToCtor(PCtx c, System.Numerics.BigInteger value)
+    private (Expr, Proof) LitToCtor(PCtx c, System.Numerics.BigInteger value, bool allowBig = false)
     {
+        if (value > 10 && allowBig && !lowered && EnsureNatBridge() && pr.Database.Statements.ContainsKey("lean-nat-litsucc"))
+        {
+            // Past 10 the literal is the successor of the one before it by the Nat bridge (lean-nat-litsucc) and
+            // set.mm's decimal arithmetic, not by walking the literal map.
+            _arith ??= new DecimalArith(pr, pr.Database);
+            string A = DecimalArith.Numeral(value - 1), C = DecimalArith.Numeral(value);
+            Proof cf = pr.Apply("pm3.2i", S(("ph", $"{C} e. NN0"), ("ps", $"( {A} + 1 ) = {C}")), _arith.Nn0(value), _arith.Add(value - 1, 1));
+            Proof hu = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
+            Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, _arith.Nn0(value - 1))), _d.Lift(c.Ph, cf));
+            Proof isSucc = _d.Symm(_d.Syl(hyps, pr.Apply("lean-nat-litsucc", S(("U", "U"), ("A", A), ("C", C)))));
+            Expr form = t.App(t.Const(t.Of("Nat.succ"), []), t.Nat(value - 1));
+            string want = TrIn(c, t.Nat(value)), to = TrIn(c, form);
+            if (Lhs(isSucc) != want || Rhs(isSucc) != to)
+            {
+                throw new Refused("the bridge's literal isn't the model's");
+            }
+            return (form, isSucc);
+        }
         int n = value <= 10 ? (int)value : throw new Refused("Nat literals above 10 aren't supported yet");
         Name zero = t.Of("Nat.zero"), succ = t.Of("Nat.succ");
         Define(zero);
