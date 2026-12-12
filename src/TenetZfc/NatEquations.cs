@@ -257,6 +257,8 @@ public sealed partial class Model
     /// <summary>For the bridge built inside this run: its theorems are written as this run's lemmas.</summary>
     internal void EmitBridgeLemma(string label, string comment, Proof p) => EmitLemma(label, comment, p);
 
+    internal void EnsureTy(Name n) => ConstTyLemma(n);
+
     /// <summary>Whether lean-nat-litadd, -litmul and -litpow are there: from a library, or built now, once.</summary>
     private bool EnsureNatBridge()
     {
@@ -384,7 +386,7 @@ public sealed partial class Model
     private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
     {
         string f = BaseName(k.Name);
-        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
             )
         {
             return null;
@@ -424,7 +426,12 @@ public sealed partial class Model
                 "Nat.pow" => System.Numerics.BigInteger.Pow(v0, (int)v1),
                 _ => 0,
             };
-            if (v0 <= 10 && v1 <= 10 && r <= 10)
+            bool divMod = f is "Nat.div" or "Nat.mod";
+            if (divMod && (v1 == 0 || !EnsureNatBridge() || !pr.Database.Statements.ContainsKey("lean-nat-litmod")))
+            {
+                return null;   // n / 0 and n % 0 keep the old path
+            }
+            if (!divMod && v0 <= 10 && v1 <= 10 && r <= 10)
             {
                 return null;
             }
@@ -453,6 +460,24 @@ public sealed partial class Model
                 }
             }
             _arith ??= new DecimalArith(pr, pr.Database);
+            if (divMod)
+            {
+                // A = B Q + R with R below B, as ( ( B x. Q ) + R ) = A and ( ( R + K ) + 1 ) = B.
+                System.Numerics.BigInteger dq = System.Numerics.BigInteger.DivRem(v0, v1, out System.Numerics.BigInteger dr), dk = v1 - dr - 1;
+                string nA = DecimalArith.Numeral(v0), nB = DecimalArith.Numeral(v1), nQ = DecimalArith.Numeral(dq), nR = DecimalArith.Numeral(dr), nK = DecimalArith.Numeral(dk);
+                Proof Pair(Proof x, Proof y) => pr.Apply("pm3.2i", S(("ph", $"{x.Proves}"[3..]), ("ps", $"{y.Proves}"[3..])), x, y);
+                Proof facts = Pair(Pair(Pair(_arith.Nn0(dq), _arith.Nn0(dr)), _arith.Nn0(dk)), Pair(_arith.MulPlus(v1, dq, dr), _arith.AddPlusOne(dr, dk)));
+                Proof hu2 = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
+                Proof hyps2 = _d.Jca(_d.Jca(hu2, _d.Lift(c.Ph, Pair(_arith.Nn0(v0), _arith.Nn0(v1)))), _d.Lift(c.Ph, facts));
+                Proof dstep = _d.Syl(hyps2, pr.Apply(f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod", S(("U", "U"), ("A", nA), ("B", nB), ("Q", nQ), ("R", nR), ("K", nK))));
+                if (Lhs(dstep) != Rhs(cur))
+                {
+                    dstep = _d.Trans(AlphaTo(c, Rhs(cur), Lhs(dstep)), dstep);
+                }
+                Expr dnext = t.Nat(f == "Nat.div" ? dq : dr);
+                Debug($"NatLitStep {f} {v0} {v1}");
+                return (dnext, Reconcile(c, _d.Trans(cur, dstep), dnext));
+            }
             if (f == "Nat.beq" && v0 == v1)
             {
                 // The same numeral twice: lean-nat-litbeq-t needs no fact from set.mm.

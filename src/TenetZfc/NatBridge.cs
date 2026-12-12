@@ -142,6 +142,11 @@ public sealed partial class NatBridge
             {
                 // Order too (tasks2.md, task D item 1), from Lean's own Nat.le.intro and Nat.sub_add_cancel.
                 bridge.NatLeBridge(tt, env.Find(t.Of("LT.lt")) is not null && env.Find(t.Of("instLTNat")) is not null);
+                if (new[] { "LT.lt", "instLTNat", "Nat.div_add_mod", "Nat.mod_lt" }.All(c => env.Find(t.Of(c)) is not null))
+                {
+                    // Division and remainder, from Lean's own Nat.div_add_mod and Nat.mod_lt.
+                    bridge.NatDivBridge(tt);
+                }
                 if (env.Find(t.Of("Nat.sub_eq_zero_of_le")) is not null)
                 {
                     // Truncated subtraction (tasks2.md, task D item 2), from Nat.sub_add_cancel and Nat.sub_eq_zero_of_le.
@@ -1295,6 +1300,9 @@ public sealed partial class NatBridge
             (_, "Nat.mul", 2) => t.App(t.App(tt.Const0("Nat.mul"), Nf(tt, a[0])), Nf(tt, a[1])),
             (_, "HMul.hMul.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.mul"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "Nat.sub", 2) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[0])), Nf(tt, a[1])),
+            (_, "Nat.div" or "Nat.mod", 2) => t.App(t.App(tt.Const0(hn), Nf(tt, a[0])), Nf(tt, a[1])),
+            (_, "HDiv.hDiv.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.div"), Nf(tt, a[4])), Nf(tt, a[5])),
+            (_, "HMod.hMod.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.mod"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "HSub.hSub.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "OfNat.ofNat.{0}", 3) when a[1] is NatLit l && l.Value <= 10 => Lit(l.Value),
             _ => throw new Model.Refused($"restating: {e} is not built from +, *, literals, Nat.succ and variables"),
@@ -1322,11 +1330,12 @@ public sealed partial class NatBridge
                 string x = _pr.Render(inner.Children[0]);
                 return Imp(ph, "lean-nat-natadd-el", [hu, Use("jca", Mem(ph, x, hu), Mem(ph, arg, hu))]);
             }
-            if (inner.Rule.Label == "cfv" && _pr.Render(inner.Children[1]) == "( lean.Nat.sub ` U )" && Db.Statements.ContainsKey("lean-ty-Nat.sub"))
+            if (inner.Rule.Label == "cfv" && _pr.Render(inner.Children[1]) is "( lean.Nat.sub ` U )" or "( lean.Nat.div ` U )" or "( lean.Nat.mod ` U )"
+                && $"lean-ty-Nat.{_pr.Render(inner.Children[1])[11..14]}" is string tyLabel && Db.Statements.ContainsKey(tyLabel))
             {
-                // Nat.sub, a map into ( ( N ^m N ) ^m N ) by its typing lemma, applied twice (elmapi, ffvelcdm).
+                // Nat.sub, Nat.div or Nat.mod: a map into ( ( N ^m N ) ^m N ) by its typing lemma, applied twice (elmapi, ffvelcdm).
                 string x = _pr.Render(inner.Children[0]);
-                Proof ty = Imp(ph, "lean-ty-Nat.sub", [hu]);
+                Proof ty = Imp(ph, tyLabel, [hu]);
                 Proof s1 = Imp(ph, "ffvelcdm", [Imp(ph, "elmapi", [ty]), Mem(ph, x, hu)]);
                 return Imp(ph, "ffvelcdm", [Imp(ph, "elmapi", [s1]), Mem(ph, arg, hu)]);
             }
