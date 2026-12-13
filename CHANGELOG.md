@@ -4,7 +4,7 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
-- theorem-all records heavy lemmas as it writes them: chunk-NNNN.heavy lists each lemma of 100 million steps or more
+- **A record of heavy lemmas** (`theorem-all`, `scripts/heavy-lemmas`): chunk-NNNN.heavy lists each lemma of 100 million steps or more
   (`--heavy-steps N`) with the theorem that wrote it. A theorem that runs out of memory leaves no `.tsv` line, so this
   was the only record of what it was proving. `scripts/heavy-lemmas` ranks the lemmas of theorems that did not prove,
   and init-run.yml prints that ranking in its summary. The library's label list was chosen from theorems that proved,
