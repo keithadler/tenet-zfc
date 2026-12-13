@@ -421,7 +421,11 @@ if (args.Length >= 4 && args[0] == "nat-bridge")
             Console.Error.WriteLine("nat-bridge: restating theorems needs the tower model");
             return 2;
         }
-        var (text, proved) = NatBridge.Emit(args[1], args[2], numerals, compress: !uncompressed, tower: !singleUniverse, restate: restate, lowered: lowered);
+        // Progress on stderr (the translate.log of scripts/headline-demo): typing lemmas of a second or more, heavy lemmas,
+        // and a heartbeat a minute with memory and the lemmas in progress, so a killed run says where it was.
+        using var progress = restate.Count > 0 ? new ProgressLog(m => Console.Error.WriteLine(m)) : null;
+        var (text, proved) = NatBridge.Emit(args[1], args[2], numerals, compress: !uncompressed, tower: !singleUniverse, restate: restate, lowered: lowered,
+            onTranslator: tt => progress?.Attach(tt));
         foreach (var th in proved)
         {
             Console.WriteLine($"{th.Label}: {th.Statement} ({th.Proof.Count} proof steps)");
