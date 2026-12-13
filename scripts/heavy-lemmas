@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""The heavy lemmas of a theorem-all run that a library should hold.
+
+usage: scripts/heavy-lemmas <dir> [--labels]
+
+Reads every chunk-NNNN.heavy (theorem, label, steps; theorem-all writes one line per lemma of 100 million steps or
+more, as it writes it) and chunk-NNNN.tsv (each theorem's status). Keeps the lemmas written while proving a theorem
+that did not prove (crash, timeout, refused, error): a process that runs out of memory leaves no other record of
+what it was doing. Prints, most repeated first: the number of such theorems, the largest size, and the label; with
+--labels, the lean-ty-* labels only, one per line, for a library's label list.
+"""
+import collections, glob, os, sys
+
+d = sys.argv[1]
+status = {}
+for f in glob.glob(os.path.join(d, 'chunk-*.tsv')):
+    for line in open(f, encoding='utf-8'):
+        cols = line.rstrip('\n').split('\t')
+        if len(cols) > 1 and cols[0] != 'name':
+            status[cols[0]] = cols[1]
+by_label = collections.defaultdict(set)
+size = {}
+for f in glob.glob(os.path.join(d, 'chunk-*.heavy')):
+    for line in open(f, encoding='utf-8'):
+        cols = line.rstrip('\n').split('\t')
+        if len(cols) != 3:
+            continue
+        thm, label, steps = cols
+        if status.get(thm) == 'proved':
+            continue
+        by_label[label].add(thm)
+        size[label] = max(size.get(label, 0), int(steps))
+rows = sorted(by_label, key=lambda l: (-len(by_label[l]), -size[l], l))
+if '--labels' in sys.argv[2:]:
+    for l in rows:
+        if l.startswith('lean-ty-'):
+            print(l)
+else:
+    for l in rows:
+        print(f'{len(by_label[l]):5} {size[l]:>15,} {l}')

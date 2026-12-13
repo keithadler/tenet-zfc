@@ -151,6 +151,9 @@ public sealed partial class TheoremTranslator
     /// <summary>The flat size of each lemma written so far, by label.</summary>
     public IReadOnlyDictionary<string, long> LemmaSteps => _model.LemmaSteps;
 
+    /// <summary>Called with each lemma written, as it is written.</summary>
+    public Action<string, long>? OnLemma { set => _model.OnLemma = value; }
+
     /// <summary>
     /// The theorem as |- ( hypotheses -> (/) e. ⟦statement⟧ ), its leading binders opened as hypotheses: U e. lean.-tower,
     /// then A e. ⟦T⟧ for each data binder and (/) e. ⟦P⟧ for each hypothesis. Its universe parameters are set to 0.
@@ -222,6 +225,7 @@ public sealed partial class Model
         _out.AppendLine(text);
         pr.Database.Extend(text);
         LemmaSteps[label] = size;
+        OnLemma?.Invoke(label, size);
         LemmaShared[label] = sh.Reachable(p.Proof).Count + p.Proof.Count;
     }
 
@@ -265,6 +269,9 @@ public sealed partial class Model
 
     /// <summary>The proof size of each lemma written, by label.</summary>
     public Dictionary<string, long> LemmaSteps { get; } = new();
+
+    /// <summary>Called with each lemma written, as it is written (theorem-all's record of heavy lemmas).</summary>
+    public Action<string, long>? OnLemma { get; set; }
 
     /// <summary>The number of distinct shared steps each lemma's proof is built from, by label.</summary>
     public Dictionary<string, long> LemmaShared { get; } = new();

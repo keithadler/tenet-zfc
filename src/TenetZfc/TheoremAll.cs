@@ -53,6 +53,9 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
     /// <summary>The time budget for one theorem, with the lemmas it is the first to need.</summary>
     public double BudgetSeconds { get; init; } = 120;
 
+    /// <summary>The size, in proof steps, from which a lemma is listed in chunk-NNNN.heavy.</summary>
+    public long HeavySteps { get; init; } = 100_000_000;
+
     /// <summary>The wall-time cap on one theorem, as a multiple of its CPU budget.</summary>
     public double WallFactor { get; init; } = 10;
 
@@ -86,6 +89,19 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
         _setmm.ForEach(db.Extend);
         var pr = new Prover(db);
         var translator = new TheoremTranslator(t, env, pr, Lowered);
+        // chunk-NNNN.heavy: every lemma of HeavySteps steps or more, with the theorem that wrote it, appended as it is
+        // written. A theorem that ends the process leaves no .tsv line, and so no other trace of what it was proving;
+        // these lines survive it, and say which lemmas a library should hold (libraries/init-labels.txt was chosen
+        // from theorems that proved, and so missed the lemmas behind the ones that ran out of memory).
+        string heavy = Path.Combine(outDir, name + ".heavy");
+        string current = "";
+        translator.OnLemma = (label, size) =>
+        {
+            if (size >= HeavySteps)
+            {
+                File.AppendAllText(heavy, $"{current}\t{label}\t{size}\n");
+            }
+        };
         var w = new Writer(Path.GetFileName(Base),
             $"tenet-zfc theorem-all, {name}: {theorems.Count} Lean theorems proved through the model of docs/milestone3.md",
             compress ? db : null);
@@ -99,6 +115,7 @@ public sealed class TheoremAll(Terms t, Environment env, string setmmPath, bool 
                 outcomes.Add(new(n, "crash", 0, 0, 0, "ended the process on an earlier run (a stack overflow or out of memory)", 0));
                 continue;
             }
+            current = n;
             File.WriteAllText(progress, $"now {n}\n{string.Join("", crashed.Select(x => $"crashed {x}\n"))}{outcomes.Count + 1}/{theorems.Count}\n");
             var sw = Stopwatch.StartNew();
             int lemmasBefore = translator.LemmaSteps.Count;

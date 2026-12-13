@@ -264,6 +264,13 @@ jobs:
             echo '```'
             python3 "$GITHUB_WORKSPACE/scripts/summarize-all" . || echo "summarize-all failed"
             echo '```'
+            if ls chunk-*.heavy > /dev/null 2>&1; then
+              echo
+              echo "Heavy lemmas (100 million steps or more) written by theorems that did not prove, most repeated first:"
+              echo '```'
+              python3 -I "$GITHUB_WORKSPACE/scripts/heavy-lemmas" . | head -40
+              echo '```'
+            fi
           } | tee summary.md >> "$GITHUB_STEP_SUMMARY"
           ok=true
           [ "$translated" = "$EXPECTED" ] || { echo "::error::$translated of $EXPECTED chunks were translated"; ok=false; }
@@ -279,6 +286,7 @@ jobs:
           path: |
             ${{ runner.temp }}/all/summary.md
             ${{ runner.temp }}/all/*.tsv
+            ${{ runner.temp }}/all/*.heavy
             ${{ runner.temp }}/all/*.verify
             ${{ runner.temp }}/all/*.txt
             ${{ runner.temp }}/all/*.plain
