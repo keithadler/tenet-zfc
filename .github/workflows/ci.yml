@@ -842,6 +842,15 @@ jobs:
           [ "$proved" -ge 23 ] || exit 1
           scripts/verify-all -j 2 "$RUNNER_TEMP/thmall"
           scripts/summarize-all "$RUNNER_TEMP/thmall"
+          # chunk-NNNN.heavy lists each lemma of --heavy-steps steps or more with the theorem that wrote it, as it is
+          # written, so a theorem that ends the process still says what it was proving. With a threshold of 1 every
+          # lemma is listed: there must be some, each line three fields, and each theorem one of the chunk's.
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem-all tests/fixtures/theoremall.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/heavy" --chunk-size 20 --budget 120 --heavy-steps 1
+          cat "$RUNNER_TEMP"/heavy/chunk-*.heavy | head -5
+          [ "$(cat "$RUNNER_TEMP"/heavy/chunk-*.heavy | wc -l)" -gt 0 ] || { echo "no heavy lemmas listed"; exit 1; }
+          if awk -F'\t' 'NF != 3 || $3 !~ /^[0-9]+$/' "$RUNNER_TEMP"/heavy/chunk-*.heavy | grep -q .; then echo "a malformed .heavy line"; exit 1; fi
+          cut -f1 "$RUNNER_TEMP"/heavy/chunk-*.heavy | sort -u | while read -r t; do grep -qF "$t"$'\t' "$RUNNER_TEMP"/heavy/chunk-*.tsv || { echo "$t is not a theorem of the chunk"; exit 1; }; done
+          python3 -I scripts/heavy-lemmas "$RUNNER_TEMP/heavy" | head -5
           # Theorems the Init sample's blockers stopped, fixed since (docs/milestone3.md, "Theorems across Init"): $d traps
           # under binders (Nat.succ_mul, maxOn_eq_minOn), Decidable's proof field, literals past 10 (Char.ext), and
           # Nat.le's constructors. Every one must prove.

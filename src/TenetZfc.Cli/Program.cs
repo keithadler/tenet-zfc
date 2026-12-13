@@ -28,7 +28,7 @@ const string Usage = """
                                                          per constant in chunk-NNNN.tsv; with --lowered, in the tower
                                                          of weak universes, each equation also with no universe
                                                          hypothesis (chunk-NNNN.plain, docs/milestone4.md)
-      tenet-zfc theorem-all <export.ndjson> <set.mm> <outdir> [--every N] [--chunk-size N] [--chunks a,b-c,…] [--jobs N] [--budget seconds] [--redo]
+      tenet-zfc theorem-all <export.ndjson> <set.mm> <outdir> [--every N] [--chunk-size N] [--chunks a,b-c,…] [--jobs N] [--budget seconds] [--heavy-steps N] [--redo]
                                                          every theorem (or every Nth) proved through the model, as
                                                          chunk-NNNN.mm files that share lemmas within a chunk and verify
                                                          independently; outcomes per theorem in chunk-NNNN.tsv; resumes
@@ -695,6 +695,7 @@ static int DefineAllCommand(string export, string setmm, string outDir, string[]
 static int TheoremAllCommand(string export, string setmm, string outDir, string[] opts, bool uncompressed, string? library, bool lowered = false, HashSet<string>? onlyNames = null)
 {
     int chunkSize = 50, jobs = 1, budget = 120, every = 1;
+    long heavySteps = 100_000_000;
     string? only = null;
     bool redo = false;
     for (int i = 0; i < opts.Length; i++)
@@ -710,6 +711,9 @@ static int TheoremAllCommand(string export, string setmm, string outDir, string[
             case "--every" when i + 1 < opts.Length && int.TryParse(opts[i + 1], out int e) && e > 0:
                 // a sample: every Nth theorem in export order
                 every = e; i++; break;
+            case "--heavy-steps" when i + 1 < opts.Length && long.TryParse(opts[i + 1], out long hs) && hs > 0:
+                // list lemmas of this many steps or more in chunk-NNNN.heavy (default 100 million)
+                heavySteps = hs; i++; break;
             case "--chunks" when i + 1 < opts.Length:
                 only = opts[++i];
                 break;
@@ -726,7 +730,7 @@ static int TheoremAllCommand(string export, string setmm, string outDir, string[
     var terms = new Terms();
     TenetZfc.Environment env = Reader.ReadExport(terms, export);
     Directory.CreateDirectory(outDir);
-    var run = new TheoremAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Library = library, Lowered = lowered };
+    var run = new TheoremAll(terms, env, setmm, compress: !uncompressed) { BudgetSeconds = budget, Library = library, Lowered = lowered, HeavySteps = heavySteps };
     List<ConstInfo> targets = run.Targets(every, onlyNames);
     int chunks = (targets.Count + chunkSize - 1) / chunkSize;
     // The run's parameters, so that a resumed run can't silently mix chunks of different shapes.
