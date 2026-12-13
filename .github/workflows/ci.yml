@@ -464,6 +464,20 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" structiota.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/structiota.mm"
+      # A motive whose domain is an abbreviation of its recursor's (a match on MotiveDom.IL := List Nat, as on
+      # Lean.Omega.IntList): the motive's type has to be converted to the recursor's domain before cumulativity
+      # (TheoremTranslator.cs MotiveDomainConv). On main both theorems were refused at that check.
+      - name: Prove theorems whose motives are over an abbreviation, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/motivedom.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/motivedom.mm" MotiveDom.set_nil_zero MotiveDom.set_cons_succ
+          for l in lean-thm-MotiveDom.set_nil_zero lean-thm-MotiveDom.set_cons_succ; do
+            grep -q "^ *$l \\\$p" "$RUNNER_TEMP/mm/setmm/motivedom.mm" || { echo "no $l"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read motivedom.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" motivedom.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/motivedom.mm"
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was

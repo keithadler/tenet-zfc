@@ -4,6 +4,13 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **A motive over an abbreviation** (`theorem`): a match on a type that is an abbreviation of its recursor's
+  (`Lean.Omega.IntList := List Int`) gives `List.casesOn` a motive whose domain is the abbreviation. Its type was
+  compared with the recursor's by bound names only and refused. The domain is now converted to the recursor's first,
+  then cumulativity applies as before (`MotiveDomainConv`). Fixture `motivedom.ndjson`, refused on `main`. In probes on
+  12 Dec 2026 this was the refusal shared by five sampled theorems (`Int8.maxValue_le_iff`, `Int.mul_shiftLeft`,
+  `Vector.append_assoc._proof_2`, `ISize.ofIntTruncate_int16ToInt`, `Nat.getElem!_toList_rcc_eq_add`); with the fix
+  they get past it and then run out of time, on heavy list-indexing lemmas where that was measured.
 - **A record of heavy lemmas** (`theorem-all`, `scripts/heavy-lemmas`): chunk-NNNN.heavy lists each lemma of 100 million steps or more
   (`--heavy-steps N`) with the theorem that wrote it. A theorem that runs out of memory leaves no `.tsv` line, so this
   was the only record of what it was proving. `scripts/heavy-lemmas` ranks the lemmas of theorems that did not prove,
