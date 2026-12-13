@@ -647,7 +647,18 @@ public sealed partial class Model
         if (targetText.StartsWith("( U. ran U ^m ", StringComparison.Ordinal) && !m.Ty.StartsWith("( U. ran U ^m ", StringComparison.Ordinal))
         {
             // A motive into a level of the tower, where a recursor expects one into the whole tower.
-            return Cumulate(c.Ph, TrIn(c, e), m.Ty, targetText, m.P);
+            string x = TrIn(c, e);
+            try
+            {
+                return Cumulate(c.Ph, x, m.Ty, targetText, m.P);
+            }
+            catch (Refused) when (MotiveDomainConv(c, m, target) is (string ty2, Proof eqTy))
+            {
+                // Its domain only convertible to the recursor's (a motive over Lean.Omega.IntList, an abbreviation of
+                // List Int, for List.rec): the type with the recursor's domain first, then cumulativity.
+                Proof inTy2 = pr.Apply("eleqtrd", S(("ph", c.Ph), ("A", x), ("B", m.Ty), ("C", ty2)), m.P, eqTy);
+                return Cumulate(c.Ph, x, ty2, targetText, inTy2);
+            }
         }
         if (BelowWholeTower(m.Ty, targetText) is string below)
         {
@@ -667,6 +678,37 @@ public sealed partial class Model
         }
         Proof eq = ConvText(c, m.LTy, m.Ty, target, targetText);
         return pr.Apply("eleqtrd", S(("ph", c.Ph), ("A", TrIn(c, e)), ("B", m.Ty), ("C", targetText)), m.P, eq);
+    }
+
+    /// <summary>
+    /// For a motive typed ( G ^m D ) against a recursor's Π-type whose domain D' is D only up to conversion: that type
+    /// as ( G ^m D' ), with ( ph -> ( G ^m D ) = ( G ^m D' ) ). Null when the shapes are otherwise.
+    /// </summary>
+    private (string, Proof)? MotiveDomainConv(PCtx c, Typed m, Expr target)
+    {
+        if (m.LTy is not Binder { IsPi: true } pa || target is not Binder { IsPi: true } pb)
+        {
+            return null;
+        }
+        SyntaxTree n = pr.Parse("class", m.Ty.Split(' '))!;
+        if (n.Rule.Label != "co" || pr.Render(n.Children[2]) != "^m")
+        {
+            return null;
+        }
+        string g = pr.Render(n.Children[0]), d = pr.Render(n.Children[1]);
+        try
+        {
+            Proof pd = Conv(c, pa.Domain, pb.Domain);
+            pd = _d.Trans(AlphaIn(c.Ph, d, Lhs(pd)), pd);
+            Proof eq = _d.Congruence("class", $"( {g} ^m Z )", "Z", pd);
+            eq = _d.Trans(AlphaIn(c.Ph, m.Ty, Lhs(eq)), eq);
+            return (Rhs(eq), eq);
+        }
+        catch (Refused e)
+        {
+            Debug($"MotiveDomainConv: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>
