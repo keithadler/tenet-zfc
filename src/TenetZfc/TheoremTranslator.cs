@@ -154,6 +154,9 @@ public sealed partial class TheoremTranslator
     /// <summary>Called with each lemma written, as it is written.</summary>
     public Action<string, long>? OnLemma { set => _model.OnLemma = value; }
 
+    /// <summary>The model's <see cref="Model.OnTyping"/>.</summary>
+    public Action<string, bool>? OnTyping { set => _model.OnTyping = value; }
+
     /// <summary>
     /// The theorem as |- ( hypotheses -> (/) e. ⟦statement⟧ ), its leading binders opened as hypotheses: U e. lean.-tower,
     /// then A e. ⟦T⟧ for each data binder and (/) e. ⟦P⟧ for each hypothesis. Its universe parameters are set to 0.
@@ -272,6 +275,10 @@ public sealed partial class Model
 
     /// <summary>Called with each lemma written, as it is written (theorem-all's record of heavy lemmas).</summary>
     public Action<string, long>? OnLemma { get; set; }
+
+    /// <summary>Called with a constant's name when the proof of its typing lemma starts (true) and when it ends, proved or
+    /// refused (false); nested calls are the lemmas it needs. A run that is killed says with this what it was proving.</summary>
+    public Action<string, bool>? OnTyping { get; set; }
 
     /// <summary>The number of distinct shared steps each lemma's proof is built from, by label.</summary>
     public Dictionary<string, long> LemmaShared { get; } = new();
@@ -1981,6 +1988,7 @@ public sealed partial class Model
         {
             throw new Refused($"typing {n} needs itself");
         }
+        OnTyping?.Invoke($"{n}", true);
         try
         {
             try
@@ -2007,6 +2015,7 @@ public sealed partial class Model
         }
         finally
         {
+            OnTyping?.Invoke($"{n}", false);
             // Done, or refused: either way no longer in progress (a later theorem may try it again).
             _typing_.Remove(n);
         }

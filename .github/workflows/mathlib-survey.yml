@@ -641,7 +641,14 @@ jobs:
           [ -f "$RUNNER_TEMP/infpn/translate.log" ] && grep -a 'was refused\|refused:' "$RUNNER_TEMP/infpn/translate.log" | head -200 > "$RUNNER_TEMP/infpn-out/refusals.txt" || true
           for f in infpn.mm translate.out; do [ -f "$RUNNER_TEMP/infpn/$f" ] && cp "$RUNNER_TEMP/infpn/$f" "$RUNNER_TEMP/infpn-out/"; done
           [ -f "$RUNNER_TEMP/infpn/translate.log" ] && tail -c 20000000 "$RUNNER_TEMP/infpn/translate.log" | gzip > "$RUNNER_TEMP/infpn-out/translate.log.gz"
-          { echo "## mathlib headline ($MODE): status $status"; echo '```'; grep -E 'PASS|FAIL|REJECTED|accepted|refused|translate:|Elapsed|Maximum resident' "$RUNNER_TEMP/infpn-out/infpn.txt" | head -40; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # The progress log (ProgressLog.cs): heartbeats with memory and the typing in progress, slow and heavy lemmas.
+          [ -f "$RUNNER_TEMP/infpn/translate.log" ] && grep -a '^progress' "$RUNNER_TEMP/infpn/translate.log" > "$RUNNER_TEMP/infpn-out/progress.txt" || true
+          { echo "## mathlib headline ($MODE): status $status"; echo '```'; grep -E 'PASS|FAIL|REJECTED|accepted|refused|translate:|Elapsed|Maximum resident' "$RUNNER_TEMP/infpn-out/infpn.txt" | head -40; echo '```'
+            if [ -s "$RUNNER_TEMP/infpn-out/progress.txt" ]; then
+              echo "### Last heartbeats"; echo '```'; grep -a ': heap ' "$RUNNER_TEMP/infpn-out/progress.txt" | tail -5 | cut -c1-600; echo '```'
+              echo "### Slowest typing lemmas"; echo '```'; grep -a ': typed ' "$RUNNER_TEMP/infpn-out/progress.txt" | awk '{ for (i = 1; i <= NF; i++) if ($i == "in") { t = $(i+1); sub(/s$/, "", t); print t "\t" $0 } }' | sort -rn | head -15 | cut -f2 | cut -c1-300; echo '```'
+              echo "### Heavy lemmas"; echo '```'; grep -a ': heavy lemma ' "$RUNNER_TEMP/infpn-out/progress.txt" | sort -t: -k3 -rn | head -15; echo '```'
+            fi; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()

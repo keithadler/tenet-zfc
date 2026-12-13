@@ -79,7 +79,7 @@ public sealed partial class NatBridge
     /// </summary>
     public static (string Text, List<(string Label, string Comment, MmExpr Statement, List<string> Proof, string[] Distinct)> Theorems) Emit(
         string export, string setmm, IEnumerable<System.Numerics.BigInteger> numerals, bool compress = true, bool tower = true,
-        IReadOnlyList<string>? restate = null, bool lowered = false)
+        IReadOnlyList<string>? restate = null, bool lowered = false, Action<TheoremTranslator>? onTranslator = null)
     {
         var t = new Terms();
         Environment env = Reader.ReadExport(t, export);
@@ -93,6 +93,7 @@ public sealed partial class NatBridge
         {
             tt = new TheoremTranslator(t, env, pr, lowered);
             model = tt.Model;
+            onTranslator?.Invoke(tt);   // the CLI's progress log (ProgressLog)
         }
         else
         {

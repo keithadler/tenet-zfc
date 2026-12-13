@@ -4,6 +4,14 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **A progress log for the Mathlib headline** (`nat-bridge` with a theorem to restate, `ProgressLog.cs`): on stderr (the
+  `translate.log` of `scripts/headline-demo`), each typing lemma that took a second or more, each lemma of 100 million
+  steps or more, and once a minute (`TENET_ZFC_PROGRESS_SECONDS`) the managed heap, resident memory, lemma count and the
+  typing lemmas in progress, outermost first. The headline runs of 1 and 13 December 2026 (runs 46478944729 and
+  49126785743) were killed at 5 h 25 min for memory with an empty log, so neither said what it was proving.
+  `mathlib-survey.yml` keeps the lines as `progress.txt` and puts the last heartbeats, the slowest typing lemmas and the
+  heavy lemmas in the summary. A CI step checks that the log is written and that the output is byte for byte the same.
+
 - **A motive over an abbreviation** (`theorem`): a match on a type that is an abbreviation of its recursor's
   (`Lean.Omega.IntList := List Int`) gives `List.casesOn` a motive whose domain is the abbreviation. Its type was
   compared with the recursor's by bound names only and refused. The domain is now converted to the recursor's first,

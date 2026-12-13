@@ -155,6 +155,15 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" natbridge.mm)
+      # The progress log (ProgressLog.cs) that the Mathlib headline writes so a killed run says where it was: the same
+      # translation with a heartbeat a second must log heap, resident memory and the typing in progress, and write
+      # exactly the same file.
+      - name: nat-bridge's progress log, and that it changes nothing
+        run: |
+          TENET_ZFC_PROGRESS_SECONDS=1 dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/theorems.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/natbridge-p.mm" 2 4 256 Nat.add_zero Nat.zero_add 2> "$RUNNER_TEMP/progress.log" > /dev/null
+          grep '^progress' "$RUNNER_TEMP/progress.log" | tail -5
+          grep -Eq '^progress [0-9]+s: heap [0-9]+ MB, resident [0-9]+ MB, [0-9]+ lemmas \([0-9]+ steps\), last lean-.*; typing ' "$RUNNER_TEMP/progress.log"
+          cmp "$RUNNER_TEMP/mm/setmm/natbridge.mm" "$RUNNER_TEMP/mm/setmm/natbridge-p.mm"
       # The List/Word bridge (docs/bridges.md): the model's List A is set.mm's Word A, by a proved bijection W. The
       # restatement of List.length_append as ccatlen needs Nat.add's rules and List.length_append's proof (several
       # minutes); it runs in the demo job.
