@@ -209,16 +209,20 @@ public sealed class Terms
     private readonly Dictionary<(Name, string), Name> _str = new();
     private readonly Dictionary<(Name, ulong), Name> _num = new();
     private readonly Dictionary<object, Level> _levels = new();
-    private readonly Dictionary<object, Expr> _exprs = new();
+    // Terms are held weakly: a term nothing else refers to any more is collected, and its entry with it, while a term
+    // still in use is found again, so equal terms are still the same object. Typing one omega lemma under Nat.sqrt
+    // built 51.7 million applications and 25.4 million binders, nearly all intermediate steps of reductions, and a
+    // table that kept every one held 12.7 GB of a 14.7 GB heap after the lemma was written (typing probe, TENET_MEMPROBE).
+    private readonly WeakIntern<object, Expr> _exprs = new();
     // The kinds made by the million (applications, fresh variables, binders) get tables of their own, keyed by value
     // tuples: in the object-keyed table each key was a boxed tuple, 7.8 million (String, Expr, Expr) and 6.3 million
     // (String, UInt64) objects in mathlib's headline (dotnet-dump, docs/mathlib.md). Same keys, same sharing.
-    private readonly Dictionary<(Expr, Expr), Expr> _apps = new();
+    private readonly WeakIntern<(Expr, Expr), Expr> _apps = new();
 
-    /// <summary>The hash-consing tables' sizes (a memory report).</summary>
+    /// <summary>The hash-consing tables' sizes, live entries and entries kept (a memory report).</summary>
     public string Stats() => $"{_exprs.Count} exprs, {_apps.Count} apps, {_binders.Count} binders";
-    private readonly Dictionary<ulong, Expr> _fvars = new();
-    private readonly Dictionary<(bool, Expr, Expr), Expr> _binders = new();
+    private readonly WeakIntern<ulong, Expr> _fvars = new();
+    private readonly WeakIntern<(bool, Expr, Expr), Expr> _binders = new();
     private readonly Dictionary<Name, Level> _params = new(ReferenceEqualityComparer.Instance);
 
     public readonly Level Zero = new LZero();
@@ -268,16 +272,16 @@ public sealed class Terms
     public Level Param(Name n) => Get(_params, n, () => new LParam(n));
 
     public Expr BVar(int i) => GetE(("bvar", i), () => new BVar(i));
-    public Expr FVar(ulong id) => Get(_fvars, id, () => new FVar(id));
+    public Expr FVar(ulong id) => _fvars.Get(id, () => new FVar(id));
     public Expr Sort(Level l) => GetE(("sort", l), () => new Sort(l));
 
     public Expr Const(Name n, Level[] us) =>
         GetE(("const", n, new LevelList(us)), () => new Const(n, us));
 
-    public Expr App(Expr f, Expr a) => Get(_apps, (f, a), () => new App(f, a));
+    public Expr App(Expr f, Expr a) => _apps.Get((f, a), () => new App(f, a));
 
     public Expr Binding(bool isPi, Name name, BinderKind info, Expr dom, Expr body) =>
-        Get(_binders, (isPi, dom, body), () => new Binder(isPi, name, info, dom, body));
+        _binders.Get((isPi, dom, body), () => new Binder(isPi, name, info, dom, body));
 
     public Expr Let(Name name, Expr type, Expr value, Expr body) =>
         GetE(("let", type, value, body), () => new Let(name, type, value, body));
@@ -311,7 +315,7 @@ public sealed class Terms
     }
 
     private Level GetL(object key, Func<Level> mk) => Get(_levels, key, mk);
-    private Expr GetE(object key, Func<Expr> mk) => Get(_exprs, key, mk);
+    private Expr GetE(object key, Func<Expr> mk) => _exprs.Get(key, mk);
 
     /// <summary>A level list compared element by element, by reference (levels are interned).</summary>
     private readonly struct LevelList(Level[] items) : IEquatable<LevelList>
@@ -328,5 +332,66 @@ public sealed class Terms
             }
             return h.ToHashCode();
         }
+    }
+}
+
+/// <summary>
+/// A hash-consing table that holds its values weakly: Get returns the value made for an equal key while that value is
+/// alive anywhere, and makes a new one otherwise. Entries whose values were collected are swept out when the table has
+/// doubled since the last sweep, so the table stays near the number of live values. Locked, as the strong tables are.
+/// </summary>
+public sealed class WeakIntern<TK, T> where TK : notnull where T : class
+{
+    private const int FirstSweep = 1 << 20;
+    private readonly Dictionary<TK, WeakReference<T>> _d = new();
+    private int _sweepAt = FirstSweep;
+
+    /// <summary>Entries, live or not yet swept.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (_d)
+            {
+                return _d.Count;
+            }
+        }
+    }
+
+    public T Get(TK k, Func<T> mk)
+    {
+        lock (_d)
+        {
+            if (_d.TryGetValue(k, out WeakReference<T>? w))
+            {
+                if (w.TryGetTarget(out T? have))
+                {
+                    return have;
+                }
+                T again = mk();
+                w.SetTarget(again);
+                return again;
+            }
+            T v = mk();
+            _d[k] = new WeakReference<T>(v);
+            if (_d.Count >= _sweepAt)
+            {
+                Sweep();
+            }
+            return v;
+        }
+    }
+
+    private void Sweep()
+    {
+        foreach (var kv in _d)
+        {
+            if (!kv.Value.TryGetTarget(out _))
+            {
+                _d.Remove(kv.Key);   // allowed while enumerating a Dictionary
+            }
+        }
+        _d.TrimExcess();
+        _sweepAt = Math.Max(FirstSweep, _d.Count * 2);
     }
 }
