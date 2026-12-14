@@ -1,0 +1,120 @@
+# Where one typing lemma's memory goes: `tenet-zfc library` on single constants of the headline export, citing the
+# headline's lemma library, under TENET_PROFILE, with heap snapshots (dotnet-gcdump) at set minutes. For the typing
+# lemmas the headline's progress log names as the slow and heavy ones (the omega lemmas under Nat.sqrt).
+#
+# A push to a branch named probe/typing… runs it, with the settings in .github/typing-probe.env.
+name: Typing probe
+
+on:
+  push:
+    branches: ['probe/typing**']
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      export_run: ${{ steps.c.outputs.export_run }}
+      hlib_run: ${{ steps.c.outputs.hlib_run }}
+      constants: ${{ steps.c.outputs.constants }}
+      budget: ${{ steps.c.outputs.budget }}
+      dumps: ${{ steps.c.outputs.dumps }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        run: |
+          # shellcheck disable=SC1091
+          . .github/typing-probe.env
+          {
+            echo "export_run=$EXPORT_RUN"
+            echo "hlib_run=$HLIB_RUN"
+            echo "constants=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "$CONSTANTS")"
+            echo "budget=$BUDGET"
+            echo "dumps=$DUMPS"
+          } >> "$GITHUB_OUTPUT"
+
+  probe:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        constant: ${{ fromJSON(needs.config.outputs.constants) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Fetch set.mm
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm"
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: ${{ needs.config.outputs.export_run }}
+          github-token: ${{ github.token }}
+      - run: gunzip "$RUNNER_TEMP/export/headline.ndjson.gz"
+      - uses: actions/download-artifact@v4
+        with:
+          name: headline-library-tower
+          path: ${{ runner.temp }}/hlib
+          run-id: ${{ needs.config.outputs.hlib_run }}
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - run: dotnet tool install -g dotnet-gcdump
+      # As the headline: swap and a conserving GC, so the probe sees the headline's conditions.
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+      - name: Type ${{ matrix.constant }}
+        env:
+          C: ${{ matrix.constant }}
+          BUDGET: ${{ needs.config.outputs.budget }}
+          DUMPS: ${{ needs.config.outputs.dumps }}
+          TENET_PROFILE: '1'
+          TENET_MEMPROBE: '1'
+          DOTNET_GCConserveMemory: '7'
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          gunzip -c "$RUNNER_TEMP/hlib/headline-library.mm.gz" > "$RUNNER_TEMP/mm/setmm/headline-library.mm"
+          dll="$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll"
+          /usr/bin/time -v dotnet "$dll" library "$RUNNER_TEMP/export/headline.ndjson" "$RUNNER_TEMP/mm/setmm/set.mm" "$out/probe.mm" \
+            --library "$RUNNER_TEMP/mm/setmm/headline-library.mm" --budget "$BUDGET" "$C" > "$out/stdout.txt" 2> "$out/stderr.txt" &
+          pid=$!
+          # The dotnet process itself (time's child), for the snapshots and the memory samples.
+          sleep 5; dpid=$(pgrep -P "$pid" dotnet || echo "$pid")
+          start=$(date +%s)
+          ( while kill -0 "$dpid" 2>/dev/null; do
+              echo "$(( $(date +%s) - start ))s rss $(( $(awk '/VmRSS/ {print $2}' /proc/$dpid/status 2>/dev/null || echo 0) / 1024 )) MB, swap $(free -m | awk '/Swap/ {print $3}') MB" >> "$out/memory.txt"
+              sleep 30
+            done ) &
+          for m in $DUMPS; do
+            while kill -0 "$dpid" 2>/dev/null && [ $(( $(date +%s) - start )) -lt $(( m * 60 )) ]; do sleep 10; done
+            kill -0 "$dpid" 2>/dev/null || break
+            timeout 20m ~/.dotnet/tools/dotnet-gcdump collect -p "$dpid" -o "$out/heap-${m}m.gcdump" > /dev/null 2>&1 || echo "dump at ${m}m failed" >> "$out/memory.txt"
+            [ -f "$out/heap-${m}m.gcdump" ] && { ~/.dotnet/tools/dotnet-gcdump report "$out/heap-${m}m.gcdump" | grep -E '^ +[0-9,]+ +[0-9,]+ ' | sed 's/,//; s/,//; s/,//; s/,//' | sort -k1,1nr | head -60; } > "$out/heap-${m}m.txt" && rm -f "$out/heap-${m}m.gcdump"
+          done
+          wait "$pid"; status=$?
+          { echo "## $C: status $status"
+            echo '```'; cat "$out/stdout.txt"; grep -E 'Elapsed|Maximum resident' "$out/stderr.txt"; echo '```'
+            echo "### Memory"; echo '```'; awk 'NR % 10 == 1' "$out/memory.txt"; tail -2 "$out/memory.txt"; echo '```'
+            for f in "$out"/heap-*.txt; do [ -f "$f" ] && { echo "### $(basename "$f" .txt)"; echo '```'; head -40 "$f"; echo '```'; }; done
+            echo "### Profile"; echo '```'; grep -v '^progress' "$out/stderr.txt" | grep -vE 'Elapsed|Maximum resident|Command being|time:|Percent|context|size|faults|File system|Socket|Signals|Swaps|Page size|Exit status|Average' | head -40; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$out/probe.mm"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typing-probe-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14

@@ -15,6 +15,9 @@ public sealed class DecimalArith(Prover pr, Database db)
 {
     private readonly Dictionary<(char Op, BigInteger A, BigInteger B), Proof> _done = new();
 
+    /// <summary>Sums and products proved so far (a memory report).</summary>
+    public int Count => _done.Count;
+
     /// <summary>⟦n⟧: set.mm's decimal numeral.</summary>
     public static string Numeral(BigInteger n) => n < 10 ? n.ToString() : $"; {Numeral(n / 10)} {n % 10}";
 

@@ -189,6 +189,15 @@ public sealed partial class TheoremTranslator
 
 public sealed partial class Model
 {
+    /// <summary>The model's caches, each with its size and a way to empty it, for a memory report (TENET_MEMPROBE).</summary>
+    public IEnumerable<(string Name, string Size, Action Clear)> Caches() =>
+    [
+        ("alpha", $"{_alphaMemo.Count}", _alphaMemo.Clear),
+        ("conversions", $"{_convMemo.Count} + {_closedConv.Count} closed", () => { _convMemo.Clear(); _closedConv.Clear(); _closedConvFailed.Clear(); }),
+        ("arithmetic", $"{_arith?.Count ?? 0}", () => _arith = null),
+        ("terms", t.Stats(), () => { }),
+    ];
+
     // ---- lemmas written into the output ------------------------------------------------------------------------
 
     /// <summary>Write |- statement as a $p with its proof and exactly the $d conditions the proof needs; teach it to the prover.</summary>

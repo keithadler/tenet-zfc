@@ -292,6 +292,18 @@ public sealed class Prover
     /// <summary>The database the prover parses and applies against.</summary>
     public Database Database => _db;
 
+    /// <summary>The prover's caches, for a memory report (TENET_MEMPROBE).</summary>
+    public string CacheStats() => $"parsed {_parsed.Count} ({_parsedChars} chars), rendered {_rendered.Count}, syntax {_syntaxShared.Count}";
+
+    /// <summary>Empty the prover's caches (TENET_MEMPROBE, after the output is written).</summary>
+    public void ClearCaches()
+    {
+        _parsed.Clear();
+        _rendered.Clear();
+        _syntaxShared.Clear();
+        _parsedChars = 0;
+    }
+
     /// <summary>
     /// Share subproofs (<see cref="SharedProofs"/>): a long syntax proof, and each proof longer than a few dozen
     /// steps, becomes one shared step. Proofs made this way must be expanded or compressed through the database's
