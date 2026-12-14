@@ -217,12 +217,12 @@ public sealed class Terms
     // The kinds made by the million (applications, fresh variables, binders) get tables of their own, keyed by value
     // tuples: in the object-keyed table each key was a boxed tuple, 7.8 million (String, Expr, Expr) and 6.3 million
     // (String, UInt64) objects in mathlib's headline (dotnet-dump, docs/mathlib.md). Same keys, same sharing.
-    private readonly WeakIntern<(Expr, Expr), Expr> _apps = new();
+    private readonly WeakSet<App> _apps = new();
 
     /// <summary>The hash-consing tables' sizes, live entries and entries kept (a memory report).</summary>
     public string Stats() => $"{_exprs.Count} exprs, {_apps.Count} apps, {_binders.Count} binders";
     private readonly WeakIntern<ulong, Expr> _fvars = new();
-    private readonly WeakIntern<(bool, Expr, Expr), Expr> _binders = new();
+    private readonly WeakSet<Binder> _binders = new();
     private readonly Dictionary<Name, Level> _params = new(ReferenceEqualityComparer.Instance);
 
     public readonly Level Zero = new LZero();
@@ -278,10 +278,13 @@ public sealed class Terms
     public Expr Const(Name n, Level[] us) =>
         GetE(("const", n, new LevelList(us)), () => new Const(n, us));
 
-    public Expr App(Expr f, Expr a) => _apps.Get((f, a), () => new App(f, a));
+    public Expr App(Expr f, Expr a) =>
+        _apps.Get(WeakSet<App>.Hash(f, a), (f, a), static (x, s) => ReferenceEquals(x.Fn, s.f) && ReferenceEquals(x.Arg, s.a), static s => new App(s.f, s.a));
 
     public Expr Binding(bool isPi, Name name, BinderKind info, Expr dom, Expr body) =>
-        _binders.Get((isPi, dom, body), () => new Binder(isPi, name, info, dom, body));
+        _binders.Get(WeakSet<Binder>.Hash(dom, body) ^ (isPi ? 1 : 0), (isPi, name, info, dom, body),
+            static (x, s) => x.IsPi == s.isPi && ReferenceEquals(x.Domain, s.dom) && ReferenceEquals(x.Body, s.body),
+            static s => new Binder(s.isPi, s.name, s.info, s.dom, s.body));
 
     public Expr Let(Name name, Expr type, Expr value, Expr body) =>
         GetE(("let", type, value, body), () => new Let(name, type, value, body));
@@ -393,5 +396,128 @@ public sealed class WeakIntern<TK, T> where TK : notnull where T : class
         }
         _d.TrimExcess();
         _sweepAt = Math.Max(FirstSweep, _d.Count * 2);
+    }
+}
+
+/// <summary>
+/// A hash-consing set of terms held weakly and found by their parts: an entry is the term alone, under a hash of its
+/// parts' identities, and a lookup compares the term's own fields. So a dead term's entry holds nothing else alive, and
+/// a whole dead subtree is collected at once (a table keyed by the parts held each part until the next sweep, one level
+/// of a dead term per sweep). Entries whose terms were collected are swept out when the set has doubled.
+/// </summary>
+public sealed class WeakSet<T> where T : class
+{
+    private const int FirstSweep = 1 << 20;
+    // One weak reference per hash, or a list of them when hashes collide.
+    private readonly Dictionary<long, object> _d = new();
+    private int _count;
+    private int _sweepAt = FirstSweep;
+
+    /// <summary>A hash of two parts' identities.</summary>
+    public static long Hash(object a, object b) =>
+        ((long)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a) << 32) ^ (uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(b) * 2L;
+
+    /// <summary>Entries, live or not yet swept.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (_d)
+            {
+                return _count;
+            }
+        }
+    }
+
+    public T Get<TS>(long hash, TS state, Func<T, TS, bool> match, Func<TS, T> make)
+    {
+        lock (_d)
+        {
+            if (_d.TryGetValue(hash, out object? slot))
+            {
+                if (slot is WeakReference<T> one)
+                {
+                    if (one.TryGetTarget(out T? x) && match(x, state))
+                    {
+                        return x;
+                    }
+                    if (!one.TryGetTarget(out _))
+                    {
+                        T again = make(state);
+                        one.SetTarget(again);
+                        return again;
+                    }
+                    T other = make(state);
+                    _d[hash] = new List<WeakReference<T>> { one, new(other) };
+                    Added();
+                    return other;
+                }
+                var list = (List<WeakReference<T>>)slot;
+                WeakReference<T>? dead = null;
+                foreach (WeakReference<T> w in list)
+                {
+                    if (!w.TryGetTarget(out T? x))
+                    {
+                        dead ??= w;
+                    }
+                    else if (match(x, state))
+                    {
+                        return x;
+                    }
+                }
+                T made = make(state);
+                if (dead is not null)
+                {
+                    dead.SetTarget(made);
+                }
+                else
+                {
+                    list.Add(new(made));
+                    Added();
+                }
+                return made;
+            }
+            T v = make(state);
+            _d[hash] = new WeakReference<T>(v);
+            Added();
+            return v;
+        }
+    }
+
+    private void Added()
+    {
+        if (++_count >= _sweepAt)
+        {
+            Sweep();
+        }
+    }
+
+    private void Sweep()
+    {
+        _count = 0;
+        foreach (var kv in _d)
+        {
+            if (kv.Value is WeakReference<T> one)
+            {
+                if (one.TryGetTarget(out _))
+                {
+                    _count++;
+                }
+                else
+                {
+                    _d.Remove(kv.Key);   // allowed while enumerating a Dictionary
+                }
+                continue;
+            }
+            var list = (List<WeakReference<T>>)kv.Value;
+            list.RemoveAll(w => !w.TryGetTarget(out _));
+            if (list.Count == 0)
+            {
+                _d.Remove(kv.Key);
+            }
+            _count += list.Count;
+        }
+        _d.TrimExcess();
+        _sweepAt = Math.Max(FirstSweep, _count * 2);
     }
 }
