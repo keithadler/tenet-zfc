@@ -300,7 +300,7 @@ public sealed partial class Model
                 }
                 string map = h[(fn.Length + 4)..];
                 string fdom = pr.Render(pr.Parse("class", map.Split(' '))!.Children[1]);
-                Proof? aIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom);
+                Proof? aIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom) ?? HypDelta(d, arg, fdom);
                 if (aIn is not Proof ai)
                 {
                     continue;
@@ -316,7 +316,7 @@ public sealed partial class Model
         {
             string fn = C(1), arg = C(0);
             string fdom = pr.Render(pr.Parse("class", tyd.Split(' '))!.Children[1]);
-            Proof? ai = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom);
+            Proof? ai = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom) ?? HypDelta(d, arg, fdom);
             if (ai is null)
             {
                 try
@@ -901,7 +901,7 @@ public sealed partial class Model
                 string fv = pr.Render(xn.Children[1]), arg = pr.Render(xn.Children[0]);
                 SyntaxTree tyn = pr.Parse("class", tyf.Split(' '))!;
                 string fdom = pr.Render(tyn.Children[1]);
-                Proof? aIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom);
+                Proof? aIn = TryHyp(d, $"{arg} e. {fdom}") ?? HypAlpha(d, arg, fdom) ?? HypDelta(d, arg, fdom);
                 if (aIn is null)
                 {
                     // An argument that isn't a hypothesis's variable: a constant ( f false true, Nat.bitwise's
@@ -944,7 +944,7 @@ public sealed partial class Model
             }
             // A variable of an ordinary type (o e. ( lean.Nat ` U )): by its own hypothesis, as it stands, up to bound
             // names, or once the hypothesis's type is reduced.
-            if (!level && (TryHyp(d, $"{x} e. {dom}") ?? HypAlpha(d, x, dom) ?? HypBeta(d, x, dom)) is Proof hb)
+            if (!level && (TryHyp(d, $"{x} e. {dom}") ?? HypAlpha(d, x, dom) ?? HypBeta(d, x, dom) ?? HypDelta(d, x, dom)) is Proof hb)
             {
                 return hb;
             }
@@ -1105,6 +1105,74 @@ public sealed partial class Model
         return null;
     }
 
+    /// <summary>
+    /// ( d.Ph -> a e. dom ) where dom, or the type of a's hypothesis, is a definition at the universe that unfolds to
+    /// the other: a list variable bound as List Int where Lean.Omega.IntList.gcd asks for an IntList (an abbreviation of
+    /// List Int), in the induction of Lean.Omega.IntList.gcd_dvd under mathlib's headline. Up to bound names, and
+    /// through a few definitions in a row.
+    /// </summary>
+    private Proof? HypDelta(PCtx d, string a, string dom, int depth = 0)
+    {
+        if (depth > 3)
+        {
+            return null;
+        }
+        if (DeltaType(d.Ph, dom) is Proof eq)
+        {
+            // The type asked for is a definition: a in what it unfolds to.
+            string to = Rhs(eq);
+            if ((TryHyp(d, $"{a} e. {to}") ?? HypAlpha(d, a, to) ?? HypDelta(d, a, to, depth + 1)) is Proof inTo)
+            {
+                return pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", a), ("B", to), ("C", dom)), inTo, eq);
+            }
+        }
+        foreach ((Proof p, string h) in Facts(d))
+        {
+            // a's hypothesis has a definition for its type: unfolded, it is dom.
+            if (!h.StartsWith(a + " e. ", StringComparison.Ordinal) || DeltaType(d.Ph, h[(a.Length + 4)..]) is not Proof heq)
+            {
+                continue;
+            }
+            string have = h[(a.Length + 4)..], to = Rhs(heq);
+            Proof red = pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", have), ("C", to)), p, heq);
+            if (to == dom)
+            {
+                return red;
+            }
+            try
+            {
+                return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", to), ("C", dom)), red, AlphaIn(d.Ph, to, dom));
+            }
+            catch (Refused)
+            {
+            }
+        }
+        return null;
+    }
+
+    /// <summary>( ph -> ( lean.c ` U ) = c's value ) for a type that is a constant at the universe with a definition; null otherwise.</summary>
+    private Proof? DeltaType(string ph, string ty)
+    {
+        SyntaxTree? n = pr.Parse("class", ty.Split(' '));
+        if (n is not { Rule.Label: "cfv" } || pr.Render(n.Children[0]) != "U")
+        {
+            return null;
+        }
+        string tok = pr.Render(n.Children[1]);
+        if (!_values.ContainsKey(tok) || _choiceDependent.Contains(tok) || !pr.Database.Statements.ContainsKey("df-" + LabelPart(tok)))
+        {
+            return null;
+        }
+        try
+        {
+            return DeltaEq(ph, tok);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
+
     /// <summary>( d.Ph -> a e. dom ) from a fact a e. D' with D' equal to dom up to bound names.</summary>
     private Proof? HypAlpha(PCtx d, string a, string dom)
     {
@@ -1232,7 +1300,7 @@ public sealed partial class Model
         }
         SyntaxTree tg = pr.Parse("class", tyg.Split(' '))!;
         string dom = pr.Render(tg.Children[1]);
-        Proof? aIn = TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom);
+        Proof? aIn = TryHyp(d, $"{a} e. {dom}") ?? HypAlpha(d, a, dom) ?? HypDelta(d, a, dom);
         if (aIn is null)
         {
             try
