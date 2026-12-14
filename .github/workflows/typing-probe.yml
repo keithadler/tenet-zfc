@@ -82,6 +82,7 @@ jobs:
           BUDGET: ${{ needs.config.outputs.budget }}
           DUMPS: ${{ needs.config.outputs.dumps }}
           TENET_PROFILE: '1'
+          TENET_MEMPROBE: '1'
           DOTNET_GCConserveMemory: '7'
         run: |
           out="$RUNNER_TEMP/out"; mkdir -p "$out"

@@ -40,6 +40,34 @@ public sealed class SharedProofs
 
     public int Count => _body.Count;
 
+    /// <summary>Forget every subproof (a memory report, after the output is written).</summary>
+    public void Clear()
+    {
+        _body.Clear();
+        _proves.Clear();
+        _size.Clear();
+        _intern.Clear();
+        _body.TrimExcess();
+        _proves.TrimExcess();
+        _size.TrimExcess();
+        _intern.TrimExcess();
+    }
+
+    /// <summary>What the store holds, for a memory report (TENET_MEMPROBE): subproofs, their steps, their statements' symbols.</summary>
+    public string Stats()
+    {
+        long steps = 0, syms = 0;
+        foreach (string[] b in _body)
+        {
+            steps += b.Length;
+        }
+        foreach (Expr e in _proves)
+        {
+            syms += e.Symbols.Count;
+        }
+        return $"{_body.Count} subproofs, {steps} steps, {syms} statement symbols";
+    }
+
     public IReadOnlyList<string> Body(int id) => _body[id];
 
     public Expr Proves(int id) => _proves[id];

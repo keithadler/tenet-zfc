@@ -214,6 +214,9 @@ public sealed class Terms
     // tuples: in the object-keyed table each key was a boxed tuple, 7.8 million (String, Expr, Expr) and 6.3 million
     // (String, UInt64) objects in mathlib's headline (dotnet-dump, docs/mathlib.md). Same keys, same sharing.
     private readonly Dictionary<(Expr, Expr), Expr> _apps = new();
+
+    /// <summary>The hash-consing tables' sizes (a memory report).</summary>
+    public string Stats() => $"{_exprs.Count} exprs, {_apps.Count} apps, {_binders.Count} binders";
     private readonly Dictionary<ulong, Expr> _fvars = new();
     private readonly Dictionary<(bool, Expr, Expr), Expr> _binders = new();
     private readonly Dictionary<Name, Level> _params = new(ReferenceEqualityComparer.Instance);

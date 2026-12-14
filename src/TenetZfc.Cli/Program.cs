@@ -390,6 +390,32 @@ if (args.Length >= 5 && args[0] == "library")
     File.WriteAllText(args[3], lw.ToString());
     Console.WriteLine($"library {Path.GetFileName(args[3])}: {ltr.LemmaSteps.Count} lemmas written for {lproved} of {wanted.Count} constants"
         + (lcited > 0 ? $", {lcited} already in {Path.GetFileName(library!)}" : ""));
+    if (System.Environment.GetEnvironmentVariable("TENET_MEMPROBE") is not null)
+    {
+        // Where the memory is, once the output is written: each cache's size, then the heap freed by emptying it.
+        static long Live()
+        {
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            return GC.GetTotalMemory(true) >> 20;
+        }
+        long before = Live();
+        Console.WriteLine($"memprobe: live heap {before} MB; shared proofs {lpr.Database.Shared.Stats()}; prover {lpr.CacheStats()}");
+        var steps = new List<(string, string, Action)>(ltr.Model.Caches())
+        {
+            ("prover", lpr.CacheStats(), lpr.ClearCaches),
+            ("shared proofs", lpr.Database.Shared.Stats(), lpr.Database.Shared.Clear),
+        };
+        foreach ((string name, string size, Action clear) in steps)
+        {
+            clear();
+            long now = Live();
+            Console.WriteLine($"memprobe: emptying {name} ({size}) freed {before - now} MB");
+            before = now;
+        }
+        Console.WriteLine($"memprobe: {before} MB left");
+    }
     return lproved + lcited == wanted.Count ? 0 : 1;
 }
 if (args.Length == 3 && args[0] == "bridge")
