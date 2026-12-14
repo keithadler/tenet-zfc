@@ -3,9 +3,8 @@ The gcd of a list of integers on a cons, as Lean.Omega.IntList.gcd (xs.foldr (fu
 gcd (y :: w) is Nat.gcd y.natAbs (gcd w) by unfolding List.foldr once. With w bound as the abbreviation (IL,
 Lean.Omega.IntList) these prove on main; bound as List Int, as in the induction of Lean.Omega.IntList.gcd_dvd, the
 conversion asks for w as a member of the abbreviation, which its hypothesis states as List Int, and was refused
-("not a level of the tower"): the refusal the headline stopped at. Export:
-leanout GcdCons -o gcdcons.ndjson -- GcdCons.gcd_cons GcdCons.dvd_cons GcdCons.omega_gcd_cons GcdCons.gcd_cons_list
-GcdCons.dvd_cons_list (Lean 4.36.0).
+("not a level of the tower"): the refusal the headline stopped at. Export (the fixture, gcdcons.ndjson):
+leanout GcdCons -o gcdcons.ndjson -- GcdCons.gcd_cons_list GcdCons.dvd_cons_list Lean.Omega.IntList.gcd_dvd (Lean 4.36.0).
 -/
 namespace GcdCons
 

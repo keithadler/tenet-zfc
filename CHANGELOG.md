@@ -4,6 +4,14 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **A variable of a type where an abbreviation of it is asked for** (`theorem`, `UniverseMembership.cs` `HypDelta`):
+  a list bound as `List Int`, where `Lean.Omega.IntList.gcd` asks for a `Lean.Omega.IntList` (an abbreviation of
+  `List Int`). Its membership was looked up as its hypothesis states it, up to bound names, or with the hypothesis
+  β-reduced, and then fell through to the universe case ("not a level of the tower"). It is now also found by
+  unfolding a definition at the universe on either side. With the weak term tables, mathlib's headline typed
+  everything under `Nat.exists_infinite_primes` in 30 minutes on 14 Dec 2026 (run 49223550923) and stopped here, in
+  `Lean.Omega.IntList.gcd_dvd`; with this, `gcd_dvd` itself proves (probe run 49323898815). Fixture `gcdcons.ndjson`,
+  `GcdCons.dvd_cons_list` refused on `main` (same run). **Not measured yet:** the headline with this change.
 - **Terms are held weakly** (`Terms.cs`, `WeakIntern`): the hash-consing tables kept every term ever built, so the
   intermediate terms of reductions lived for the rest of the run. Typing `Lean.Omega.Constraint.combine_sat` on its own
   built 51.7 million applications and 25.4 million binders; once its lemma was written and every cache emptied, 12.7 GB
