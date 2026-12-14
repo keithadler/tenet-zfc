@@ -14,7 +14,12 @@ namespace TenetZfc.Metamath;
 public sealed class SharedProofs
 {
     private readonly List<string[]> _body = new();
-    private readonly List<Expr> _proves = new();
+    // Each subproof's conclusion, as its typecode and its symbols' numbers (Tokens.Id) written 7 bits a byte: one or two
+    // bytes a symbol, not an 8-byte reference. The conclusions were most of the store, 6.5 GB of the 8.5 GB that
+    // Lean.Omega.IntList.dot_set_left's typing kept (809 million symbols; typing probe, 14 Dec 2026).
+    private readonly List<string> _provesType = new();
+    private readonly List<byte[]> _proves = new();
+    private long _symbols;
     private readonly List<long> _size = new();
     private readonly Dictionary<string[], string> _intern = new(new StepsComparer());
 
@@ -45,10 +50,13 @@ public sealed class SharedProofs
     {
         _body.Clear();
         _proves.Clear();
+        _provesType.Clear();
+        _symbols = 0;
         _size.Clear();
         _intern.Clear();
         _body.TrimExcess();
         _proves.TrimExcess();
+        _provesType.TrimExcess();
         _size.TrimExcess();
         _intern.TrimExcess();
     }
@@ -56,21 +64,77 @@ public sealed class SharedProofs
     /// <summary>What the store holds, for a memory report (TENET_MEMPROBE): subproofs, their steps, their statements' symbols.</summary>
     public string Stats()
     {
-        long steps = 0, syms = 0;
+        long steps = 0, bytes = 0;
         foreach (string[] b in _body)
         {
             steps += b.Length;
         }
-        foreach (Expr e in _proves)
+        foreach (byte[] p in _proves)
         {
-            syms += e.Symbols.Count;
+            bytes += p.Length;
         }
-        return $"{_body.Count} subproofs, {steps} steps, {syms} statement symbols";
+        return $"{_body.Count} subproofs, {steps} steps, {_symbols} statement symbols ({bytes} bytes)";
     }
 
     public IReadOnlyList<string> Body(int id) => _body[id];
 
-    public Expr Proves(int id) => _proves[id];
+    public Expr Proves(int id) => new(_provesType[id], Symbols(id));
+
+    /// <summary>The conclusion of subproof <paramref name="id"/> as one array, its typecode first (for a replay's stack).</summary>
+    public string[] Statement(int id)
+    {
+        string[] syms = Symbols(id);
+        var r = new string[syms.Length + 1];
+        r[0] = _provesType[id];
+        Array.Copy(syms, 0, r, 1, syms.Length);
+        return r;
+    }
+
+    private string[] Symbols(int id)
+    {
+        byte[] p = _proves[id];
+        int n = 0;
+        foreach (byte b in p)
+        {
+            if (b < 0x80)
+            {
+                n++;
+            }
+        }
+        var r = new string[n];
+        int k = 0, v = 0, shift = 0;
+        foreach (byte b in p)
+        {
+            v |= (b & 0x7F) << shift;
+            if (b < 0x80)
+            {
+                r[k++] = Tokens.Name(v);
+                v = 0;
+                shift = 0;
+            }
+            else
+            {
+                shift += 7;
+            }
+        }
+        return r;
+    }
+
+    private static byte[] Encode(IReadOnlyList<string> syms)
+    {
+        var w = new List<byte>(syms.Count * 2);
+        foreach (string s in syms)
+        {
+            uint v = (uint)Tokens.Id(s);
+            while (v >= 0x80)
+            {
+                w.Add((byte)(v | 0x80));
+                v >>= 7;
+            }
+            w.Add((byte)v);
+        }
+        return [.. w];
+    }
 
     /// <summary>A step standing for this proof of this expression. Equal proofs get the same step.</summary>
     public string Add(List<string> proof, Expr proves)
@@ -82,7 +146,9 @@ public sealed class SharedProofs
         }
         string r = "@" + _body.Count.ToString(CultureInfo.InvariantCulture);
         _body.Add(key);
-        _proves.Add(proves);
+        _provesType.Add(proves.Type);
+        _proves.Add(Encode(proves.Symbols));
+        _symbols += proves.Symbols.Count;
         _size.Add(Size(proof));
         _intern[key] = r;
         return r;
@@ -192,7 +258,7 @@ public sealed class SharedProofs
             var nb = body.Select(Map).ToList();
             if (!nb.SequenceEqual(body))
             {
-                Expr e = _proves[id];
+                Expr e = Proves(id);
                 moved[id] = Add(nb, new Expr(e.Type, e.Symbols.Select(v => vars.TryGetValue(v, out string? w) ? w : v).ToList()));
             }
         }
