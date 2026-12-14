@@ -4,6 +4,19 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Terms are held weakly** (`Terms.cs`, `WeakIntern`): the hash-consing tables kept every term ever built, so the
+  intermediate terms of reductions lived for the rest of the run. Typing `Lean.Omega.Constraint.combine_sat` on its own
+  built 51.7 million applications and 25.4 million binders; once its lemma was written and every cache emptied, 12.7 GB
+  of a 14.7 GB heap was still live. A term in use is still found and shared, so equal terms are still one object; a term
+  nothing refers to is collected, and its entry swept out when the table has doubled. Measured on 14 Dec 2026 (typing
+  probe, run 49219193121, against 49217564441): `combine_sat` peaks at 9.1 GB instead of 13.7 GB, and 3.4 GB is left
+  after the caches instead of 12.7 GB; `not_sat_of_isImpossible` 1.3 GB instead of 3.1 GB. Time is unchanged. In the
+  headline the heap had grown to 21 GB on a 16 GB runner by the time it was typing these, and `combine_sat` took 4.3
+  hours there against 9.5 minutes alone. `TermsTests` checks that equal terms are one object and that a dropped term
+  is collected. **Not measured yet:** the headline itself with this change.
+- **Where one typing lemma's memory goes** (`typing-probe.yml`, `TENET_MEMPROBE`): `tenet-zfc library` on single
+  constants of the headline export, citing the headline's library, under `TENET_PROFILE`; with `TENET_MEMPROBE` the
+  `library` command reports, after writing its output, the live heap and how much emptying each cache frees.
 - **A progress log for the Mathlib headline** (`nat-bridge` with a theorem to restate, `ProgressLog.cs`): on stderr (the
   `translate.log` of `scripts/headline-demo`), each typing lemma that took a second or more, each lemma of 100 million
   steps or more, and once a minute (`TENET_ZFC_PROGRESS_SECONDS`) the managed heap, resident memory, lemma count and the
