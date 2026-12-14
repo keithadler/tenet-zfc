@@ -10,7 +10,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   runner's 16 GB and swapped: on 14 Dec 2026 the tower run (49329756667) typed past `Lean.Omega.IntList.gcd_dvd` and
   then spent 7,770 s on `Lean.Omega.IntList.dot_set_left`, which alone takes 26 minutes. Alone (typing probe run
   49399188582), its store held 1.57 million subproofs whose conclusions had 809 million symbols, and emptying it
-  freed 8.5 GB of an 11.6 GB live heap. **Not measured yet:** the store's size with this change.
+  freed 8.5 GB of an 11.6 GB live heap. With this change (run 49407395365) the conclusions take 826 MB, about a byte a
+  symbol: the live heap is 6.4 GB, the store 3.1 GB, the peak 10.7 GB rather than 14.1, and the typing a little faster
+  (1,477 s rather than 1,561). **Not measured yet:** the headline with this change.
 - **A variable of a type where an abbreviation of it is asked for** (`theorem`, `UniverseMembership.cs` `HypDelta`):
   a list bound as `List Int`, where `Lean.Omega.IntList.gcd` asks for a `Lean.Omega.IntList` (an abbreviation of
   `List Int`). Its membership was looked up as its hypothesis states it, up to bound names, or with the hypothesis
