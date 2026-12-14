@@ -101,7 +101,7 @@ jobs:
             while kill -0 "$dpid" 2>/dev/null && [ $(( $(date +%s) - start )) -lt $(( m * 60 )) ]; do sleep 10; done
             kill -0 "$dpid" 2>/dev/null || break
             timeout 20m ~/.dotnet/tools/dotnet-gcdump collect -p "$dpid" -o "$out/heap-${m}m.gcdump" > /dev/null 2>&1 || echo "dump at ${m}m failed" >> "$out/memory.txt"
-            [ -f "$out/heap-${m}m.gcdump" ] && ~/.dotnet/tools/dotnet-gcdump report "$out/heap-${m}m.gcdump" | head -60 > "$out/heap-${m}m.txt"
+            [ -f "$out/heap-${m}m.gcdump" ] && { ~/.dotnet/tools/dotnet-gcdump report "$out/heap-${m}m.gcdump" | grep -E '^ +[0-9,]+ +[0-9,]+ ' | sed 's/,//; s/,//; s/,//; s/,//' | sort -k1,1nr | head -60; } > "$out/heap-${m}m.txt" && rm -f "$out/heap-${m}m.gcdump"
           done
           wait "$pid"; status=$?
           { echo "## $C: status $status"
