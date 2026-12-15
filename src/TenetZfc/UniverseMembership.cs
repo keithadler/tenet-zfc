@@ -423,7 +423,7 @@ public sealed partial class Model
     /// to an argument at the head of ty is reduced (a recursor's value at a constant motive: ( ( v e. D |-> Nat ) ` q )
     /// is Nat).
     /// </summary>
-    private Proof Retype(PCtx d, string a, Proof inTy, string ty, string dom)
+    private Proof Retype(PCtx d, string a, Proof inTy, string ty, string dom, int depth = 0)
     {
         if (ty == dom)
         {
@@ -435,7 +435,19 @@ public sealed partial class Model
         }
         catch (Refused) when (BetaHead(d, ty) is (Proof eq, string to))
         {
-            return Retype(d, a, pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", to)), inTy, eq), to, dom);
+            return Retype(d, a, pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", to)), inTy, eq), to, dom, depth);
+        }
+        catch (Refused) when (depth < 4 && DeltaType(d.Ph, dom) is Proof eqDom)
+        {
+            // The type asked for is a definition, Lean.Omega.Coeffs for a List Int: a in what it unfolds to.
+            string to = Rhs(eqDom);
+            return pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", a), ("B", to), ("C", dom)), Retype(d, a, inTy, ty, to, depth + 1), eqDom);
+        }
+        catch (Refused) when (depth < 4 && DeltaType(d.Ph, ty) is Proof eqTy)
+        {
+            // a's type is a definition: unfolded, it is dom.
+            string to = Rhs(eqTy);
+            return Retype(d, a, pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", to)), inTy, eqTy), to, dom, depth + 1);
         }
     }
 
