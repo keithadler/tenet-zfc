@@ -500,6 +500,18 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" gcdcons.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/gcdcons.mm"
+      # A closed computation of omega's (Lean.Omega.tidyConstraint at a literal constraint, the step in
+      # Nat.sqrt.iter_sq_le): its value is a Lean.Omega.Coeffs where List Int was found, and Coeffs.gcd's List.foldr
+      # has a field of a List.rec value to type (UniverseMembership.cs Retype, ProjTerm). Refused on main.
+      - name: Prove omega's tidyConstraint at a literal constraint by rfl, and verify
+        run: |
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/omegatidy.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/omegatidy.mm" OmegaTidy.tidy_eval
+          grep -q "^ *lean-thm-OmegaTidy.tidy_eval \\\$p" "$RUNNER_TEMP/mm/setmm/omegatidy.mm" || { echo "no lean-thm-OmegaTidy.tidy_eval"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read omegatidy.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" omegatidy.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/omegatidy.mm" --long-proofs-ok
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was

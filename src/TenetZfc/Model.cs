@@ -141,7 +141,18 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
                 {
                     // A structure's value is <. (/) , fields >. (one constructor, tag (/)): field i of its second part.
                     Define(p.StructName);
-                    return Field($"( 2nd ` {Tr(p.Struct, sc)} )", p.Idx);
+                    string field = Field($"( 2nd ` {Tr(p.Struct, sc)} )", p.Idx);
+                    if (!p.HasFVar && p.LooseBVarRange == 0)
+                    {
+                        // A closed field, so that a membership asked of its text can be typed from the term itself
+                        // (ProjTerm): Lean.Omega.Coeffs.gcd's List.foldr, a field of a List.rec value at a literal list.
+                        if (_closedProjs.Count > 100_000)
+                        {
+                            _closedProjs.Clear();
+                        }
+                        _closedProjs[field] = p;
+                    }
+                    return field;
                 }
             default:
                 throw new Refused($"not yet in the model: {e.GetType().Name} ({e})");
@@ -225,6 +236,9 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     // ---- definitions --------------------------------------------------------------------------------------------
 
     private readonly Dictionary<string, string> _values = new();
+
+    /// <summary>Closed projections by their text (Tr), for ProjTerm.</summary>
+    private readonly Dictionary<string, Proj> _closedProjs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _intoPropOnly = new();   // recursors of propositions that eliminate only into Prop   // token → its value, with the universe written u
 
     /// <summary>

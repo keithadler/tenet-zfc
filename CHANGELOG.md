@@ -4,6 +4,13 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **omega's closed computations** (`theorem`, `UniverseMembership.cs` `Retype`, `ProjTerm`): `Nat.sqrt.iter_sq_le`
+  proves a step by `omega`, which checks `Lean.Omega.tidyConstraint` at a literal constraint by evaluation. Two
+  memberships were refused on the way. A value whose type is a `Lean.Omega.Coeffs` was retyped to `List Int` by
+  comparing texts only; the definition at the universe is now unfolded on either side. And `Coeffs.gcd` is a
+  `List.foldr`, whose structural recursion takes a field of a `List.rec` value: only fields of local variables were
+  typed from a text; a closed field is now recorded by its text when translated, and typed from its term. Fixture
+  `OmegaTidy.tidy_eval`, refused on `main`.
 - **Shared subproofs keep their conclusions packed** (`SharedProofs.cs`, `Tokens.Id`): each conclusion is stored as
   its symbols' numbers, 7 bits a byte, rather than an array of 8-byte references, and unpacked when read (the
   distinct-variable check and renaming are the only readers). Inside mathlib's headline the store grew past the
@@ -12,7 +19,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   49399188582), its store held 1.57 million subproofs whose conclusions had 809 million symbols, and emptying it
   freed 8.5 GB of an 11.6 GB live heap. With this change (run 49407395365) the conclusions take 826 MB, about a byte a
   symbol: the live heap is 6.4 GB, the store 3.1 GB, the peak 10.7 GB rather than 14.1, and the typing a little faster
-  (1,477 s rather than 1,561). **Not measured yet:** the headline with this change.
+  (1,477 s rather than 1,561). The tower headline on it (run 49413174190) stopped after 66 minutes at a peak of
+  14.3 GB with 25 page faults from disk, where it had swapped for 5 h 25 min; it stopped on a refusal in
+  `Nat.sqrt.iter_sq_le`'s `omega` step.
 - **A variable of a type where an abbreviation of it is asked for** (`theorem`, `UniverseMembership.cs` `HypDelta`):
   a list bound as `List Int`, where `Lean.Omega.IntList.gcd` asks for a `Lean.Omega.IntList` (an abbreviation of
   `List Int`). Its membership was looked up as its hypothesis states it, up to bound names, or with the hypothesis
