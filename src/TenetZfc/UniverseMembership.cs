@@ -964,6 +964,18 @@ public sealed partial class Model
             {
                 return held;
             }
+            if (!level && ProjOfVar(d, x) is (Proof fp, string fty))
+            {
+                // A field of a local, or a closed field (a List.rec value's, Lean.Omega.Coeffs.gcd at a literal list):
+                // by the structure's projection lemma.
+                try
+                {
+                    return Retype(d, x, fp, fty, dom);
+                }
+                catch (Refused)
+                {
+                }
+            }
             return UnivMem(d, x, dom);
         }
         string v = pr.Render(xn.Children[0]), vd = pr.Render(xn.Children[1]), body = pr.Render(xn.Children[2]);
@@ -1237,7 +1249,16 @@ public sealed partial class Model
                 return null;
             }
             Typed m = ProjMem(d, pe);
-            return _d.Split(m.P.Proves).X == $"{f} e. {m.Ty}" ? (m.P, m.Ty) : null;
+            string have = _d.Split(m.P.Proves).X;
+            if (have == $"{f} e. {m.Ty}")
+            {
+                return (m.P, m.Ty);
+            }
+            // A closed field's own text may name its bound variables differently from the one asked about.
+            SyntaxTree hn = pr.Parse("wff", have.Split(' '))!;
+            string elem = pr.Render(hn.Children[0]), ty = pr.Render(hn.Children[1]);
+            return pe.HasFVar ? null
+                : (pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", f), ("B", elem), ("C", ty)), AlphaIn(d.Ph, f, elem), m.P), ty);
         }
         catch (Refused)
         {
@@ -1249,6 +1270,10 @@ public sealed partial class Model
     private Expr? ProjTerm(PCtx d, string f)
     {
         const string first = "( 1st ` ", second = "( 2nd ` ";
+        if (_closedProjs.TryGetValue(f, out Proj? closed))
+        {
+            return closed;
+        }
         if (!f.Contains(' '))
         {
             foreach ((ulong id, string name) in d.Vars)
