@@ -42,6 +42,40 @@ public static class Tokens
         }
         return r;
     }
+
+    // Each symbol's number, for a compact copy of an expression (SharedProofs keeps one per shared subproof). Numbers
+    // are handed out under a lock and the table is only ever replaced by a longer one, so reading needs no lock.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Ids = new(StringComparer.Ordinal);
+    private static string[] _names = new string[1024];
+    private static int _count;
+
+    /// <summary>The symbol's number (the same for equal strings, for as long as the process runs).</summary>
+    public static int Id(string s)
+    {
+        if (Ids.TryGetValue(s, out int id))
+        {
+            return id;
+        }
+        lock (Ids)
+        {
+            if (Ids.TryGetValue(s, out id))
+            {
+                return id;
+            }
+            if (_count == _names.Length)
+            {
+                var grown = new string[_names.Length * 2];
+                Array.Copy(_names, grown, _count);
+                Volatile.Write(ref _names, grown);
+            }
+            _names[_count] = Intern(s);
+            Ids[_names[_count]] = _count;
+            return _count++;
+        }
+    }
+
+    /// <summary>The symbol numbered <paramref name="id"/> by <see cref="Id"/>.</summary>
+    public static string Name(int id) => Volatile.Read(ref _names)[id];
 }
 
 /// <summary>An $f, $e, $a or $p statement.</summary>

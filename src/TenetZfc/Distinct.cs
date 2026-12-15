@@ -21,8 +21,7 @@ public static class DistinctVars
             {
                 // A shared subproof: its conclusion, and the pairs it needs, computed once for every use.
                 int id = SharedProofs.IdOf(label);
-                Expr e = db.Shared.Proves(id);
-                stack.Add([.. e.Symbols.Prepend(e.Type)]);
+                stack.Add(db.Shared.Statement(id));
                 foreach (var pair in db.Shared.DistinctOf(id, body => Required(db, body)))
                 {
                     need.Add(pair);
