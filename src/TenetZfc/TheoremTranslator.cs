@@ -2878,6 +2878,8 @@ public sealed partial class Model
                 return byLiteral;    // NatEquations.cs: arithmetic on literals in one step, through the Nat bridge
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
                 return byEquation;   // NatEquations.cs: Nat's arithmetic by its recursion equations, not through brecOn
+            case Const sk when ListEqStep(c, sk, args) is { } byListEquation:
+                return byListEquation;   // ListEquations.cs: List.foldr, map, zipWith and zipWithAll by their equations
             case Const when NatNeutral && !_natNeutralOff && _natStuck && _natEqInProgress.Count == 0:   // not inside an equation's own proof
                 Debug("NatEqStep: stuck, left neutral");
                 _natNeutralSkips++;

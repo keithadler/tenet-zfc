@@ -512,6 +512,28 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" omegatidy.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/omegatidy.mm" --long-proofs-ok
+      # omega's coefficient arithmetic on literal lists by List.foldr, List.map, List.zipWith and List.zipWithAll's
+      # recursion equations, cited as Nat.add's are (ListEquations.cs) instead of unfolding List.brecOn. On main no
+      # lean-eqn-List lemma is written (OmegaTidy.tidy_eval: 877 s on main, 531 s with them; run 49835630821).
+      - name: Prove theorems through List's recursion equations, and verify
+        run: |
+          for th in dot_eval add_eval smul_eval; do
+            dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/listeqns.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm" "ListEqns.$th"
+            grep -q "^ *lean-thm-ListEqns.$th \\\$p" "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm" || { echo "no lean-thm-ListEqns.$th"; exit 1; }
+          done
+          for l in lean-eqn-List.foldr-cons lean-eqn-List.zipWith-cons_cons; do
+            grep -q "^ *$l-[0-9a-f]* \\\$p" "$RUNNER_TEMP/mm/setmm/listeqns-dot_eval.mm" || { echo "no $l"; exit 1; }
+          done
+          grep -q "^ *lean-eqn-List.zipWithAll-cons_cons-[0-9a-f]* \\\$p" "$RUNNER_TEMP/mm/setmm/listeqns-add_eval.mm" || { echo "no zipWithAll equation"; exit 1; }
+          grep -q "^ *lean-eqn-List.map-cons-[0-9a-f]* \\\$p" "$RUNNER_TEMP/mm/setmm/listeqns-smul_eval.mm" || { echo "no map equation"; exit 1; }
+          for th in dot_eval add_eval smul_eval; do
+            out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read listeqns-$th.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" "listeqns-$th.mm")
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm" --long-proofs-ok
+            rm -f "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm"
+          done
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
