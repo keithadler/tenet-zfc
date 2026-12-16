@@ -558,7 +558,7 @@ jobs:
           LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || needs.config.outputs.hlib_labels == 'extra' && '4' || '16' }}
           MINUTES: ${{ needs.config.outputs.hlib_labels == 'theorems' && '240' || '300' }}
           # omega's soundness lemmas each took 10 to 35 minutes inside the headline (run 49450301877).
-          BUDGET: ${{ needs.config.outputs.hlib_labels == 'extra' && '2400' || '600' }}
+          BUDGET: ${{ needs.config.outputs.hlib_labels == 'extra' && '19000' || '600' }}
         run: |
           lib="$RUNNER_TEMP/mm/setmm/headline-library.mm"
           lowered=""; [ "$MODE" = lowered ] && lowered="--lowered"
