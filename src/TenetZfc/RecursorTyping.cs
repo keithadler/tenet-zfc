@@ -115,22 +115,30 @@ public sealed partial class Model
             var ctorArgs2 = ps.Concat(fields.Select((_, k) => Arg(k))).ToList();
             (Proof eqV, _, _) = Unfold(ctx, ctok, ctorArgs2, (i, dom) => i < np ? Hyp(ctx, $"{ps[i]} e. {dom}")!.Value : ArgIn(i - np));
             // The stage's tuple has the proof field's variable where the value has (/): equal, since a member of a
-            // proposition is (/) (lean-pf0).
-            for (int k = 0; k < fields.Count && Rhs(eqV) != tag; k++)
+            // proposition is (/) (lean-pf0). Every proof field is replaced in turn (Units.mk has two, val_inv and
+            // inv_val), and the value is compared with the stage's tuple once all of them are (/).
+            if (Rhs(eqV) != tag)
             {
-                if (!IsProofField(k) || !tag.Split(' ').Contains(fields[k]))
+                string cur = tag;
+                Proof? chain = null;   // ( ctx -> tag = cur )
+                for (int k = 0; k < fields.Count; k++)
                 {
-                    continue;
+                    if (!IsProofField(k) || !cur.Split(' ').Contains(fields[k]))
+                    {
+                        continue;
+                    }
+                    Proof vIn = FieldIn(k);
+                    string prop = _d.Split(vIn.Proves).X[(fields[k].Length + 4)..];
+                    EnsurePf0();
+                    Proof isZero = _d.Syl(_d.Jca(UnivMem(new PCtx { Ph = ctx }, prop, "2o"), vIn), ApplyId("lean-pf0", S(("A", prop), ("B", fields[k]))));
+                    string holed = string.Join(' ', cur.Split(' ').Select(tok => tok == fields[k] ? "Z" : tok));
+                    Proof step = _d.Congruence("class", holed, "Z", isZero);   // ( ctx -> cur = cur[ field := (/) ] )
+                    chain = chain is null ? step : _d.Trans(chain.Value, step);
+                    cur = Rhs(step);
                 }
-                Proof vIn = FieldIn(k);
-                string prop = _d.Split(vIn.Proves).X[(fields[k].Length + 4)..];
-                EnsurePf0();
-                Proof isZero = _d.Syl(_d.Jca(UnivMem(new PCtx { Ph = ctx }, prop, "2o"), vIn), ApplyId("lean-pf0", S(("A", prop), ("B", fields[k]))));
-                string holed = string.Join(' ', tag.Split(' ').Select(tok => tok == fields[k] ? "Z" : tok));
-                Proof tagEq = _d.Congruence("class", holed, "Z", isZero);   // ( ctx -> tag = tag[ field := (/) ] )
-                if (Rhs(tagEq) == Rhs(eqV))
+                if (chain is not null && cur == Rhs(eqV))
                 {
-                    eqV = _d.Trans(eqV, _d.Symm(tagEq));
+                    eqV = _d.Trans(eqV, _d.Symm(chain.Value));
                 }
             }
             if (Rhs(eqV) != tag)
