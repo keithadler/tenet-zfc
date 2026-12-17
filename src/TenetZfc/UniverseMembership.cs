@@ -1002,15 +1002,9 @@ public sealed partial class Model
         {
             // The same domain up to bound names (PSigma Nat ( r e. Nat |-> Nat ) against … ( q e. Nat |-> Nat ), a
             // well-founded definition's packed arguments): the type over the map's own domain is the same type.
-            Proof deqA;
-            try
-            {
-                deqA = AlphaIn(d.Ph, ddom, vd);
-            }
-            catch (Refused)
-            {
-                throw new Refused($"a map over {vd} where {ddom} is expected");
-            }
+            // Or one domain is a definition of the other (Nat.Internal.Linear.Poly, an abbrev for List (Nat × Var),
+            // in Poly.cancel's binder where its type says List): unfolded by its df- statement (DeltaType).
+            Proof deqA = DomainEq(d.Ph, ddom, vd) ?? throw new Refused($"a map over {vd} where {ddom} is expected");
             string dom2 = dep ? $"X_ {pr.Render(dn.Children[0])} e. {vd} {pr.Render(dn.Children[2])}" : $"( {pr.Render(dn.Children[0])} ^m {vd} )";
             Proof same = dep
                 ? pr.Apply("ixpeq1d", S(("ph", d.Ph), ("x", pr.Render(dn.Children[0])), ("A", ddom), ("B", vd), ("C", pr.Render(dn.Children[2]))), deqA)
@@ -1170,6 +1164,31 @@ public sealed partial class Model
             catch (Refused)
             {
             }
+        }
+        return null;
+    }
+
+    private Proof? DomainEq(string ph, string a, string b, int depth = 0)
+    {
+        // ( ph -> a = b ): equal up to bound names, after unfolding definitions on either side (at most four).
+        try
+        {
+            return AlphaIn(ph, a, b);
+        }
+        catch (Refused)
+        {
+        }
+        if (depth > 3)
+        {
+            return null;
+        }
+        if (DeltaType(ph, b) is Proof eb && DomainEq(ph, a, Rhs(eb), depth + 1) is Proof ab)
+        {
+            return _d.Trans(ab, _d.Symm(eb));
+        }
+        if (DeltaType(ph, a) is Proof ea && DomainEq(ph, Rhs(ea), b, depth + 1) is Proof a2b)
+        {
+            return _d.Trans(ea, a2b);
         }
         return null;
     }
