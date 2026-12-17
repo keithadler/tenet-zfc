@@ -1,4 +1,9 @@
 # HLIB_LABELS=extra (.github/workflows/mathlib-survey.yml): constants added to HLIB_RUN's library, in this order, then
 # every Lean.Omega theorem of the headline's export. These are the lemmas run 49450301877's tower headline typed itself
 # (omega's soundness lemmas took most of its 5.4 hours), in the order it finished them.
-_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt.iter_sq_le._proof_1_2
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt.lt_iter_succ_sq
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt_isSqrt._proof_1_7
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt_isSqrt
+Nat.minFac
+Nat.Prime.not_dvd_one
+Lean.Grind.instIsPreorderNat
