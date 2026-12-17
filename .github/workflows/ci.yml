@@ -534,6 +534,22 @@ jobs:
             scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm" --long-proofs-ok
             rm -f "$RUNNER_TEMP/mm/setmm/listeqns-$th.mm"
           done
+      # decide on literals inside a type (Typing.cs Whnf): omega's Coeffs.isZero goes through List.decidableBAll,
+      # whose steps apply Decidable.reflects_decide at Bool.Reflects (decide (1 = 0)) (1 = 0), a function type only once
+      # decide (1 = 0) is false, through Int.decEq, Nat.decEq and Nat.beq on literals. On main bball_or was refused
+      # with "not a function type" (the headline's Nat.sqrt_isSqrt._proof_1_6).
+      - name: Prove theorems that decide on literals through Bool.Reflects, and verify
+        run: |
+          for th in int_one_ne bball_or; do
+            dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/decidereflects.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/decidereflects-$th.mm" "DecideReflects.$th"
+            grep -q "^ *lean-thm-DecideReflects.$th \\\$p" "$RUNNER_TEMP/mm/setmm/decidereflects-$th.mm" || { echo "no lean-thm-DecideReflects.$th"; exit 1; }
+            out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read decidereflects-$th.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" "decidereflects-$th.mm")
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/decidereflects-$th.mm" --long-proofs-ok
+            rm -f "$RUNNER_TEMP/mm/setmm/decidereflects-$th.mm"
+          done
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
