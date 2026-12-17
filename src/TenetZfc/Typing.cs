@@ -223,6 +223,12 @@ public sealed class Typing(Terms t, Environment env)
                         }
                         return e;
                     }
+                case Const c when args.Count == 2 && $"{c.Name}" is "Nat.beq" or "Nat.ble"
+                                  && Whnf(args[0]) is NatLit x && Whnf(args[1]) is NatLit y:
+                    // Nat.beq and Nat.ble on two literals, as Lean's kernel computes them (decide (1 = 0), through
+                    // Int.decEq and Nat.decEq, in the type Bool.Reflects (decide (1 = 0)) (1 = 0), a Π only once
+                    // decide is false).
+                    return t.Const(t.Of(($"{c.Name}" == "Nat.beq" ? x.Value == y.Value : x.Value <= y.Value) ? "Bool.true" : "Bool.false"), []);
                 case Const c when env.Find(c.Name) is { Kind: ConstKind.Definition, Value: Expr v } ci:
                     e = t.MkApp(_ops.InstantiateLevels(v, ci.LevelParams, c.Levels), args);
                     continue;
@@ -237,6 +243,11 @@ public sealed class Typing(Terms t, Environment env)
                             return e;
                         }
                         Expr majorNf = Whnf(args[major]);
+                        if (majorNf is NatLit lit && rec.Rules.Length == 2 && $"{c.Name}" == "Nat.rec")
+                        {
+                            // A literal is a constructor too, as in Lean's kernel: 0 is Nat.zero, n + 1 is Nat.succ n.
+                            majorNf = lit.Value.IsZero ? t.Const(t.Of("Nat.zero"), []) : t.App(t.Const(t.Of("Nat.succ"), []), t.Nat(lit.Value - 1));
+                        }
                         Expr ctor = Ops.Spine(majorNf, out List<Expr> cargs);
                         if (ctor is not Const cc || rec.Rules.FirstOrDefault(r => ReferenceEquals(r.Ctor, cc.Name) || $"{r.Ctor}" == $"{cc.Name}") is not RecRule rule
                             || cargs.Count < rule.NumFields)
