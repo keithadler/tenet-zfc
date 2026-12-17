@@ -1,13 +1,16 @@
--- A map whose binder's type is an abbreviation of the domain its type gives: Nat.Internal.Linear.Poly is
--- List (Nat × Var), and Poly.cancel's value binds a Poly where its type says List (Nat × Var).
+-- Structural recursion over an abbreviation of List: Nat.Internal.Linear.Poly is List (Nat × Var), and
+-- Poly.norm.go's _f binds a Poly where List.rec's motive gives List (Nat × Var).
 namespace AliasDomain
 
 abbrev P : Type := List Nat
 
-def len : List Nat → Nat := fun (p : P) => p.length
+def sumP (p : P) : Nat :=
+  match p with
+  | [] => 0
+  | x :: p => x + sumP p
 
-theorem len_eval : len [1, 2] = 2 := rfl
+theorem sumP_nil : sumP [] = 0 := rfl
 
-theorem cancel_nil : Nat.Internal.Linear.Poly.cancel [] [] = ([], []) := rfl
+theorem norm_nil : Nat.Internal.Linear.Poly.norm [] = [] := rfl
 
 end AliasDomain
