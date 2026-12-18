@@ -271,7 +271,15 @@ if (args.Length >= 5 && args[0] == "theorem")
         long stepsBefore = translator.LemmaSteps.Values.Sum();
         try
         {
+            int blockedBefore = translator.Model.Blocked.Count;
             var (stmt, proof) = translator.Prove(tt.Of(name));
+            if (translator.Model.Blocked.Count > blockedBefore)
+            {
+                // TENET_KEEP_GOING: it went through only on postulated typing lemmas. Not a proof: not written.
+                Console.WriteLine($"{name}: not proved: {translator.Model.Blocked.Count - blockedBefore} typing lemmas postulated (keep-going, {sw1.Elapsed.TotalSeconds:F1}s)");
+                tstatus = 1;
+                continue;
+            }
             // Replayed here (every step's hypotheses, and the $d conditions), so a broken proof fails on its own.
             _ = TenetZfc.Metamath.DistinctVars.Required(tpr.Database, proof);
             done.Add(($"lean-thm-{Model.LabelOf(tt.Of(name))}", stmt, proof, name));
@@ -327,6 +335,16 @@ if (args.Length >= 5 && args[0] == "theorem")
         var dv = TenetZfc.Metamath.DistinctVars.Required(tpr.Database, d.Proof);
         var proofOut = tw.Compressed ? d.Proof : tpr.Database.Shared.Expand(d.Proof);
         tw.Theorem(d.Label, d.Comment, d.Statement, proofOut, dv.Select(p => $"{p.Item1} {p.Item2}"));
+    }
+    if (translator.Model.Blocked.Count > 0)
+    {
+        // The lemmas written cite postulated ones, so the file would not verify: write none, and list what to fix.
+        Console.WriteLine($"keep-going: {translator.Model.Blocked.Count} typing lemmas postulated, no output written:");
+        foreach (var (bn, why) in translator.Model.Blocked)
+        {
+            Console.WriteLine($"  blocked: {bn}: {(why.Length > 300 ? why[..300] + " ..." : why)}");
+        }
+        return 1;
     }
     File.WriteAllText(args[3], tw.ToString());
     if (library is not null)
