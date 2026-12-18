@@ -61,7 +61,10 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     public string Declarations => _out.ToString();
 
     /// <summary>A refusal, with the reason.</summary>
-    public sealed class Refused(string why) : Exception(why);
+    public class Refused(string why) : Exception(why);
+
+    /// <summary>A Nat literal too large to unfold to Nat.succ steps here: the term is stuck, as a neutral term is.</summary>
+    public sealed class LiteralStuck(string why) : Refused(why);
 
     // ---- terms ----------------------------------------------------------------------------------------------------
 

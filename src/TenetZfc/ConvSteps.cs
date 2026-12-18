@@ -56,13 +56,31 @@ public sealed partial class Model
     }
 
     /// <summary>Weak head normal form by the conversion steps, with ( ph -> ⟦e⟧ = ⟦e'⟧ ).</summary>
-    private (Expr, Proof) WhnfFull(PCtx c, Expr e)
+    private (Expr, Proof) WhnfFull(PCtx c, Expr e) => WhnfFull(c, e, out _);
+
+    /// <summary>
+    /// As above; stuck says a step met a literal too large to unfold (LiteralStuck), where the normal form so far is
+    /// returned: still ( ph -> ⟦e⟧ = ⟦e'⟧ ), as Lean's kernel leaves a term it can't reduce further.
+    /// </summary>
+    private (Expr, Proof) WhnfFull(PCtx c, Expr e, out bool stuck)
     {
         using var prof = Prof.Time("WhnfFull");
+        stuck = false;
         Proof cur = _d.Refl(c.Ph, TrIn(c, e));
         for (int i = 0; i < 2000; i++)
         {
-            if (ConvStep(c, e) is not (Expr next, Proof step))
+            (Expr, Proof)? r;
+            try
+            {
+                r = ConvStep(c, e);
+            }
+            catch (LiteralStuck ls)
+            {
+                Debug($"WhnfFull: stuck ({ls.Message})");
+                stuck = true;
+                return (e, cur);
+            }
+            if (r is not (Expr next, Proof step))
             {
                 return (e, cur);
             }
@@ -90,17 +108,13 @@ public sealed partial class Model
     private (Expr, Proof)? IotaStep(PCtx c, Expr e, Const head, ConstInfo rci, List<Expr> args)
     {
         int mi = rci.MajorIdx;
-        Expr maj;
-        Proof pm;
-        try
+        (Expr maj, Proof pm) = WhnfFull(c, args[mi], out bool stuck);
+        if (stuck && StructExpand(c, rci, args[mi]) is (Expr expandedArg, Proof pa))
         {
-            (maj, pm) = WhnfFull(c, args[mi]);
-        }
-        catch (Refused stuck) when (StructExpand(c, rci, args[mi]) is (Expr expandedArg, Proof pa))
-        {
-            // The major premise doesn't reduce here (Poly.cancel's result, whose fuel is a literal above 10), but the
-            // recursor is a structure's: η on the term as it is, as Lean's kernel does with a stuck major premise.
-            Debug($"IotaStep: η on the unreduced major premise ({stuck.Message})");
+            // The major premise doesn't reduce to a constructor here (Poly.cancel's result, whose fuel is a literal
+            // above 10), but the recursor is a structure's: η on the term as written, so its fields are the
+            // projections of that term, as the other side of the conversion has them.
+            Debug("IotaStep: η on the unreduced major premise");
             (maj, pm) = (expandedArg, pa);
         }
         if (maj is NatLit lit)
@@ -473,7 +487,7 @@ public sealed partial class Model
             }
             return (form, isSucc);
         }
-        int n = value <= 10 ? (int)value : throw new Refused("Nat literals above 10 aren't supported yet");
+        int n = value <= 10 ? (int)value : throw new LiteralStuck("Nat literals above 10 aren't supported yet");
         Name zero = t.Of("Nat.zero"), succ = t.Of("Nat.succ");
         Define(zero);
         string lit = TrIn(c, t.Nat(value));
