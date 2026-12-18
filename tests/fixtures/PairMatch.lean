@@ -1,5 +1,5 @@
--- A match on a pair that isn't a constructor application: Lean's kernel takes p to (p.1, p.2) (structure eta),
--- as Nat.Internal.Linear.ExprCnstr.toNormPoly does with Poly.cancel's result.
+-- A match on a pair that doesn't reduce to a constructor here: Nat.Internal.Linear.ExprCnstr.toNormPoly matches on
+-- Poly.cancel's result, whose fuel is a large literal. Lean's kernel takes such a pair p to (p.1, p.2) (structure eta).
 namespace PairMatch
 open Nat.Internal.Linear
 
@@ -8,18 +8,21 @@ structure C where
   l : List Nat
   r : List Nat
 
-def mkC (c : C) (p : List Nat × List Nat) : C :=
-  let (l, r) := p
-  { c with l, r }
-
 def den (c : C) : Prop := bif c.b then c.l = c.r else c.l ≠ c.r
 
-theorem match_fst (p : Nat × Nat) : (match p with | (a, _) => a) = p.1 := rfl
+def go : Nat → List Nat → List Nat × List Nat
+  | 0, l => (l, [])
+  | _ + 1, [] => ([], [])
+  | n + 1, _ :: l => go n l
 
-theorem mkC_l (c : C) (p : List Nat × List Nat) : (mkC c p).l = p.1 := rfl
+def split (l : List Nat) : List Nat × List Nat := go 1000 l
 
-theorem den_mkC (b : Bool) (l r : List Nat) (p : List Nat × List Nat) :
-    den (mkC ⟨b, l, r⟩ p) = (bif b then p.1 = p.2 else p.1 ≠ p.2) := rfl
+def mk2 (c : C) (m : List Nat) : C :=
+  let (l, r) := split m
+  { c with l, r }
+
+theorem mk2_den (b : Bool) (l r m : List Nat) :
+    den (mk2 ⟨b, l, r⟩ m) = (bif b then (split m).1 = (split m).2 else (split m).1 ≠ (split m).2) := rfl
 
 theorem toNormPoly_denote (ctx : Context) (e : Bool) (l r : Expr) :
     (ExprCnstr.toNormPoly ⟨e, l, r⟩).denote ctx =

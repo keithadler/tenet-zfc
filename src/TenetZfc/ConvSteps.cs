@@ -90,7 +90,19 @@ public sealed partial class Model
     private (Expr, Proof)? IotaStep(PCtx c, Expr e, Const head, ConstInfo rci, List<Expr> args)
     {
         int mi = rci.MajorIdx;
-        (Expr maj, Proof pm) = WhnfFull(c, args[mi]);
+        Expr maj;
+        Proof pm;
+        try
+        {
+            (maj, pm) = WhnfFull(c, args[mi]);
+        }
+        catch (Refused e) when (StructExpand(c, rci, args[mi]) is (Expr expandedArg, Proof pa))
+        {
+            // The major premise doesn't reduce here (Poly.cancel's result, whose fuel is a literal above 10), but the
+            // recursor is a structure's: η on the term as it is, as Lean's kernel does with a stuck major premise.
+            Debug($"IotaStep: η on the unreduced major premise ({e.Message})");
+            (maj, pm) = (expandedArg, pa);
+        }
         if (maj is NatLit lit)
         {
             (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value);
