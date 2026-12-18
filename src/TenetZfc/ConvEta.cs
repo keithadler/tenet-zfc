@@ -39,8 +39,8 @@ public sealed partial class Model
                 : pr.Apply("elmapfn", S(("A", tf), ("B", pr.Render(tn.Children[0])), ("C", df))));
             if (df != da)
             {
-                // The same domain up to bound variables (fneq2d).
-                Proof deq = AlphaIn(c.Ph, df, da);
+                // The same domain up to bound variables and abbreviations, as Poly for List (Nat × Var) (fneq2d).
+                Proof deq = DomainEq(c.Ph, df, da) ?? throw new Refused($"a function on {df} where {da} is expected");
                 fn = pr.Apply("mpbid", S(("ph", c.Ph), ("ps", $"{tf} Fn {df}"), ("ch", $"{tf} Fn {da}")), fn,
                     pr.Apply("fneq2d", S(("ph", c.Ph), ("A", df), ("B", da), ("F", tf)), deq));
             }
