@@ -96,11 +96,11 @@ public sealed partial class Model
         {
             (maj, pm) = WhnfFull(c, args[mi]);
         }
-        catch (Refused e) when (StructExpand(c, rci, args[mi]) is (Expr expandedArg, Proof pa))
+        catch (Refused stuck) when (StructExpand(c, rci, args[mi]) is (Expr expandedArg, Proof pa))
         {
             // The major premise doesn't reduce here (Poly.cancel's result, whose fuel is a literal above 10), but the
             // recursor is a structure's: η on the term as it is, as Lean's kernel does with a stuck major premise.
-            Debug($"IotaStep: η on the unreduced major premise ({e.Message})");
+            Debug($"IotaStep: η on the unreduced major premise ({stuck.Message})");
             (maj, pm) = (expandedArg, pa);
         }
         if (maj is NatLit lit)
