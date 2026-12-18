@@ -592,6 +592,21 @@ jobs:
             scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/pairmatch-$th.mm" --long-proofs-ok
             rm -f "$RUNNER_TEMP/mm/setmm/pairmatch-$th.mm"
           done
+      # Eta where the lambda binds an abbreviation of List and the function is typed on List (Expr.denote_toPoly_go
+      # has fun p : Poly => List.cons (k * v, fixedVar) p): the two domains are equal only after unfolding Poly
+      # (ConvEta.cs, DomainEq). On main both were refused with "can't show".
+      - name: Prove eta over an abbreviation of List, and verify
+        run: |
+          for th in eta_cons eta_poly; do
+            dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/etaalias.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$RUNNER_TEMP/mm/setmm/etaalias-$th.mm" "EtaAlias.$th"
+            grep -q "^ *lean-thm-EtaAlias.$th \\\$p" "$RUNNER_TEMP/mm/setmm/etaalias-$th.mm" || { echo "no lean-thm-EtaAlias.$th"; exit 1; }
+            out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read etaalias-$th.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" "etaalias-$th.mm")
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/etaalias-$th.mm" --long-proofs-ok
+            rm -f "$RUNNER_TEMP/mm/setmm/etaalias-$th.mm"
+          done
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
