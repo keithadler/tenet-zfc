@@ -2017,9 +2017,13 @@ public sealed partial class Model
                 }
             }
         }
-        catch (Refused)
+        catch (Refused e)
         {
             Debug($"typing {n} was refused");   // innermost first: the constant a theorem's refusal comes from
+            if (KeepGoing && Postulate(n, e.Message) is (string, string) stand)
+            {
+                return stand;
+            }
             throw;
         }
         finally
@@ -2027,6 +2031,44 @@ public sealed partial class Model
             OnTyping?.Invoke($"{n}", false);
             // Done, or refused: either way no longer in progress (a later theorem may try it again).
             _typing_.Remove(n);
+        }
+    }
+
+    /// <summary>
+    /// TENET_KEEP_GOING: when a constant's typing is refused, its typing lemma is postulated ($a, never written out)
+    /// and the run goes on, so one run lists every refusal it can reach instead of only the first (<see cref="Blocked"/>).
+    /// A theorem proved this way is not a proof, and the theorem command doesn't count or write it as one.
+    /// </summary>
+    public static readonly bool KeepGoing = System.Environment.GetEnvironmentVariable("TENET_KEEP_GOING") is not null;
+
+    /// <summary>The constants whose typing was refused and postulated under TENET_KEEP_GOING, with why, in order.</summary>
+    public List<(string Name, string Why)> Blocked { get; } = [];
+
+    private (string Label, string Ty)? Postulate(Name n, string why)
+    {
+        try
+        {
+            if (env.Find(n) is not ConstInfo ci)
+            {
+                return null;
+            }
+            var c = new PCtx { Ph = UHyp };
+            string text = TrIn(c, t.Const(n, ci.LevelParams.Select(p => t.Param(p)).ToArray()));
+            string ty = TrIn(c, ci.Type);
+            string label = $"lean-ty-{LabelOf(n)}";
+            if (pr.Database.Statements.ContainsKey(label))
+            {
+                return null;
+            }
+            pr.Database.Extend($"\n  {label} $a |- ( {UHyp} -> {text} e. {ty} ) $.\n");
+            _constTy[n] = (label, ty);
+            Blocked.Add(($"{n}", why));
+            Console.Error.WriteLine($"keep-going: postulated the typing of {n}: {why}");
+            return (label, ty);
+        }
+        catch (Refused)
+        {
+            return null;   // its type doesn't translate either: the refusal goes up to whatever uses it
         }
     }
 
