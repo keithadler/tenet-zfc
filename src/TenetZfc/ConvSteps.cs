@@ -119,7 +119,9 @@ public sealed partial class Model
         }
         if (maj is NatLit lit)
         {
-            (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value);
+            // Nat.rec at a literal above 10 (a fuel argument, as Poly.cancel's): the literal is Nat.succ of the one
+            // before it by the Nat bridge, one step, so the recursion goes only as deep as it is used.
+            (Expr ctorForm, Proof pl) = LitToCtor(c, lit.Value, allowBig: $"{head.Name}" == "Nat.rec");
             (maj, pm) = (ctorForm, _d.Trans(pm, pl));
         }
         if (maj is StrLit slit)
