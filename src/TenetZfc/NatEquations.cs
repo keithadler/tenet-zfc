@@ -417,9 +417,9 @@ public sealed partial class Model
             Proof below = _arith.AddPlusOne(r, e);   // ( ( R + E ) + 1 ) = B
             Proof ab = pr.Apply("pm3.2i", S(("ph", $"{A} e. NN0"), ("ps", $"{B} e. NN0")), _arith.Nn0(r0), _arith.Nn0(r1));
             Proof re = pr.Apply("pm3.2i", S(("ph", $"{R} e. NN0"), ("ps", $"{E} e. NN0")), _arith.Nn0(r), _arith.Nn0(e));
-            Proof qre = pr.Apply("pm3.2i", S(("ph", $"{Q} e. NN0"), ("ps", $"( {R} e. NN0 /\ {E} e. NN0 )")), _arith.Nn0(q), re);
+            Proof qre = pr.Apply("pm3.2i", S(("ph", $"{Q} e. NN0"), ("ps", $"( {R} e. NN0 /\\ {E} e. NN0 )")), _arith.Nn0(q), re);
             Proof facts = pr.Apply("pm3.2i", S(("ph", $"( ( {R} + {E} ) + 1 ) = {B}"), ("ps", $"( ( {B} x. {Q} ) + {R} ) = {A}")), below, val);
-            Proof spec = pr.Apply("pm3.2i", S(("ph", $"( {Q} e. NN0 /\ ( {R} e. NN0 /\ {E} e. NN0 ) )"), ("ps", $"( ( ( {R} + {E} ) + 1 ) = {B} /\ ( ( {B} x. {Q} ) + {R} ) = {A} )")), qre, facts);
+            Proof spec = pr.Apply("pm3.2i", S(("ph", $"( {Q} e. NN0 /\\ ( {R} e. NN0 /\\ {E} e. NN0 ) )"), ("ps", $"( ( ( {R} + {E} ) + 1 ) = {B} /\\ ( ( {B} x. {Q} ) + {R} ) = {A} )")), qre, facts);
             Proof hu = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
             Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, ab)), _d.Lift(c.Ph, spec));
             Proof step = _d.Syl(hyps, pr.Apply(label, S(("U", "U"), ("A", A), ("B", B), ("Q", Q), ("R", R), ("E", E))));
