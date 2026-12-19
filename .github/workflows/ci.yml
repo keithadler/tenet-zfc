@@ -430,7 +430,8 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bigthm.mm)
-          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/bigthm.mm" --all
+          # mmj2 holds the whole file: 2 GB of heap ran out on it.
+          TENET_ZFC_MMJ2_HEAP=8G scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/bigthm.mm" --all
           rm -f "$mm/biglib.mm" "$mm/bigthm.mm"
       # funext is proved in the model directly (docs/milestone3.md): Lean's proof goes through the quotient, and the
       # translator can't follow it. Every theorem that uses funext was refused at its typing lemma.
