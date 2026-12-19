@@ -381,10 +381,14 @@ public sealed partial class Model
     /// </summary>
     private (Expr, Proof)? NatDivStep(PCtx c, Const k, List<Expr> args, string f)
     {
-        if (LitValue(args[0]) is not { } r0 || LitValue(args[1]) is not { } r1 || r1.IsZero)
+        // Each argument plainly a literal, or closed and to be reduced to one (Nat.shiftRight 15 4 is
+        // shiftRight 15 3 / 2: the dividend is a closed call, evaluated first, as the kernel does).
+        System.Numerics.BigInteger? l0 = LitValue(args[0]), l1 = LitValue(args[1]);
+        if ((l0 is null && Open(args[0])) || (l1 is null && Open(args[1])) || l1 is { IsZero: true })
         {
             return null;
         }
+        static bool Open(Expr x) => x.HasFVar || x.LooseBVarRange > 0;
         try
         {
             string label = f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod";
@@ -394,18 +398,24 @@ public sealed partial class Model
             }
             var shaped = new List<Expr>(args);
             Proof cur = _d.Refl(c.Ph, TrIn(c, t.MkApp(k, args)));
-            var v = new[] { r0, r1 };
+            var v = new System.Numerics.BigInteger[2];
             for (int i = 0; i < 2; i++)
             {
-                if (LitOf(c, shaped[i]) is not var (wv, wp) || wv != v[i])
+                if (LitOf(c, shaped[i]) is not var (wv, wp) || (i == 0 ? l0 : l1) is { } lv && wv != lv)
                 {
                     return null;
                 }
+                v[i] = wv;
                 if (wp is { } pl)
                 {
                     cur = _d.Trans(cur, ArgCong(c, k, shaped, i, pl));
                     shaped[i] = t.Nat(v[i]);
                 }
+            }
+            System.Numerics.BigInteger r0 = v[0], r1 = v[1];
+            if (r1.IsZero)
+            {
+                return null;
             }
             System.Numerics.BigInteger q = System.Numerics.BigInteger.Divide(r0, r1), r = r0 - q * r1, e = r1 - r - 1;
             _arith ??= new DecimalArith(pr, pr.Database);
