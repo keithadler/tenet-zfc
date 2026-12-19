@@ -251,6 +251,12 @@ public sealed partial class Model
     /// <summary>Builds the Nat bridge up to lean-nat-litadd, -litmul and -litpow in this run (set by the theorem translator).</summary>
     internal Action? NatBridgeBuilder { get; set; }
 
+    /// <summary>Adds the division bridge on its own (TheoremTranslator.BuildNatDivBridge): for a run whose library has the
+    /// rest of the Nat bridge, so EnsureNatBridge builds nothing, but not lean-nat-litdiv.</summary>
+    internal Action? NatDivBuilder { get; set; }
+
+    private bool _natDivTried;
+
     private bool _natBridgeBuilding, _natBridgeFailed;
     private DecimalArith? _arith;
 
@@ -284,6 +290,35 @@ public sealed partial class Model
         {
             _natBridgeBuilding = false;
         }
+    }
+
+    /// <summary>The Nat bridge with its division rules: built here if a library brought the bridge without them. Tried once.</summary>
+    private bool EnsureNatDivBridge(string label)
+    {
+        if (!EnsureNatBridge())
+        {
+            return false;
+        }
+        if (pr.Database.Statements.ContainsKey(label))
+        {
+            return true;
+        }
+        if (_natDivTried || _natBridgeBuilding || NatDivBuilder is null)
+        {
+            return false;
+        }
+        _natDivTried = true;
+        _natBridgeBuilding = true;
+        try
+        {
+            NatDivBuilder();
+        }
+        finally
+        {
+            _natBridgeBuilding = false;
+        }
+        Debug($"NatDivBridge: built on its own, {label} {(pr.Database.Statements.ContainsKey(label) ? "now there" : "still missing")}");
+        return pr.Database.Statements.ContainsKey(label);
     }
 
     /// <summary>
@@ -392,7 +427,7 @@ public sealed partial class Model
         try
         {
             string label = f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod";
-            if (!EnsureNatBridge() || !pr.Database.Statements.ContainsKey(label))
+            if (!EnsureNatDivBridge(label))
             {
                 return null;
             }

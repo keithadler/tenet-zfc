@@ -31,6 +31,7 @@ public sealed partial class TheoremTranslator
         _mono = new Monomorph(t, env);
         _model = new Model(t, _mono.Env, pr, tower: true, lowered: lowered);
         _model.NatBridgeBuilder = () => BuildNatBridge(pr, lowered);
+        _model.NatDivBuilder = () => BuildNatDivBridge(null, pr, lowered);
     }
 
     /// <summary>
@@ -65,22 +66,33 @@ public sealed partial class TheoremTranslator
                 _model.Define(((Const)Const0("Nat.beq")).Name);
                 bridge.NatBeqRules(this);
             }
-            if (new[] { "Nat.div", "Nat.mod", "Nat.div_add_mod", "Nat.mod_lt", "Nat.sub_add_cancel", "Nat.le.intro", "LT.lt", "instLTNat" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+            BuildNatDivBridge(bridge, pr, lowered);
+        }
+    }
+
+    /// <summary>
+    /// Division and remainder on literals in one step (NatBridge.Div.cs), when the export has what it needs. With the rest
+    /// of the bridge, or on its own (bridge null) when a library brought the rest but not this (Model.EnsureNatDivBridge).
+    /// Its own failure leaves the rest of the bridge.
+    /// </summary>
+    private void BuildNatDivBridge(NatBridge? bridge, Prover pr, bool lowered)
+    {
+        if (!new[] { "Nat.ble", "Nat.div", "Nat.mod", "Nat.div_add_mod", "Nat.mod_lt", "Nat.sub_add_cancel", "Nat.le.intro", "LT.lt", "instLTNat" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+        {
+            return;
+        }
+        try
+        {
+            bridge ??= new NatBridge(pr, tower: true, lowered: lowered, sink: _model.EmitBridgeLemma);
+            foreach (string c in new[] { "Nat.div", "Nat.mod" })
             {
-                // Division and remainder on literals in one step (NatBridge.Div.cs). Its own failure leaves the rest of the bridge.
-                try
-                {
-                    foreach (string c in new[] { "Nat.div", "Nat.mod" })
-                    {
-                        _model.Define(((Const)Const0(c)).Name);
-                    }
-                    bridge.NatDivRules(this);
-                }
-                catch (Exception e) when (e is Model.Refused or InvalidOperationException)
-                {
-                    Console.Error.WriteLine($"[debug] NatDivRules: {e.Message}");
-                }
+                _model.Define(((Const)Const0(c)).Name);
             }
+            bridge.NatDivRules(this);
+        }
+        catch (Exception e) when (e is Model.Refused or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"[debug] NatDivRules: {e.Message}");
         }
     }
 
