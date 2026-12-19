@@ -661,7 +661,7 @@ jobs:
         run: |
           mm="$RUNNER_TEMP/mm/setmm"
           tz() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- "$@"; }
-          tz library tests/fixtures/bigfuel.ndjson "$mm/set.mm" "$mm/natlib.mm" BigFuel.valid
+          tz library tests/fixtures/bigfuel.ndjson "$mm/set.mm" "$mm/natlib.mm" BigFuel.valid --budget 1800
           grep -q '^ *lean-nat-litpow \$p' "$mm/natlib.mm" || { echo "no lean-nat-litpow in the library"; exit 1; }
           if grep -q '^ *lean-nat-litdiv \$p' "$mm/natlib.mm"; then echo "the library already has lean-nat-litdiv"; exit 1; fi
           tz theorem tests/fixtures/sparseland.ndjson "$mm/set.mm" "$mm/divlib.mm" SparseLand.shr --library "$mm/natlib.mm"
