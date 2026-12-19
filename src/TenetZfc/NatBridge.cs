@@ -1297,6 +1297,10 @@ public sealed partial class NatBridge
             (_, "HMul.hMul.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.mul"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "Nat.sub", 2) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[0])), Nf(tt, a[1])),
             (_, "HSub.hSub.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.sub"), Nf(tt, a[4])), Nf(tt, a[5])),
+            (_, "Nat.div", 2) => t.App(t.App(tt.Const0("Nat.div"), Nf(tt, a[0])), Nf(tt, a[1])),
+            (_, "HDiv.hDiv.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.div"), Nf(tt, a[4])), Nf(tt, a[5])),
+            (_, "Nat.mod", 2) => t.App(t.App(tt.Const0("Nat.mod"), Nf(tt, a[0])), Nf(tt, a[1])),
+            (_, "HMod.hMod.{0,0,0}", 6) => t.App(t.App(tt.Const0("Nat.mod"), Nf(tt, a[4])), Nf(tt, a[5])),
             (_, "OfNat.ofNat.{0}", 3) when a[1] is NatLit l && l.Value <= 10 => Lit(l.Value),
             _ => throw new Model.Refused($"restating: {e} is not built from +, *, literals, Nat.succ and variables"),
         };
@@ -1335,6 +1339,13 @@ public sealed partial class NatBridge
             {
                 string x = _pr.Render(inner.Children[0]);
                 return Imp(ph, "lean-nat-natmul-el", [hu, Use("jca", Mem(ph, x, hu), Mem(ph, arg, hu))]);
+            }
+            foreach (string op in new[] { "Nat.div", "Nat.mod" })
+            {
+                if (inner.Rule.Label == "cfv" && _pr.Render(inner.Children[1]) == $"( lean.{op} ` U )" && Db.Statements.ContainsKey($"lean-ty-{op}"))
+                {
+                    return OpMem(ph, op, Mem(ph, _pr.Render(inner.Children[0]), hu), Mem(ph, arg, hu), hu);
+                }
             }
         }
         return Hyp(ph, $"{nf} e. {Nat}");

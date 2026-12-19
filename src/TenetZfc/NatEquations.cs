@@ -251,6 +251,12 @@ public sealed partial class Model
     /// <summary>Builds the Nat bridge up to lean-nat-litadd, -litmul and -litpow in this run (set by the theorem translator).</summary>
     internal Action? NatBridgeBuilder { get; set; }
 
+    /// <summary>Adds the division bridge on its own (TheoremTranslator.BuildNatDivBridge): for a run whose library has the
+    /// rest of the Nat bridge, so EnsureNatBridge builds nothing, but not lean-nat-litdiv.</summary>
+    internal Action? NatDivBuilder { get; set; }
+
+    private bool _natDivTried;
+
     private bool _natBridgeBuilding, _natBridgeFailed;
     private DecimalArith? _arith;
 
@@ -284,6 +290,35 @@ public sealed partial class Model
         {
             _natBridgeBuilding = false;
         }
+    }
+
+    /// <summary>The Nat bridge with its division rules: built here if a library brought the bridge without them. Tried once.</summary>
+    private bool EnsureNatDivBridge(string label)
+    {
+        if (!EnsureNatBridge())
+        {
+            return false;
+        }
+        if (pr.Database.Statements.ContainsKey(label))
+        {
+            return true;
+        }
+        if (_natDivTried || _natBridgeBuilding || NatDivBuilder is null)
+        {
+            return false;
+        }
+        _natDivTried = true;
+        _natBridgeBuilding = true;
+        try
+        {
+            NatDivBuilder();
+        }
+        finally
+        {
+            _natBridgeBuilding = false;
+        }
+        Debug($"NatDivBridge: built on its own, {label} {(pr.Database.Statements.ContainsKey(label) ? "now there" : "still missing")}");
+        return pr.Database.Statements.ContainsKey(label);
     }
 
     /// <summary>
@@ -375,6 +410,80 @@ public sealed partial class Model
     }
 
     /// <summary>
+    /// Nat.div or Nat.mod at two literals (the divisor not 0), in one step at any size: ( ph -> ⟦f a b⟧ = ⟦q⟧ ) by
+    /// lean-nat-litdiv or lean-nat-litmod (NatBridge.Div.cs) and set.mm's decimal arithmetic for ( ( r + e ) + 1 ) = b and
+    /// ( ( b x. q ) + r ) = a. Unfolding Nat.div runs on fuel and well-founded recursion, a long way even at 15 / 2.
+    /// </summary>
+    private (Expr, Proof)? NatDivStep(PCtx c, Const k, List<Expr> args, string f)
+    {
+        // Each argument plainly a literal, or closed and to be reduced to one (Nat.shiftRight 15 4 is
+        // shiftRight 15 3 / 2: the dividend is a closed call, evaluated first, as the kernel does).
+        System.Numerics.BigInteger? l0 = LitValue(args[0]), l1 = LitValue(args[1]);
+        if ((l0 is null && Open(args[0])) || (l1 is null && Open(args[1])) || l1 is { IsZero: true })
+        {
+            return null;
+        }
+        static bool Open(Expr x) => x.HasFVar || x.LooseBVarRange > 0;
+        try
+        {
+            string label = f == "Nat.div" ? "lean-nat-litdiv" : "lean-nat-litmod";
+            if (!EnsureNatDivBridge(label))
+            {
+                return null;
+            }
+            var shaped = new List<Expr>(args);
+            Proof cur = _d.Refl(c.Ph, TrIn(c, t.MkApp(k, args)));
+            var v = new System.Numerics.BigInteger[2];
+            for (int i = 0; i < 2; i++)
+            {
+                if (LitOf(c, shaped[i]) is not var (wv, wp) || (i == 0 ? l0 : l1) is { } lv && wv != lv)
+                {
+                    return null;
+                }
+                v[i] = wv;
+                if (wp is { } pl)
+                {
+                    cur = _d.Trans(cur, ArgCong(c, k, shaped, i, pl));
+                    shaped[i] = t.Nat(v[i]);
+                }
+            }
+            System.Numerics.BigInteger r0 = v[0], r1 = v[1];
+            if (r1.IsZero)
+            {
+                return null;
+            }
+            System.Numerics.BigInteger q = System.Numerics.BigInteger.Divide(r0, r1), r = r0 - q * r1, e = r1 - r - 1;
+            _arith ??= new DecimalArith(pr, pr.Database);
+            string A = DecimalArith.Numeral(r0), B = DecimalArith.Numeral(r1), Q = DecimalArith.Numeral(q), R = DecimalArith.Numeral(r), E = DecimalArith.Numeral(e);
+            string P = DecimalArith.Numeral(r1 * q);
+            // ( ( B x. Q ) + R ) = A, from ( B x. Q ) = P and ( P + R ) = A.
+            Proof prodR = pr.Apply("oveq1i", S(("A", $"( {B} x. {Q} )"), ("B", P), ("C", R), ("F", "+")), _arith.Mul(r1, q));
+            Proof val = pr.Apply("eqtri", S(("A", $"( ( {B} x. {Q} ) + {R} )"), ("B", $"( {P} + {R} )"), ("C", A)), prodR, _arith.Add(r1 * q, r));
+            Proof below = _arith.AddPlusOne(r, e);   // ( ( R + E ) + 1 ) = B
+            Proof ab = pr.Apply("pm3.2i", S(("ph", $"{A} e. NN0"), ("ps", $"{B} e. NN0")), _arith.Nn0(r0), _arith.Nn0(r1));
+            Proof re = pr.Apply("pm3.2i", S(("ph", $"{R} e. NN0"), ("ps", $"{E} e. NN0")), _arith.Nn0(r), _arith.Nn0(e));
+            Proof qre = pr.Apply("pm3.2i", S(("ph", $"{Q} e. NN0"), ("ps", $"( {R} e. NN0 /\\ {E} e. NN0 )")), _arith.Nn0(q), re);
+            Proof facts = pr.Apply("pm3.2i", S(("ph", $"( ( {R} + {E} ) + 1 ) = {B}"), ("ps", $"( ( {B} x. {Q} ) + {R} ) = {A}")), below, val);
+            Proof spec = pr.Apply("pm3.2i", S(("ph", $"( {Q} e. NN0 /\\ ( {R} e. NN0 /\\ {E} e. NN0 ) )"), ("ps", $"( ( ( {R} + {E} ) + 1 ) = {B} /\\ ( ( {B} x. {Q} ) + {R} ) = {A} )")), qre, facts);
+            Proof hu = Hyp(c.Ph, UHyp) ?? throw new Refused($"no {UHyp}");
+            Proof hyps = _d.Jca(_d.Jca(hu, _d.Lift(c.Ph, ab)), _d.Lift(c.Ph, spec));
+            Proof step = _d.Syl(hyps, pr.Apply(label, S(("U", "U"), ("A", A), ("B", B), ("Q", Q), ("R", R), ("E", E))));
+            if (Lhs(step) != Rhs(cur))
+            {
+                step = _d.Trans(AlphaTo(c, Rhs(cur), Lhs(step)), step);
+            }
+            Expr next = t.Nat(f == "Nat.div" ? q : r);
+            Debug($"NatLitStep {f} {r0} {r1}");
+            return (next, Reconcile(c, _d.Trans(cur, step), next));
+        }
+        catch (Exception ex) when (ex is Refused or InvalidOperationException)
+        {
+            Debug($"NatLitStep {f}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Nat.add, Nat.mul, Nat.pow or Nat.ble at two literals, in one step: ( ph -> ⟦f a b⟧ = ⟦c⟧ ) for the literal (or
     /// Bool) c the kernel computes, by lean-nat-litadd, -litmul, -litpow, -litble-t or -litble-f (NatBridge.LiteralRules,
     /// NatBleRules) and set.mm's decimal arithmetic (DecimalArith). Only past 10, where unfolding one successor at a
@@ -384,10 +493,14 @@ public sealed partial class Model
     private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
     {
         string f = BaseName(k.Name);
-        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
             )
         {
             return null;
+        }
+        if (f is "Nat.div" or "Nat.mod")
+        {
+            return NatDivStep(c, k, args, f);
         }
         // Both plainly literals; or, for Nat.ble, one a literal past 10 and the other to be reduced (the recursion
         // equations can't take a literal past 10 apart, so nothing is lost by trying).
