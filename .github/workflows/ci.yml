@@ -624,6 +624,19 @@ jobs:
           [ "$rc" = 1 ] && echo "$out" | grep -q 'KeepGoing.both: refused: no typing lemma yet for KeepGoing.a1' || exit 1
           ! echo "$out" | grep -q 'blocked:' || exit 1
           rm -f "$f"
+      # Nat.rec at a literal above 10 (Nat.Internal.Linear's fuel, 1000000): the literal is Nat.succ of the one before it
+      # by the Nat bridge, one step. On main the theorem was refused with "Nat literals above 10 aren't supported yet".
+      - name: Evaluate on a fuel literal above 10, and verify
+        run: |
+          f="$RUNNER_TEMP/mm/setmm/bigfuel.mm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/bigfuel.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" BigFuel.valid
+          grep -q "^ *lean-thm-BigFuel.valid \\\$p" "$f" || { echo "no lean-thm-BigFuel.valid"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read bigfuel.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bigfuel.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
+          rm -f "$f"
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
