@@ -65,6 +65,22 @@ public sealed partial class TheoremTranslator
                 _model.Define(((Const)Const0("Nat.beq")).Name);
                 bridge.NatBeqRules(this);
             }
+            if (new[] { "Nat.div", "Nat.mod", "Nat.div_add_mod", "Nat.mod_lt", "Nat.sub_add_cancel", "Nat.le.intro", "LT.lt", "instLTNat" }.All(c => _mono.Env.Find(_t.Of(c)) is not null))
+            {
+                // Division and remainder on literals in one step (NatBridge.Div.cs). Its own failure leaves the rest of the bridge.
+                try
+                {
+                    foreach (string c in new[] { "Nat.div", "Nat.mod" })
+                    {
+                        _model.Define(((Const)Const0(c)).Name);
+                    }
+                    bridge.NatDivRules(this);
+                }
+                catch (Exception e) when (e is Model.Refused or InvalidOperationException)
+                {
+                    Console.Error.WriteLine($"[debug] NatDivRules: {e.Message}");
+                }
+            }
         }
     }
 
@@ -1985,6 +2001,9 @@ public sealed partial class Model
         ConstInfo ci = env.Find(k.Name)!;
         return new Typed(r, ty, _ops.InstantiateLevels(ci.Type, ci.LevelParams, k.Levels));
     }
+
+    /// <summary>The label of c's typing lemma, lean-ty-c, proving it first if need be (the Nat bridge's division rules).</summary>
+    public string EnsureTypingLemma(Name n) => ConstTyLemma(n).Label;
 
     /// <summary>lean-ty-c: |- ( U e. lean.-tower -> ⟦c⟧ e. ⟦type of c⟧ ), proved once.</summary>
     private (string Label, string Ty) ConstTyLemma(Name n)
