@@ -653,6 +653,26 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" sparseland.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
           rm -f "$f"
+      # The division bridge when a library already has the rest of the Nat bridge (the headline's case): the run
+      # builds the division rules on their own (NatEquations.cs EnsureNatDivBridge). BigFuel's export has no
+      # Nat.div_add_mod, so its library has lean-nat-litpow and no lean-nat-litdiv. Without this, a run with such a
+      # library never built the division rules, and SparseLand.shr was refused.
+      - name: Divide literals with a library that has the Nat bridge but not division, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          tz() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- "$@"; }
+          tz library tests/fixtures/bigfuel.ndjson "$mm/set.mm" "$mm/natlib.mm" BigFuel.valid
+          grep -q '^ *lean-nat-litpow \$p' "$mm/natlib.mm" || { echo "no lean-nat-litpow in the library"; exit 1; }
+          if grep -q '^ *lean-nat-litdiv \$p' "$mm/natlib.mm"; then echo "the library already has lean-nat-litdiv"; exit 1; fi
+          tz theorem tests/fixtures/sparseland.ndjson "$mm/set.mm" "$mm/divlib.mm" SparseLand.shr --library "$mm/natlib.mm"
+          grep -q '^ *lean-thm-SparseLand.shr \$p' "$mm/divlib.mm" || { echo "no lean-thm-SparseLand.shr"; exit 1; }
+          grep -q '^\$\[ natlib.mm \$\]' "$mm/divlib.mm"
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read divlib.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" divlib.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/divlib.mm" --long-proofs-ok --all
+          rm -f "$mm/natlib.mm" "$mm/divlib.mm"
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
