@@ -42,11 +42,18 @@ public sealed partial class Model
         return Go(n);
     }
 
-    /// <summary>An alpha-variant of the text whose binders avoid the given variables (renamed to fresh ones).</summary>
+    /// <summary>
+    /// An alpha-variant of the text whose binders avoid the given variables (renamed to fresh ones). Each renamed binder
+    /// gets a variable used nowhere else in the text (later steps rely on that: fvixp and iuneq1d need a context's
+    /// binders distinct from one another). When those run out, as in a text with hundreds of binders (the Expr.add case
+    /// of toPoly_k_eq_toPoly, 22,819 tokens), a binder takes one that avoids only its own scope, the given variables and
+    /// alsoAvoid's, which can't capture anything, so binders side by side share it.
+    /// </summary>
     private string RenameApart(string text, ISet<string> avoid, params string[] alsoAvoid)
     {
         using var prof = Prof.Time("RenameApart");
-        var used = new HashSet<string>(text.Split(' ').Concat(avoid).Concat(alsoAvoid.SelectMany(a => a.Split(' '))));
+        var outside = new HashSet<string>(avoid.Concat(alsoAvoid.SelectMany(a => a.Split(' '))));
+        var used = new HashSet<string>(text.Split(' ').Concat(outside));
         SyntaxTree n = pr.Parse("class", text.Split(' ')) ?? pr.Parse("wff", text.Split(' ')) ?? throw new Refused($"does not parse: {text}");
         string Go(SyntaxTree m)
         {
@@ -61,8 +68,17 @@ public sealed partial class Model
             if (sv >= 0 && m.Rule.Label is not ("cv" or "wel" or "weq") && avoid.Contains(kids[sv]))
             {
                 string old = kids[sv];
-                string y = FirstVar(v => !used.Contains(v));
-                used.Add(y);
+                string y;
+                if (SetVars.Any(v => !used.Contains(v)))
+                {
+                    y = FirstVar(v => !used.Contains(v));
+                    used.Add(y);
+                }
+                else
+                {
+                    var inside = kids.SelectMany(k => k.Split(' ')).ToHashSet();
+                    y = FirstVar(v => !outside.Contains(v) && !inside.Contains(v));
+                }
                 for (int i = 0; i < kids.Count; i++)
                 {
                     if (i != sv && IsScope(m.Rule.Label, vars[i]))
