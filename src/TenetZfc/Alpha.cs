@@ -42,11 +42,16 @@ public sealed partial class Model
         return Go(n);
     }
 
-    /// <summary>An alpha-variant of the text whose binders avoid the given variables (renamed to fresh ones).</summary>
+    /// <summary>
+    /// An alpha-variant of the text whose binders avoid the given variables (renamed to fresh ones). A renamed binder's
+    /// new variable avoids only its own scope's text (it can't capture anything outside it), the given variables and
+    /// alsoAvoid's, so binders side by side share one: a text with hundreds of them (toPoly_k_eq_toPoly's has 22,819
+    /// tokens) would otherwise use up the model's set variables.
+    /// </summary>
     private string RenameApart(string text, ISet<string> avoid, params string[] alsoAvoid)
     {
         using var prof = Prof.Time("RenameApart");
-        var used = new HashSet<string>(text.Split(' ').Concat(avoid).Concat(alsoAvoid.SelectMany(a => a.Split(' '))));
+        var outside = new HashSet<string>(avoid.Concat(alsoAvoid.SelectMany(a => a.Split(' '))));
         SyntaxTree n = pr.Parse("class", text.Split(' ')) ?? pr.Parse("wff", text.Split(' ')) ?? throw new Refused($"does not parse: {text}");
         string Go(SyntaxTree m)
         {
@@ -61,8 +66,8 @@ public sealed partial class Model
             if (sv >= 0 && m.Rule.Label is not ("cv" or "wel" or "weq") && avoid.Contains(kids[sv]))
             {
                 string old = kids[sv];
-                string y = FirstVar(v => !used.Contains(v));
-                used.Add(y);
+                var inside = kids.SelectMany(k => k.Split(' ')).ToHashSet();
+                string y = FirstVar(v => !outside.Contains(v) && !inside.Contains(v));
                 for (int i = 0; i < kids.Count; i++)
                 {
                     if (i != sv && IsScope(m.Rule.Label, vars[i]))
