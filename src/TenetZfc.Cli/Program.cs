@@ -261,6 +261,14 @@ if (args.Length >= 5 && args[0] == "theorem")
     TenetZfc.Environment tenv = Reader.ReadExport(tt, args[1]);
     var tpr = new TenetZfc.Metamath.Prover(TenetZfc.Metamath.Database.ReadChain(library ?? args[2]));
     var translator = new TheoremTranslator(tt, tenv, tpr, lowered);
+    // Probe: a heartbeat with the caches' sizes, so a run killed for memory says which grew.
+    using var tprogress = System.Environment.GetEnvironmentVariable("TENET_MEMPROBE") is null ? null
+        : new ProgressLog(m => Console.Error.WriteLine(m))
+        {
+            Extra = () => string.Join("; ", translator.Model.Caches().Select(c => $"{c.Name} {c.Size}"))
+                + $"; prover {tpr.CacheStats()}; shared {tpr.Database.Shared.Stats()}; statements {tpr.Database.Statements.Count}",
+        };
+    tprogress?.Attach(translator);
     var tw = new TenetZfc.Metamath.Writer(Path.GetFileName(library ?? args[2]), "Lean theorems proved through tenet-zfc's model (docs/milestone3.md)", CompressAgainst(tpr.Database));
     var done = new List<(string Label, TenetZfc.Metamath.Expr Statement, List<string> Proof, string Name)>();
     int tstatus = 0;
