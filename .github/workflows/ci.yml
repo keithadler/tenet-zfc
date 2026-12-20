@@ -408,6 +408,31 @@ jobs:
             if echo "$out" | grep -q '?Error'; then exit 1; fi
             (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" "$g.mm")
           done
+      # A library longer than a .NET string can be (about 2^30 characters): the headline's grew past it, and reading it
+      # whole failed with "Out of memory" before translating anything. Databases are now read as a stream. Here a small
+      # library is padded with a comment past the limit, then a theorem cites it.
+      - name: Prove a theorem against a library longer than a .NET string, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          tz() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- "$@"; }
+          tz library tests/fixtures/library.ndjson "$mm/set.mm" "$mm/biglib.mm" Nat.succ_add Nat.add_succ lean-ty-Nat.add_zero 'Eq.{1}'
+          python3 -I -c 'import sys
+          with open(sys.argv[1], "a") as f:
+              f.write("$(\n")
+              line = "x" * 999 + "\n"
+              for _ in range(1_100_000): f.write(line)
+              f.write("$)\n")' "$mm/biglib.mm"
+          size=$(stat -c %s "$mm/biglib.mm"); echo "biglib.mm: $size bytes"; [ "$size" -gt 1073741791 ]
+          tz theorem tests/fixtures/library.ndjson "$mm/set.mm" "$mm/bigthm.mm" Nat.add_comm --library "$mm/biglib.mm"
+          grep -q '^ *lean-thm-Nat.add_comm \$p' "$mm/bigthm.mm"
+          grep -q '^\$\[ biglib.mm \$\]' "$mm/bigthm.mm"
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read bigthm.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bigthm.mm)
+          # mmj2 holds the whole file: 2 GB of heap ran out on it.
+          TENET_ZFC_MMJ2_HEAP=8G scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/bigthm.mm" --all
+          rm -f "$mm/biglib.mm" "$mm/bigthm.mm"
       # funext is proved in the model directly (docs/milestone3.md): Lean's proof goes through the quotient, and the
       # translator can't follow it. Every theorem that uses funext was refused at its typing lemma.
       - name: Prove theorems that use funext, and verify

@@ -117,7 +117,10 @@ public sealed class Database
     public static Database Read(string path)
     {
         var db = new Database();
-        db.Parse(Tokens(File.ReadAllText(path)));
+        using (var reader = new StreamReader(path))
+        {
+            db.Parse(Tokens(reader));
+        }
         return db;
     }
 
@@ -152,7 +155,9 @@ public sealed class Database
         var db = new Database();
         foreach (string p in IncludeChain(path))
         {
-            db.Parse(Tokens(File.ReadAllText(p)));
+            // Streamed: a library can be longer than a .NET string can be (about 2^30 characters).
+            using var reader = new StreamReader(p);
+            db.Parse(Tokens(reader));
         }
         return db;
     }
@@ -160,31 +165,41 @@ public sealed class Database
     /// <summary>Read more statements into the database, as if they followed what it has read: the translator's own definitions.</summary>
     public void Extend(string text) => Parse(Tokens(text));
 
-    private static IEnumerable<string> Tokens(string text)
+    private static IEnumerable<string> Tokens(string text) => Tokens(new StringReader(text));
+
+    /// <summary>The tokens, comments left out: a comment runs from a "$(" token to the first "$)" after it.</summary>
+    private static IEnumerable<string> Tokens(TextReader reader)
     {
-        int i = 0, n = text.Length;
-        while (i < n)
+        var tok = new StringBuilder();
+        int c = reader.Read();
+        while (true)
         {
-            while (i < n && char.IsWhiteSpace(text[i]))
+            while (c >= 0 && char.IsWhiteSpace((char)c))
             {
-                i++;
+                c = reader.Read();
             }
-            int start = i;
-            while (i < n && !char.IsWhiteSpace(text[i]))
+            if (c < 0)
             {
-                i++;
+                yield break;
             }
-            if (i > start)
+            tok.Clear();
+            while (c >= 0 && !char.IsWhiteSpace((char)c))
             {
-                string tok = text[start..i];
-                if (tok == "$(")
+                tok.Append((char)c);
+                c = reader.Read();
+            }
+            if (tok.Length == 2 && tok[0] == '$' && tok[1] == '(')
+            {
+                // c is the whitespace after "$(", or the end.
+                for (int prev = c; c >= 0 && !(prev == '$' && c == ')');)
                 {
-                    int close = text.IndexOf("$)", i, StringComparison.Ordinal);
-                    i = close < 0 ? n : close + 2;
-                    continue;
+                    prev = c;
+                    c = reader.Read();
                 }
-                yield return tok;
+                c = c < 0 ? c : reader.Read();
+                continue;
             }
+            yield return tok.ToString();
         }
     }
 
