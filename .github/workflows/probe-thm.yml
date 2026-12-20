@@ -39,8 +39,8 @@ jobs:
           sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
       - name: Translate the theorem
         env:
-          TENET_DEBUG: '1'
           DOTNET_GCConserveMemory: '7'
+          DOTNET_GCHeapHardLimit: '0x300000000'
         run: |
           gunzip "$RUNNER_TEMP/export/headline.ndjson.gz"
           mm="$RUNNER_TEMP/mm/setmm"
