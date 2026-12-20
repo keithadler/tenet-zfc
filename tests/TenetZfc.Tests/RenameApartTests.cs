@@ -52,14 +52,18 @@ public class RenameApartTests(Xunit.Abstractions.ITestOutputHelper output)
         var tokens = renamed.Split(' ');
         Assert.DoesNotContain("x", tokens);
         Assert.Equal(600, tokens.Count(s => s == "|->"));
-        // One fresh variable for all 600 binders: y, the first letter after x.
-        Assert.Equal(new[] { "y" }, tokens.Where(s => s.Length > 0 && char.IsLower(s[0]) && s != "e." && s != "u.").Distinct());
+        // The first 525 binders take a variable each (y, z, …, xx500); the rest, with none left, share ones that avoid
+        // their own scope.
+        var vars = tokens.Where(s => s.Length > 0 && char.IsLower(s[0]) && s != "e." && s != "u.").Distinct().ToList();
+        Assert.Equal(525, vars.Count);
+        Assert.Contains("xx500", vars);
 
         var p = (Proof)alpha.Invoke(m, [text, renamed])!;
         Assert.Equal($"|- {text} = {renamed}", p.Proves.ToString());
         output.WriteLine($"alpha {sw.ElapsedMilliseconds}ms, {p.Proof.Count} steps");
 
         var w = new Writer("set.mm", "tenet-zfc rename-apart test");
+        w.Raw(m.Declarations);   // xx1 … xx500
         w.Theorem("lean-test-rename-apart", "test", p.Proves, p.Proof, DistinctVars.Required(pr.Database, p.Proof).Select(q => $"{q.Item1} {q.Item2}"));
         string file = Path.Combine(SetMm, $"tenet-zfc-rename-{Guid.NewGuid():N}.mm");
         File.WriteAllText(file, w.ToString());
@@ -74,9 +78,28 @@ public class RenameApartTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(0, code);
             string java = System.Environment.GetEnvironmentVariable("TENET_ZFC_JAVA")!;
             string mmj2 = System.Environment.GetEnvironmentVariable("TENET_ZFC_MMJ2")!;
-            string script = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "scripts", "check-definitions");
-            output.WriteLine(Run(script, SetMm, $"\"{java}\" \"{mmj2}\" \"{file}\"", out int dc));
-            Assert.Equal(0, dc);
+            // mmj2's proof check and parse, as scripts/check-definitions runs them (it also wants a definition, which
+            // this file has none of).
+            string links = Path.Combine(SetMm, "macros");
+            if (!Directory.Exists(links))
+            {
+                Directory.CreateSymbolicLink(links, Path.Combine(mmj2, "macros"));
+            }
+            string pars = Path.Combine(SetMm, $"tenet-zfc-rename-params-{Guid.NewGuid():N}.txt");
+            File.WriteAllText(pars, $"LoadFile,{Path.GetFileName(file)}\nSetParser,mmj.verify.LRParser\nVerifyProof,*\nParse,*\nMaxErrorMessages,15000\n");
+            try
+            {
+                string log = Run(java, SetMm, $"-Xms512M -Xmx4096M -jar \"{Path.Combine(mmj2, "mmj2.jar")}\" \"{pars}\" n", out _);
+                var bad = log.Split('\n').Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"Exception|OutOfMemoryError|.-..-[0-9]{4}")
+                    && !System.Text.RegularExpressions.Regex.IsMatch(l, "I-UT-0015|I-MA-0001")).ToList();
+                output.WriteLine(string.Join('\n', bad.Take(10)));
+                Assert.Empty(bad);
+                Assert.Contains("MaxErrorMessages,15000", log);
+            }
+            finally
+            {
+                File.Delete(pars);
+            }
             output.WriteLine($"checked {sw.ElapsedMilliseconds}ms");
         }
         finally
