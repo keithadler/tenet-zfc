@@ -1012,8 +1012,9 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     }
 
     /// <summary>The first set variable satisfying the condition (set.mm's letters, then ours), or a refusal when all are used up.</summary>
-    private string FirstVar(Func<string, bool> ok) =>
-        Declare(SetVars.FirstOrDefault(ok) ?? throw new Refused("more set variables needed than the model declares"));
+    private string FirstVar(Func<string, bool> ok,
+        [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) =>
+        Declare(SetVars.FirstOrDefault(ok) ?? throw new Refused($"more set variables needed than the model declares (at {Path.GetFileName(file)}:{line})"));
 
     private static string Decimal(System.Numerics.BigInteger n) => n < 10 ? n.ToString() : $"; {Decimal(n / 10)} {n % 10}";
 

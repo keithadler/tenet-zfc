@@ -61,6 +61,10 @@ public sealed partial class Model
             if (sv >= 0 && m.Rule.Label is not ("cv" or "wel" or "weq") && avoid.Contains(kids[sv]))
             {
                 string old = kids[sv];
+                if (!SetVars.Any(v => !used.Contains(v)))
+                {
+                    throw new Refused($"more set variables needed than the model declares (RenameApart: {used.Count(SetVarSet.Contains)} set variables used, text of {text.Split(' ').Length} tokens, avoid {avoid.Count})");
+                }
                 string y = FirstVar(v => !used.Contains(v));
                 used.Add(y);
                 for (int i = 0; i < kids.Count; i++)
