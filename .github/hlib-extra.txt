@@ -1,0 +1,29 @@
+# HLIB_LABELS=extra (.github/workflows/mathlib-survey.yml): constants added to HLIB_RUN's library, in this order, then
+# every Lean.Omega theorem of the headline's export. These are the lemmas run 49450301877's tower headline typed itself
+# (omega's soundness lemmas took most of its 5.4 hours), in the order it finished them.
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt.lt_iter_succ_sq
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt_isSqrt._proof_1_7
+_private.Init.Data.Nat.Sqrt.Lemmas.0.Nat.sqrt_isSqrt
+Nat.minFac
+Nat.Prime.not_dvd_one
+Lean.Grind.instIsPreorderNat
+Nat.Internal.Linear.ExprCnstr.denote_toNormPoly
+Nat.Internal.Linear.ExprCnstr.eq_true_of_isValid
+Lean.Grind.CommRing.Mon.revlexWF
+Lean.Grind.CommRing.Mon.degree_k_eq_degree
+Lean.Grind.CommRing.Poly.combine_k
+Lean.Grind.CommRing.Expr.toPoly_k
+Lean.Grind.CommRing.norm_cnstr_cert
+Lean.Grind.CommRing.Expr.toPoly._sparseCasesOn_1
+Lean.Grind.CommRing.Expr.toPoly
+_private.Init.Grind.Ring.Basic.0.Lean.Grind.Ring.intCast_nat_sub._proof_1_2
+Lean.Grind.Ring.intCast_nat_sub
+Lean.Grind.Ring.intCast_add
+_private.Init.Grind.Ring.Basic.0.Lean.Grind.Ring.neg_eq_neg_one_mul._simp_1_1
+Lean.Grind.Ring.neg_eq_neg_one_mul
+Lean.Grind.Ring.neg_mul
+Lean.Grind.Ring.zsmul_eq_intCast_mul
+Lean.Grind.Ring.toIntModule._proof_3
+Lean.Grind.Ring.toIntModule
+Lean.Grind.CommRing.Poly.denote._f
+Lean.Grind.CommRing.Poly.denote
