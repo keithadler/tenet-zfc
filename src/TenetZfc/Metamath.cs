@@ -107,7 +107,10 @@ public sealed class Database
     public IReadOnlyDictionary<string, Statement> Statements => _byLabel;
 
     /// <summary>Subproofs shared between the proofs made against this database (<see cref="Prover.Sharing"/>).</summary>
-    public SharedProofs Shared { get; } = new();
+    public SharedProofs Shared { get; }
+
+    public Database() => Shared = new(label => this[label]);
+
     public Dictionary<string, List<Statement>> SyntaxByType { get; } = new();
 
     public Statement this[string label] => _byLabel.TryGetValue(label, out Statement? s) ? s : throw new KeyNotFoundException(label);

@@ -4,6 +4,11 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Shared subproofs rebuild their conclusions** (`SharedProofs.cs`): a subproof's conclusion is kept only in a cache
+  of bounded size (64 million symbols) and rebuilt from its steps, replayed against the database, when asked again.
+  The capped headline run ran out of a 13 GB heap with 3 billion conclusion symbols kept, 3.4 GB. Test
+  `ConclusionsTakeABoundedPartOfTheHeap`, refused on `main`; `ASharedConclusionDroppedFromTheCacheIsRebuiltFromItsSteps`
+  checks a rebuilt conclusion against the stored one.
 - **Shared subproofs keep their steps packed** (`SharedProofs.cs`): each subproof's steps are stored as numbers, 7
   bits a byte (a label as its token number, a shared step as its subproof's number), rather than an array of 8-byte
   references, and unpacked when read. The memory probe of `Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly` ran out of
