@@ -106,12 +106,24 @@ public class SharedProofsMemoryTests
         // What emptying the store frees: the labels' numbers stay in Tokens, and any memory the runtime holds besides
         // is in both measures, so it cancels (on macOS and Windows runners the plain live heap read 9 to 10 bytes more).
         string stats = sh.Stats();
-        long full = GC.GetTotalMemory(true);
+        long full = Live();
         sh.Clear();
-        long empty = GC.GetTotalMemory(true);
+        long empty = Live();
         double perStep = (full - empty) / (double)(Proofs * (long)Steps);
         Console.WriteLine($"shared steps: {perStep:F2} bytes a step ({stats})");
         Assert.True(perStep < 5, $"{perStep:F2} bytes a step");
         GC.KeepAlive(sh);
+    }
+
+    // The live heap after full, blocking, compacting collections: what Add threw away is gone on every runner.
+    private static long Live()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+        }
+        return GC.GetTotalMemory(false);
     }
 }
