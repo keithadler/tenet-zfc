@@ -166,6 +166,31 @@ public class MetamathTests
     }
 
     [Fact]
+    public void ASharedConclusionDroppedFromTheCacheIsRebuiltFromItsSteps()
+    {
+        // The store keeps conclusions only in a cache of bounded size (SharedProofs.ConclusionCache); with none kept,
+        // each is rebuilt from its subproof's steps, and must be what the prover stated, symbol for symbol.
+        Database kept = TinyDb(), dropped = TinyDb();
+        dropped.Shared.ConclusionCache = 0;
+        string x = "( p -> ( q -> r ) )", y = $"( {x} -> ( {x} -> {x} ) )";
+        (List<string>, MmExpr) Build(Database db) => new Prover(db) { Sharing = true }
+            .Apply("ax-1", new Dictionary<string, string> { ["p"] = y, ["q"] = $"( {y} -> {x} )" });
+        var (kp, _) = Build(kept);
+        var (dp, _) = Build(dropped);
+        Assert.Equal(kp, dp);
+        List<int> ids = kept.Shared.Reachable(kp);
+        Assert.NotEmpty(ids);
+        Assert.Contains(", 0 conclusions cached", dropped.Shared.Stats());
+        foreach (int id in Enumerable.Reverse(ids))
+        {
+            Assert.Equal(kept.Shared.Proves(id), dropped.Shared.Proves(id));
+            Assert.Equal(kept.Shared.Statement(id), dropped.Shared.Statement(id));
+        }
+        Assert.Equal(DistinctVars.Required(kept, kp), DistinctVars.Required(dropped, dp));
+        Assert.Equal(DistinctVars.Required(dropped, dropped.Shared.Expand(dp)), DistinctVars.Required(dropped, dp));
+    }
+
+    [Fact]
     public void AProofThatDoesNotLeaveOneExpressionIsRefused()
     {
         Database db = TinyDb();

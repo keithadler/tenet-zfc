@@ -120,6 +120,35 @@ public class SharedProofsMemoryTests
         GC.KeepAlive(sh);
     }
 
+    [Fact]
+    public void ConclusionsTakeABoundedPartOfTheHeap()
+    {
+        // 300 million conclusion symbols against a database: the store keeps only the newest (64 million by default),
+        // and rebuilds the rest from their steps when asked. Kept for good, conclusions held 3.4 GB
+        // of the headline's 13 GB heap when it ran out (21 Dec 2026).
+        var db = new Database();
+        var syms = Enumerable.Range(0, 1000).Select(i => Tokens.Intern("mem-sym-" + (i % 50))).ToList();
+        var e = new MExpr("|-", syms);
+        const int Proofs = 300_000;
+        for (int i = 0; i < Proofs; i++)
+        {
+            db.Shared.Add(["mem-n" + i], e);
+        }
+        string stats = db.Shared.Stats();
+        long full = Live();
+        db.Shared.Clear();
+        long empty = Live();
+        double perSymbol = (full - empty) / (double)(Proofs * (long)syms.Count);
+        Console.WriteLine($"shared conclusions: {perSymbol:F2} bytes a symbol ({stats})");
+        // Measured on Linux: 3.20 bytes a symbol on main's store, which keeps every one; 0.81 with the cache, which keeps
+        // about a fifth of them here.
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.True(perSymbol < 1.6, $"{perSymbol:F2} bytes a symbol");
+        }
+        GC.KeepAlive(db);
+    }
+
     // The live heap after full, blocking, compacting collections: what Add threw away is gone on every runner.
     private static long Live()
     {

@@ -20,14 +20,29 @@ public sealed class SharedProofs
     private readonly List<byte[]> _body = new();
     // The step @n for each subproof, made once, so unpacking a body makes no new strings.
     private readonly List<string> _ref = new();
-    // Each subproof's conclusion, as its typecode and its symbols' numbers (Tokens.Id) written 7 bits a byte: one or two
-    // bytes a symbol, not an 8-byte reference. The conclusions were most of the store, 6.5 GB of the 8.5 GB that
-    // Lean.Omega.IntList.dot_set_left's typing kept (809 million symbols; typing probe, 14 Dec 2026).
+    // Each subproof's conclusion's typecode; its symbols are kept only in a cache of bounded size (below) and rebuilt
+    // from its steps when asked again. Kept for good, packed, they were most of the store: 3 billion symbols, 3.4 GB, when
+    // the headline's typing of Lean.Grind.CommRing.Expr.denote_toPoly ran out of a 13 GB heap (21 Dec 2026).
     private readonly List<string> _provesType = new();
-    private readonly List<byte[]> _proves = new();
+    // Recent conclusions, packed (Encode), oldest first out once they hold more than ConclusionCache symbols. Without a
+    // database to read the steps against (a store made on its own) every conclusion stays.
+    private readonly Dictionary<int, byte[]> _proves = new();
+    private readonly Queue<int> _provesOrder = new();
     private long _symbols;
+    private readonly Func<string, Statement>? _statement;
+
+    /// <summary>A store whose conclusions all stay: nothing to rebuild them against.</summary>
+    public SharedProofs()
+    {
+    }
+
+    /// <summary>A store for proofs against a database, whose statements (by label) rebuild a conclusion from its steps.</summary>
+    public SharedProofs(Func<string, Statement> statement) => _statement = statement;
     private readonly List<long> _size = new();
     private readonly Dictionary<byte[], int> _intern = new(new BytesComparer());
+
+    /// <summary>How many conclusion symbols the cache keeps, about a byte or two each, before it drops the oldest.</summary>
+    public long ConclusionCache { get; set; } = 64_000_000;
 
     /// <summary>Equal packed step lists, compared byte for byte (equal steps pack to equal bytes).</summary>
     private sealed class BytesComparer : IEqualityComparer<byte[]>
@@ -54,6 +69,7 @@ public sealed class SharedProofs
         _body.Clear();
         _ref.Clear();
         _proves.Clear();
+        _provesOrder.Clear();
         _provesType.Clear();
         _symbols = 0;
         _size.Clear();
@@ -61,6 +77,7 @@ public sealed class SharedProofs
         _body.TrimExcess();
         _ref.TrimExcess();
         _proves.TrimExcess();
+        _provesOrder.TrimExcess();
         _provesType.TrimExcess();
         _size.TrimExcess();
         _intern.TrimExcess();
@@ -75,11 +92,11 @@ public sealed class SharedProofs
             steps += Count7(b);
             stepBytes += b.Length;
         }
-        foreach (byte[] p in _proves)
+        foreach (byte[] p in _proves.Values)
         {
             bytes += p.Length;
         }
-        return $"{_body.Count} subproofs, {steps} steps ({stepBytes} bytes), {_symbols} statement symbols ({bytes} bytes)";
+        return $"{_body.Count} subproofs, {steps} steps ({stepBytes} bytes), {_proves.Count} conclusions cached ({_symbols} symbols, {bytes} bytes)";
     }
 
     /// <summary>Subproof <paramref name="id"/>'s steps, unpacked.</summary>
@@ -164,7 +181,7 @@ public sealed class SharedProofs
 
     private string[] Symbols(int id)
     {
-        byte[] p = _proves[id];
+        byte[] p = Packed(id);
         int n = 0;
         foreach (byte b in p)
         {
@@ -202,6 +219,137 @@ public sealed class SharedProofs
         return [.. w];
     }
 
+    private static byte[] Encode(IReadOnlyList<int> ids)
+    {
+        var w = new List<byte>(ids.Count * 2);
+        foreach (int v in ids)
+        {
+            Put(w, (uint)v);
+        }
+        return [.. w];
+    }
+
+    private static int[] Ids(byte[] p)
+    {
+        var r = new int[Count7(p)];
+        int k = 0;
+        foreach (uint v in Unpack(p))
+        {
+            r[k++] = (int)v;
+        }
+        return r;
+    }
+
+    // Into the cache, the oldest out past ConclusionCache symbols (when they can be rebuilt).
+    private void Keep(int id, byte[] packed)
+    {
+        if (!_proves.TryAdd(id, packed))
+        {
+            return;
+        }
+        _provesOrder.Enqueue(id);
+        _symbols += Count7(packed);
+        while (_statement is not null && _symbols > ConclusionCache && _provesOrder.TryDequeue(out int old))
+        {
+            if (_proves.Remove(old, out byte[]? b))
+            {
+                _symbols -= Count7(b);
+            }
+        }
+    }
+
+    // Subproof id's conclusion, packed: from the cache, or rebuilt from its steps.
+    private byte[] Packed(int id)
+    {
+        if (_proves.TryGetValue(id, out byte[]? p))
+        {
+            return p;
+        }
+        if (_statement is null)
+        {
+            throw new KeyNotFoundException($"shared subproof @{id} has no conclusion");
+        }
+        // Those it uses whose conclusions aren't cached, rebuilt in increasing order (each after those it uses), held
+        // here until all are done so the cache can't drop one still needed.
+        var need = new HashSet<int> { id };
+        var todo = new Stack<int>();
+        todo.Push(id);
+        while (todo.Count > 0)
+        {
+            foreach (int k in Refs(todo.Pop()))
+            {
+                if (!_proves.ContainsKey(k) && need.Add(k))
+                {
+                    todo.Push(k);
+                }
+            }
+        }
+        var fresh = new Dictionary<int, int[]>();
+        foreach (int k in need.Order())
+        {
+            fresh[k] = Replay(k, r => fresh.TryGetValue(r, out int[]? v) ? v : Ids(_proves[r]));
+        }
+        byte[] result = Encode(fresh[id]);
+        foreach (int k in need.Order())
+        {
+            Keep(k, k == id ? result : Encode(fresh[k]));
+        }
+        return result;
+    }
+
+    // Replays subproof k's steps on a stack of expressions (symbol numbers, no typecode), as Metamath does without the
+    // checks: each assertion takes its hypotheses off the stack and leaves its conclusion, its variables substituted.
+    private int[] Replay(int k, Func<int, int[]> shared)
+    {
+        var stack = new List<int[]>();
+        foreach (uint v in Unpack(_body[k]))
+        {
+            if ((v & 1) != 0)
+            {
+                stack.Add(shared((int)(v >> 1)));
+                continue;
+            }
+            Statement st = _statement!(Tokens.Name((int)(v >> 1)));
+            if (st.Kind is 'f' or 'e')
+            {
+                stack.Add([.. st.Expr.Symbols.Select(Tokens.Id)]);
+                continue;
+            }
+            int n = st.Hyps.Count;
+            if (stack.Count < n)
+            {
+                throw new InvalidOperationException($"shared subproof @{k}: {st.Label} needs {n} hypotheses, the stack has {stack.Count}");
+            }
+            var sub = new Dictionary<string, int[]>();
+            for (int i = 0; i < n; i++)
+            {
+                if (st.Hyps[i].Kind == 'f')
+                {
+                    sub[st.Hyps[i].Var!] = stack[stack.Count - n + i];
+                }
+            }
+            stack.RemoveRange(stack.Count - n, n);
+            var r = new List<int>();
+            foreach (string sym in st.Expr.Symbols)
+            {
+                if (sub.TryGetValue(sym, out int[]? x))
+                {
+                    r.AddRange(x);
+                }
+                else
+                {
+                    r.Add(Tokens.Id(sym));
+                }
+            }
+            stack.Add([.. r]);
+        }
+        if (stack.Count != 1)
+        {
+            throw new InvalidOperationException($"shared subproof @{k} leaves {stack.Count} expressions");
+        }
+        return stack[0];
+    }
+
     /// <summary>A step standing for this proof of this expression. Equal proofs get the same step.</summary>
     public string Add(List<string> proof, Expr proves)
     {
@@ -220,8 +368,7 @@ public sealed class SharedProofs
         _body.Add(key);
         _ref.Add(r);
         _provesType.Add(proves.Type);
-        _proves.Add(Encode(proves.Symbols));
-        _symbols += proves.Symbols.Count;
+        Keep(_body.Count - 1, Encode(proves.Symbols));
         _size.Add(Size(proof));
         return r;
     }
