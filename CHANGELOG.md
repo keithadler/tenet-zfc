@@ -4,6 +4,11 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Shared subproofs keep their steps packed** (`SharedProofs.cs`): each subproof's steps are stored as numbers, 7
+  bits a byte (a label as its token number, a shared step as its subproof's number), rather than an array of 8-byte
+  references, and unpacked when read. The memory probe of `Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly` ran out of
+  a 12 GB heap holding 554 million steps, about 4.4 GB of them as references. Test `AStepTakesAFewBytes`, refused on
+  `main`.
 - **omega's closed computations** (`theorem`, `UniverseMembership.cs` `Retype`, `ProjTerm`): `Nat.sqrt.iter_sq_le`
   proves a step by `omega`, which checks `Lean.Omega.tidyConstraint` at a literal constraint by evaluation. Two
   memberships were refused on the way. A value whose type is a `Lean.Omega.Coeffs` was retyped to `List Int` by

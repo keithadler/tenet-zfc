@@ -13,7 +13,13 @@ namespace TenetZfc.Metamath;
 /// </summary>
 public sealed class SharedProofs
 {
-    private readonly List<string[]> _body = new();
+    // Each subproof's steps, packed the same way as its conclusion (Pack): a label as its token number times two, a
+    // shared step @n as n times two plus one, 7 bits a byte. As 8-byte references they were the store's largest part,
+    // about 4.4 GB of the 554 million steps that Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly's typing kept when it ran
+    // out of a 12 GB heap (memory probe, 20 Dec 2026).
+    private readonly List<byte[]> _body = new();
+    // The step @n for each subproof, made once, so unpacking a body makes no new strings.
+    private readonly List<string> _ref = new();
     // Each subproof's conclusion, as its typecode and its symbols' numbers (Tokens.Id) written 7 bits a byte: one or two
     // bytes a symbol, not an 8-byte reference. The conclusions were most of the store, 6.5 GB of the 8.5 GB that
     // Lean.Omega.IntList.dot_set_left's typing kept (809 million symbols; typing probe, 14 Dec 2026).
@@ -21,20 +27,17 @@ public sealed class SharedProofs
     private readonly List<byte[]> _proves = new();
     private long _symbols;
     private readonly List<long> _size = new();
-    private readonly Dictionary<string[], string> _intern = new(new StepsComparer());
+    private readonly Dictionary<byte[], int> _intern = new(new BytesComparer());
 
-    /// <summary>Equal step lists, compared by their steps (labels are interned strings, so mostly by reference).</summary>
-    private sealed class StepsComparer : IEqualityComparer<string[]>
+    /// <summary>Equal packed step lists, compared byte for byte (equal steps pack to equal bytes).</summary>
+    private sealed class BytesComparer : IEqualityComparer<byte[]>
     {
-        public bool Equals(string[]? a, string[]? b) => a!.AsSpan().SequenceEqual(b);
+        public bool Equals(byte[]? a, byte[]? b) => a!.AsSpan().SequenceEqual(b);
 
-        public int GetHashCode(string[] a)
+        public int GetHashCode(byte[] a)
         {
             var h = new HashCode();
-            foreach (string s in a)
-            {
-                h.Add(s);
-            }
+            h.AddBytes(a);
             return h.ToHashCode();
         }
     }
@@ -49,12 +52,14 @@ public sealed class SharedProofs
     public void Clear()
     {
         _body.Clear();
+        _ref.Clear();
         _proves.Clear();
         _provesType.Clear();
         _symbols = 0;
         _size.Clear();
         _intern.Clear();
         _body.TrimExcess();
+        _ref.TrimExcess();
         _proves.TrimExcess();
         _provesType.TrimExcess();
         _size.TrimExcess();
@@ -64,19 +69,86 @@ public sealed class SharedProofs
     /// <summary>What the store holds, for a memory report (TENET_MEMPROBE): subproofs, their steps, their statements' symbols.</summary>
     public string Stats()
     {
-        long steps = 0, bytes = 0;
-        foreach (string[] b in _body)
+        long steps = 0, stepBytes = 0, bytes = 0;
+        foreach (byte[] b in _body)
         {
-            steps += b.Length;
+            steps += Count7(b);
+            stepBytes += b.Length;
         }
         foreach (byte[] p in _proves)
         {
             bytes += p.Length;
         }
-        return $"{_body.Count} subproofs, {steps} steps, {_symbols} statement symbols ({bytes} bytes)";
+        return $"{_body.Count} subproofs, {steps} steps ({stepBytes} bytes), {_symbols} statement symbols ({bytes} bytes)";
     }
 
-    public IReadOnlyList<string> Body(int id) => _body[id];
+    /// <summary>Subproof <paramref name="id"/>'s steps, unpacked.</summary>
+    public string[] Body(int id)
+    {
+        byte[] p = _body[id];
+        var r = new string[Count7(p)];
+        int k = 0;
+        foreach (uint v in Unpack(p))
+        {
+            r[k++] = (v & 1) != 0 ? _ref[(int)(v >> 1)] : Tokens.Name((int)(v >> 1));
+        }
+        return r;
+    }
+
+    /// <summary>The shared steps subproof <paramref name="id"/> uses, as numbers, without unpacking its labels.</summary>
+    private IEnumerable<int> Refs(int id)
+    {
+        foreach (uint v in Unpack(_body[id]))
+        {
+            if ((v & 1) != 0)
+            {
+                yield return (int)(v >> 1);
+            }
+        }
+    }
+
+    private static int Count7(byte[] p)
+    {
+        int n = 0;
+        foreach (byte b in p)
+        {
+            if (b < 0x80)
+            {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static IEnumerable<uint> Unpack(byte[] p)
+    {
+        uint v = 0;
+        int shift = 0;
+        foreach (byte b in p)
+        {
+            v |= (uint)(b & 0x7F) << shift;
+            if (b < 0x80)
+            {
+                yield return v;
+                v = 0;
+                shift = 0;
+            }
+            else
+            {
+                shift += 7;
+            }
+        }
+    }
+
+    private static void Put(List<byte> w, uint v)
+    {
+        while (v >= 0x80)
+        {
+            w.Add((byte)(v | 0x80));
+            v >>= 7;
+        }
+        w.Add((byte)v);
+    }
 
     public Expr Proves(int id) => new(_provesType[id], Symbols(id));
 
@@ -125,13 +197,7 @@ public sealed class SharedProofs
         var w = new List<byte>(syms.Count * 2);
         foreach (string s in syms)
         {
-            uint v = (uint)Tokens.Id(s);
-            while (v >= 0x80)
-            {
-                w.Add((byte)(v | 0x80));
-                v >>= 7;
-            }
-            w.Add((byte)v);
+            Put(w, (uint)Tokens.Id(s));
         }
         return [.. w];
     }
@@ -139,18 +205,24 @@ public sealed class SharedProofs
     /// <summary>A step standing for this proof of this expression. Equal proofs get the same step.</summary>
     public string Add(List<string> proof, Expr proves)
     {
-        string[] key = [.. proof];
-        if (_intern.TryGetValue(key, out string? known))
+        var w = new List<byte>(proof.Count * 2);
+        foreach (string s in proof)
         {
-            return known;
+            Put(w, IsRef(s) ? ((uint)IdOf(s) << 1) | 1 : (uint)Tokens.Id(s) << 1);
+        }
+        byte[] key = [.. w];
+        if (_intern.TryGetValue(key, out int known))
+        {
+            return _ref[known];
         }
         string r = "@" + _body.Count.ToString(CultureInfo.InvariantCulture);
+        _intern[key] = _body.Count;
         _body.Add(key);
+        _ref.Add(r);
         _provesType.Add(proves.Type);
         _proves.Add(Encode(proves.Symbols));
         _symbols += proves.Symbols.Count;
         _size.Add(Size(proof));
-        _intern[key] = r;
         return r;
     }
 
@@ -183,7 +255,7 @@ public sealed class SharedProofs
             }
             if (IsRef(e.Current))
             {
-                todo.Push(((IEnumerable<string>)_body[IdOf(e.Current)]).GetEnumerator());
+                todo.Push(((IEnumerable<string>)Body(IdOf(e.Current))).GetEnumerator());
             }
             else
             {
@@ -207,11 +279,11 @@ public sealed class SharedProofs
         }
         while (todo.Count > 0)
         {
-            foreach (string s in _body[todo.Pop()])
+            foreach (int k in Refs(todo.Pop()))
             {
-                if (IsRef(s) && seen.Add(IdOf(s)))
+                if (seen.Add(k))
                 {
-                    todo.Push(IdOf(s));
+                    todo.Push(k);
                 }
             }
         }
@@ -233,7 +305,7 @@ public sealed class SharedProofs
         }
         foreach (int id in Reachable(proof))
         {
-            foreach (string s in _body[id])
+            foreach (string s in Body(id))
             {
                 if (!IsRef(s))
                 {
@@ -254,7 +326,7 @@ public sealed class SharedProofs
         string Map(string s) => IsRef(s) ? (moved.TryGetValue(IdOf(s), out string? m) ? m : s) : labels.TryGetValue(s, out string? l) ? l : s;
         foreach (int id in Reachable(proof))
         {
-            string[] body = _body[id];
+            string[] body = Body(id);
             var nb = body.Select(Map).ToList();
             if (!nb.SequenceEqual(body))
             {
@@ -282,19 +354,19 @@ public sealed class SharedProofs
         todo.Push(id);
         while (todo.Count > 0)
         {
-            foreach (string s in _body[todo.Pop()])
+            foreach (int k in Refs(todo.Pop()))
             {
-                if (IsRef(s) && !_distinct.ContainsKey(IdOf(s)) && seen.Add(IdOf(s)))
+                if (!_distinct.ContainsKey(k) && seen.Add(k))
                 {
-                    todo.Push(IdOf(s));
+                    todo.Push(k);
                 }
             }
         }
         seen.Remove(id);
         foreach (int k in seen.Order())
         {
-            _distinct[k] = [.. required(_body[k])];
+            _distinct[k] = [.. required(Body(k))];
         }
-        return _distinct[id] = [.. required(_body[id])];
+        return _distinct[id] = [.. required(Body(id))];
     }
 }
