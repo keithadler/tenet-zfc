@@ -124,7 +124,7 @@ public class SharedProofsMemoryTests
     public void ConclusionsTakeABoundedPartOfTheHeap()
     {
         // 300 million conclusion symbols against a database: the store keeps only the newest (64 million by default),
-        // and rebuilds the rest from their steps when asked. Kept for good they took one or two bytes a symbol: 3.4 GB
+        // and rebuilds the rest from their steps when asked. Kept for good, conclusions held 3.4 GB
         // of the headline's 13 GB heap when it ran out (21 Dec 2026).
         var db = new Database();
         var syms = Enumerable.Range(0, 1000).Select(i => Tokens.Intern("mem-sym-" + (i % 50))).ToList();
