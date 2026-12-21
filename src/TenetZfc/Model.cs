@@ -21,6 +21,9 @@ namespace TenetZfc;
 /// </summary>
 public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryRun = false, bool tower = true, bool lowered = false)
 {
+    /// <summary>The prover (probe: its cache sizes in a heartbeat).</summary>
+    public Prover Prover => pr;
+
     private const string UniverseVar = "u";
     private static readonly string[] Letters = "x y z w v t s r q p o n m k j i h g f e d c b a".Split(' ');
     /// <summary>
