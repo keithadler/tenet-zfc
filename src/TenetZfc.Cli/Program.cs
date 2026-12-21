@@ -469,7 +469,16 @@ if (args.Length >= 4 && args[0] == "nat-bridge")
         // and a heartbeat a minute with memory and the lemmas in progress, so a killed run says where it was.
         using var progress = restate.Count > 0 ? new ProgressLog(m => Console.Error.WriteLine(m)) : null;
         var (text, proved) = NatBridge.Emit(args[1], args[2], numerals, compress: !uncompressed, tower: !singleUniverse, restate: restate, lowered: lowered,
-            onTranslator: tt => progress?.Attach(tt));
+            onTranslator: tt =>
+            {
+                // Probe: the caches' sizes in each heartbeat, so a run killed for memory says which grew.
+                if (progress is not null && System.Environment.GetEnvironmentVariable("TENET_MEMPROBE") is not null)
+                {
+                    progress.Extra = () => string.Join("; ", tt.Model.Caches().Select(c => $"{c.Name} {c.Size}"))
+                        + $"; prover {tt.Model.Prover.CacheStats()}; shared {tt.Model.Prover.Database.Shared.Stats()}; statements {tt.Model.Prover.Database.Statements.Count}";
+                }
+                progress?.Attach(tt);
+            });
         foreach (var th in proved)
         {
             Console.WriteLine($"{th.Label}: {th.Statement} ({th.Proof.Count} proof steps)");

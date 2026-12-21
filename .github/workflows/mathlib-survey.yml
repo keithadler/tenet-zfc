@@ -648,6 +648,10 @@ jobs:
           TENET_ZFC_MMJ2: ${{ runner.temp }}/mm/mmj2
           HEADLINE_DONOR: Nat.factorial_pos
           DOTNET_GCConserveMemory: '7'
+          # Probe: fail with "Out of memory" at 13 GiB instead of losing the runner, cache sizes every 5 minutes.
+          DOTNET_GCHeapHardLimit: '0x340000000'
+          TENET_MEMPROBE: '1'
+          TENET_ZFC_PROGRESS_SECONDS: '300'
           MODE: ${{ matrix.mode }}
           HEADLINE: ${{ needs.config.outputs.headline }}
         run: |
