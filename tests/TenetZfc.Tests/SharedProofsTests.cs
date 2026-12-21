@@ -40,4 +40,74 @@ public class SharedProofsTests
         Assert.Equal(Tokens.Id("wceq"), Tokens.Id(new string("wceq".ToCharArray())));
         Assert.Equal("wceq", Tokens.Name(Tokens.Id("wceq")));
     }
+
+    [Fact]
+    public void StepsComeBackAsTheyWereStoredAndEqualProofsShareOneStep()
+    {
+        var sh = new SharedProofs();
+        var e = MExpr.Of("|- A = A");
+        string a = sh.Add(["eqid", "cA"], e);
+        string b = sh.Add(["cA", a, "mpbi", "test-label-" + Guid.NewGuid().ToString("N")], e);
+        Assert.Equal(new[] { "eqid", "cA" }, sh.Body(SharedProofs.IdOf(a)));
+        Assert.Equal(b, sh.Add([.. sh.Body(SharedProofs.IdOf(b))], e));
+        Assert.Same(a, sh.Body(SharedProofs.IdOf(b))[1]);
+        Assert.Equal(new[] { "cA", "eqid", "cA", "mpbi" }, sh.Expand([b]).Take(4));
+        Assert.Equal(new[] { 0, 1 }, sh.Reachable([b]));
+        Assert.Equal(2, sh.Count);
+    }
+
+    [Fact]
+    public void SharedStepsNumberedPastOneAndTwoBytesComeBack()
+    {
+        var sh = new SharedProofs();
+        var e = MExpr.Of("|- A = A");
+        string last = "";
+        for (int i = 0; i < 20_000; i++)
+        {
+            last = sh.Add(["a" + (i % 7), i == 0 ? "z" : last, "n" + i], e);
+        }
+        int id = SharedProofs.IdOf(last);
+        Assert.Equal(new[] { "a" + (19_999 % 7), "@19998", "n19999" }, sh.Body(id));
+        Assert.Equal(20_000, sh.Reachable([last]).Count);
+    }
+}
+
+/// <summary>
+/// A shared subproof's steps take a few bytes each, not an 8-byte reference: 554 million of them held 4.4 GB when
+/// Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly's typing ran out of a 12 GB heap (memory probe, 20 Dec 2026). Measured
+/// on the live heap, so it runs alone.
+/// </summary>
+[CollectionDefinition("SharedProofsMemory", DisableParallelization = true)]
+public class SharedProofsMemoryCollection;
+
+[Collection("SharedProofsMemory")]
+public class SharedProofsMemoryTests
+{
+    [Fact]
+    public void AStepTakesAFewBytes()
+    {
+        var labels = Enumerable.Range(0, 64).Select(i => Tokens.Intern("mem-label-" + i)).ToArray();
+        var e = MExpr.Of("|- A = A");
+        const int Proofs = 100_000, Steps = 200;
+        long before = GC.GetTotalMemory(true);
+        var sh = new SharedProofs();
+        var proof = new List<string>(Steps);
+        string last = sh.Add(["seed"], e);
+        for (int i = 0; i < Proofs; i++)
+        {
+            proof.Clear();
+            proof.Add(last);
+            for (int j = 1; j < Steps; j++)
+            {
+                proof.Add(labels[(i * 31 + j * 7) % labels.Length]);
+            }
+            proof.Add("n" + i);
+            last = sh.Add(proof, e);
+        }
+        long after = GC.GetTotalMemory(true);
+        double perStep = (after - before) / (double)(Proofs * (long)Steps);
+        Console.WriteLine($"shared steps: {perStep:F2} bytes a step ({sh.Stats()})");
+        Assert.True(perStep < 5, $"{perStep:F2} bytes a step");
+        GC.KeepAlive(sh);
+    }
 }
