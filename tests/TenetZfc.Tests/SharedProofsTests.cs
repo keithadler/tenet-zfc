@@ -75,7 +75,7 @@ public class SharedProofsTests
 /// <summary>
 /// A shared subproof's steps take a few bytes each, not an 8-byte reference: 554 million of them held 4.4 GB when
 /// Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly's typing ran out of a 12 GB heap (memory probe, 20 Dec 2026). Measured
-/// on the live heap, so it runs alone.
+/// as what emptying the store frees on the live heap, so it runs alone.
 /// </summary>
 [CollectionDefinition("SharedProofsMemory", DisableParallelization = true)]
 public class SharedProofsMemoryCollection;
@@ -89,7 +89,6 @@ public class SharedProofsMemoryTests
         var labels = Enumerable.Range(0, 64).Select(i => Tokens.Intern("mem-label-" + i)).ToArray();
         var e = MExpr.Of("|- A = A");
         const int Proofs = 100_000, Steps = 200;
-        long before = GC.GetTotalMemory(true);
         var sh = new SharedProofs();
         var proof = new List<string>(Steps);
         string last = sh.Add(["seed"], e);
@@ -104,9 +103,14 @@ public class SharedProofsMemoryTests
             proof.Add("n" + i);
             last = sh.Add(proof, e);
         }
-        long after = GC.GetTotalMemory(true);
-        double perStep = (after - before) / (double)(Proofs * (long)Steps);
-        Console.WriteLine($"shared steps: {perStep:F2} bytes a step ({sh.Stats()})");
+        // What emptying the store frees: the labels' numbers stay in Tokens, and any memory the runtime holds besides
+        // is in both measures, so it cancels (on macOS and Windows runners the plain live heap read 9 to 10 bytes more).
+        string stats = sh.Stats();
+        long full = GC.GetTotalMemory(true);
+        sh.Clear();
+        long empty = GC.GetTotalMemory(true);
+        double perStep = (full - empty) / (double)(Proofs * (long)Steps);
+        Console.WriteLine($"shared steps: {perStep:F2} bytes a step ({stats})");
         Assert.True(perStep < 5, $"{perStep:F2} bytes a step");
         GC.KeepAlive(sh);
     }
