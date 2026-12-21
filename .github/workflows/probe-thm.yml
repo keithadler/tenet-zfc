@@ -51,8 +51,8 @@ jobs:
           status=0
           dotnet tool install -g dotnet-gcdump >/dev/null && export PATH="$PATH:$HOME/.dotnet/tools"
           # Heap snapshots by type at 20, 40 and 55 minutes (the run hit the 12 GiB cap at 72).
-          ( for wait in 1200 1200 900; do sleep $wait; pid=$(pgrep -f 'tenet-zfc.dll theorem' | head -1); [ -n "$pid" ] || break
-              dotnet-gcdump collect -p "$pid" -o "$RUNNER_TEMP/out/heap.gcdump" >/dev/null 2>&1 && dotnet-gcdump report "$RUNNER_TEMP/out/heap.gcdump" 2>&1 | head -40 > "$RUNNER_TEMP/out/heap-$(date +%H%M).txt"; rm -f "$RUNNER_TEMP/out/heap.gcdump"; done ) &
+          ( for wait in 1200 1200 900; do sleep $wait; pid=$(pgrep -x dotnet -a 2>/dev/null | grep 'tenet-zfc.dll theorem' | awk '{print $1}' | head -1); [ -z "$pid" ] && pid=$(pgrep -f '^dotnet .*tenet-zfc.dll theorem' | head -1); [ -n "$pid" ] || { echo "no pid" >> "$RUNNER_TEMP/out/heap-errors.txt"; break; }
+              t=$(date +%H%M); dotnet-gcdump collect -p "$pid" -o "$RUNNER_TEMP/out/heap.gcdump" >> "$RUNNER_TEMP/out/heap-errors.txt" 2>&1 && dotnet-gcdump report "$RUNNER_TEMP/out/heap.gcdump" 2>&1 | head -60 > "$RUNNER_TEMP/out/heap-$t.txt"; rm -f "$RUNNER_TEMP/out/heap.gcdump"; done ) &
           timeout -s INT 160m /usr/bin/time -v dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/export/headline.ndjson" "$mm/set.mm" "$mm/thm.mm" "$THM" --library "$mm/headline-library.mm" > "$RUNNER_TEMP/out/thm.out" 2> "$RUNNER_TEMP/out/thm.log" || status=$?
           grep -a -v '^\[debug\] conv #' "$RUNNER_TEMP/out/thm.log" | grep -a -i 'refus\|set variables\|Elapsed\|Maximum resident' | cut -c1-600 | tail -40
           grep -a 'more set variables' -B3 "$RUNNER_TEMP/out/thm.log" | cut -c1-400 | head -40
