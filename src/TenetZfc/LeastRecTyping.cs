@@ -46,7 +46,7 @@ public sealed partial class Model
         string RecAt(IEnumerable<string> idx, string major) => recArgs.Concat(idx).Append(major).Aggregate($"( {rtok} ` U )", (acc, a) => $"( {acc} ` {a} )");
         string MotiveAt(IEnumerable<string> idx, string major) => idx.Append(major).Aggregate(motive, (acc, a) => $"( {acc} ` {a} )");
         var taken = new HashSet<string>($"{ph} {least} {RecAt(ps, "(/)")}".Split(' '));
-        string Pick() { string v = Enumerable.Reverse(QuantLetters).First(x => !taken.Contains(x)); taken.Add(v); return v; }
+        string Pick() { string v = Enumerable.Reverse(QuantLetters).FirstOrDefault(x => !taken.Contains(x)) ?? FirstVar(x => !taken.Contains(x)); taken.Add(v); return v; }
         string tv = Pick();
         List<string> IdxOf(string tup) => Enumerable.Range(0, ni).Select(i => Field(tup, i)).ToList();
         string P(string at) => $"{RecAt(IdxOf(at), "(/)")} e. {MotiveAt(IdxOf(at), "(/)")}";

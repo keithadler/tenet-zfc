@@ -59,7 +59,7 @@ public sealed partial class Model
         string iapp = Lhs(eqT), set = Rhs(eqT);
         // The quantified variables are taken from the end of the alphabet, away from the definitions' own.
         var taken = new HashSet<string>((ph + " " + set + " " + r).Split(' '));
-        string Pick() { string v = Enumerable.Reverse(QuantLetters).First(x => !taken.Contains(x)); taken.Add(v); return v; }
+        string Pick() { string v = Enumerable.Reverse(QuantLetters).FirstOrDefault(x => !taken.Contains(x)) ?? FirstVar(x => !taken.Contains(x)); taken.Add(v); return v; }
         string tv = Pick();
         string P(string at) => $"( {r} ` {at} ) e. ( {motive} ` {at} )";
         string q = $"{{ {tv} | {P(tv)} }}";
