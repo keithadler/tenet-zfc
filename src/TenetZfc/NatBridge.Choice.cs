@@ -75,7 +75,7 @@ public sealed partial class NatBridge
         Proof mem = Use("mpbird", Lift(ctx, UseS("inss2", [("A", "r"), ("B", xx)])), pow);
         Proof we = Use("sylib", Hyp(ctx, $"r We {x}"), UseS("weinxp", [("R", "r"), ("A", x)]));
         Proof at = Imp(ctx, "rspcev", [mem, we], s: [("x", "w")], closed: [UseS("weeq1", [("R", "w"), ("S", r), ("A", x)])]);
-        Proof p = Use("mpd", some, Use("exlimdv", Use("ex", at)));
+        Proof p = Use("mpd", some, UseS("exlimdv", [("x", "r")], Use("ex", at)));
         Add("lean-weex", "The tower's union has a well-ordering, as choice takes it: a set of pairs of its elements. ZFC proves it (weth).",
             p.Proves, p.Proof, Required(p.Proof));
     }
