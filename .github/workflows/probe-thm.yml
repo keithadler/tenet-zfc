@@ -6,12 +6,12 @@ on:
 env:
   SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
   EXPORT_RUN: '46341741405'
-  HLIB_RUN: '50500183744'
-  THM: Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly
+  HLIB_RUN: '50560874530'
+  THM: Lean.Grind.CommRing.Expr.denote_toPoly
 jobs:
   thm:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -50,10 +50,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           status=0
           dotnet tool install -g dotnet-gcdump >/dev/null && export PATH="$PATH:$HOME/.dotnet/tools"
-          # Heap snapshots by type at 20, 40 and 55 minutes (the run hit the 12 GiB cap at 72).
-          ( for wait in 1200 1200 900; do sleep $wait; pid=$(pgrep -x dotnet -a 2>/dev/null | grep 'tenet-zfc.dll theorem' | awk '{print $1}' | head -1); [ -z "$pid" ] && pid=$(pgrep -f '^dotnet .*tenet-zfc.dll theorem' | head -1); [ -n "$pid" ] || { echo "no pid" >> "$RUNNER_TEMP/out/heap-errors.txt"; break; }
-              t=$(date +%H%M); dotnet-gcdump collect -p "$pid" -o "$RUNNER_TEMP/out/heap.gcdump" >> "$RUNNER_TEMP/out/heap-errors.txt" 2>&1 && dotnet-gcdump report "$RUNNER_TEMP/out/heap.gcdump" 2>&1 | head -60 > "$RUNNER_TEMP/out/heap-$t.txt"; rm -f "$RUNNER_TEMP/out/heap.gcdump"; done ) &
-          timeout -s INT 160m /usr/bin/time -v dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/export/headline.ndjson" "$mm/set.mm" "$mm/thm.mm" "$THM" --library "$mm/headline-library.mm" > "$RUNNER_TEMP/out/thm.out" 2> "$RUNNER_TEMP/out/thm.log" || status=$?
+          # Heap snapshots by type when the process first passes 6, 9 and 11 GB resident: the full report, and its types
+          # sorted by bytes (the report lists the small ones first).
+          ( for gb in 6 9 11; do
+              while :; do sleep 30; pid=$(pgrep -x dotnet -a 2>/dev/null | grep 'tenet-zfc.dll theorem' | awk '{print $1}' | head -1)
+                [ -n "$pid" ] || continue; rss=$(awk '/VmRSS/{print $2}' /proc/$pid/status 2>/dev/null); [ -n "$rss" ] && [ "$rss" -ge $((gb*1024*1024)) ] && break; done
+              t=$(date +%H%M); echo "$t: past $gb GB, pid $pid" >> "$RUNNER_TEMP/out/heap-errors.txt"
+              dotnet-gcdump collect -p "$pid" -o "$RUNNER_TEMP/out/heap.gcdump" >> "$RUNNER_TEMP/out/heap-errors.txt" 2>&1 \
+                && dotnet-gcdump report "$RUNNER_TEMP/out/heap.gcdump" > "$RUNNER_TEMP/out/heap-full-$gb.txt" 2>&1
+              { head -3 "$RUNNER_TEMP/out/heap-full-$gb.txt"; grep -E '^ +[0-9,]+ +[0-9,]+ ' "$RUNNER_TEMP/out/heap-full-$gb.txt" | tr -d , | sort -k1,1nr | head -80; } > "$RUNNER_TEMP/out/heap-$gb.txt"
+              gzip -f "$RUNNER_TEMP/out/heap-full-$gb.txt"; rm -f "$RUNNER_TEMP/out/heap.gcdump"; done ) &
+          timeout -s INT 300m /usr/bin/time -v dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/export/headline.ndjson" "$mm/set.mm" "$mm/thm.mm" "$THM" --library "$mm/headline-library.mm" > "$RUNNER_TEMP/out/thm.out" 2> "$RUNNER_TEMP/out/thm.log" || status=$?
           grep -a -v '^\[debug\] conv #' "$RUNNER_TEMP/out/thm.log" | grep -a -i 'refus\|set variables\|Elapsed\|Maximum resident' | cut -c1-600 | tail -40
           grep -a 'more set variables' -B3 "$RUNNER_TEMP/out/thm.log" | cut -c1-400 | head -40
           tail -5 "$RUNNER_TEMP/out/thm.out" | cut -c1-400
