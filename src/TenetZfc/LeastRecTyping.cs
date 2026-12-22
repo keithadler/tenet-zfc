@@ -32,7 +32,7 @@ public sealed partial class Model
         string itok = Token(ind.Name)!, rtok = Token(rec.Name)!, ctok = Token(ctor.Name)!;
         string steptok = itok + ".-step", ltok = itok + ".-least";
         int np = ind.NumParams, nrec = np + 2, ni = ind.NumIndices, nf = ctor.NumFields;
-        var recArgs = ClassVars.Take(nrec).ToList();
+        List<string> recArgs = ClassVarsFor(nrec, "more arguments than class variables");
         var ps = recArgs.Take(np).ToList();
         string motive = recArgs[np], minor = recArgs[np + 1];
         List<string> rdoms = Domains(rtok, recArgs, nrec);
@@ -129,7 +129,7 @@ public sealed partial class Model
             }
             for (int k = 0; k < nf; k++)
             {
-                sub[ClassVars[nrec + k]] = vals[k];
+                sub[ClassVarAt(nrec + k)] = vals[k];
             }
             Statement ist = pr.Database[iotaLabel];
             foreach (Statement fh in ist.Hyps.Where(h => h.Kind == 'f'))

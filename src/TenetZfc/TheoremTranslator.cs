@@ -1875,9 +1875,10 @@ public sealed partial class Model
         else
         {
             int np = ind.NumParams, nf = ctor.NumFields;
-            var ps = ClassVars.Take(np).ToList();
-            var fields = ClassVars.Skip(np).Take(nf).ToList();
-            var ctorArgs = ps.Concat(fields).ToList();
+            // More than set.mm's 20 for a big structure (Lean.Grind.Semiring.mk: a parameter and 21 fields).
+            List<string> ctorArgs = ClassVarsFor(np + nf, "more arguments than class variables");
+            var ps = ctorArgs.Take(np).ToList();
+            var fields = ctorArgs.Skip(np).ToList();
             List<string> cdoms = Domains(ctok, ctorArgs, np + nf);
             string small = Conj(new[] { UHyp }.Concat(ctorArgs.Select((a, i) => $"{a} e. {cdoms[i]}")));
             Proof Pick(int _, string h) => Hyp(small, h) ?? throw new Refused($"no hypothesis {h}");
@@ -2204,7 +2205,7 @@ public sealed partial class Model
                         var sub = new Dictionary<string, string> { ["U"] = "U" };
                         for (int i = 0; i < nb; i++)
                         {
-                            sub[ClassVars[i]] = others[i];
+                            sub[ClassVarAt(i)] = others[i];
                         }
                         Proof li = ApplyId(rl, sub);
                         (string ante, string ss) = _d.Split(li.Proves);
@@ -3039,7 +3040,7 @@ public sealed partial class Model
             string dom = TrIn(c, b.Domain);
             c.Types[id] = b.Domain;
             bool isProof = _typing.IsProposition(b.Domain, c.Types) == true;
-            string text = isProof ? "(/)" : ClassVars[k++];
+            string text = isProof ? "(/)" : ClassVarAt(k++);
             c.Vars[id] = text;
             hyps.Add($"{text} e. {dom}");
             pending.Add((id, $"{text} e. {dom}"));

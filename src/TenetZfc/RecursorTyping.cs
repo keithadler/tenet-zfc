@@ -49,7 +49,7 @@ public sealed partial class Model
         }
         string itok = Token(ind.Name)!, rtok = Token(rec.Name)!;
         int np = ind.NumParams, nrec = np + rec.NumMotives + rec.NumMinors;
-        var recArgs = ClassVars.Take(nrec).ToList();
+        List<string> recArgs = ClassVarsFor(nrec, "more arguments than class variables");
         var ps = recArgs.Take(np).ToList();
         string motive = recArgs[np];
         List<string> rdoms = Domains(rtok, recArgs, nrec);
@@ -92,7 +92,7 @@ public sealed partial class Model
             }
             for (int k = 0; k < fields.Count; k++)
             {
-                sub[ClassVars[nrec + k]] = fields[k];
+                sub[ClassVarAt(nrec + k)] = fields[k];
             }
             Proof iotaI = ApplyId(il, sub);
             // A proof field (Decidable.intro's reflects_decide): the rule has (/) in its place (proof irrelevance), so
