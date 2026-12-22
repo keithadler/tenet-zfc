@@ -243,7 +243,17 @@ public sealed partial class Model
         // A constant (a type former) applied: its typing lemma, then each argument.
         if (ConstApp(x) is (Name head, List<string> cargs))
         {
-            (string label, string cty) = ConstTyLemma(head);
+            string label, cty;
+            try
+            {
+                (label, cty) = ConstTyLemma(head);
+            }
+            catch (Unbounded) when (cargs.Count > 0)
+            {
+                // No lemma for every family (Families.cs): the type at these arguments, unfolded.
+                Proof value = UnboundedValue(d, head, cargs);
+                return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", Rhs(value)), ("C", g)), value, UnivMem(d, Rhs(value), g));
+            }
             Proof cur = CiteTy(d.Ph, label);
             (string f, List<string> rest) = HeadText(head, cargs);
             string ty = cty;
@@ -383,7 +393,17 @@ public sealed partial class Model
     /// <summary>( d.Ph -> ( ( lean.c ` U ) ` a1 ) … e. dom ), by c's typing lemma and each argument's membership.</summary>
     private Proof ConstAppMem(PCtx d, Name head, List<string> cargs, string dom)
     {
-        (string label, string cty) = ConstTyLemma(head);
+        string label, cty;
+        try
+        {
+            (label, cty) = ConstTyLemma(head);
+        }
+        catch (Unbounded) when (cargs.Count > 0)
+        {
+            Proof value = UnboundedValue(d, head, cargs);
+            string to = Rhs(value);
+            return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", Lhs(value)), ("B", to), ("C", dom)), value, dom == "2o" ? PropIn2o(d, to) : TextMem(d, to, dom));
+        }
         Proof cur = CiteTy(d.Ph, label);
         (string f, List<string> rest) = HeadText(head, cargs);
         string ty = cty;
@@ -554,7 +574,7 @@ public sealed partial class Model
         (string s, Proof sub) = FamilyBound(e, body, v);   // ( e.Ph -> body C_ s )
         if (s.Split(' ').Contains(v))
         {
-            throw new Refused($"no bound for the product {x} free of {v}");
+            throw NoBound($"no bound for the product {x} free of {v}");
         }
         Proof sIn = UnivMem(d, s, g);
         Proof bodySet = pr.Apply("ssexd", S(("ph", e.Ph), ("A", body), ("B", s), ("C", g)), UnivMem(e, s, g), sub);
@@ -581,10 +601,10 @@ public sealed partial class Model
             return (body, pr.Apply("ssidd", S(("ph", e.Ph), ("A", body))));
         }
         SyntaxTree n = pr.Parse("class", body.Split(' '))!;
-        if (n.Rule.Label == "co" && pr.Render(n.Children[2]) == "^m" && !pr.Render(n.Children[0]).Split(' ').Contains(v))
+        if (n.Rule.Label == "co" && pr.Render(n.Children[2]) == "^m" && !pr.Render(n.Children[0]).Split(' ').Contains(v)
+            && TryProp(e, pr.Render(n.Children[1])) is Proof pIn)
         {
             string c = pr.Render(n.Children[0]), p = pr.Render(n.Children[1]);
-            Proof pIn = PropIn2o(e, p);
             Proof onel = pr.Apply("ax-mp", S(("ph", "2o e. On"), ("ps", $"( {p} e. 2o -> {p} C_ 2o )")), pr.Apply("2on", S()),
                 pr.Apply("onelss", S(("A", "2o"), ("B", p))));
             Proof pSs = _d.Syl(pIn, onel);
@@ -594,7 +614,19 @@ public sealed partial class Model
             string bound = $"~P ( 2o X. {c} )";
             return (bound, pr.Apply("sstrd", S(("ph", e.Ph), ("A", body), ("B", $"~P ( {p} X. {c} )"), ("C", bound)), toPw, pwSs));
         }
-        return SubsetBound(e, body);
+        return SetBound(e, body, new HashSet<string> { v });   // Families.cs
+    }
+
+    private Proof? TryProp(PCtx e, string p)
+    {
+        try
+        {
+            return PropIn2o(e, p);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -708,11 +740,11 @@ public sealed partial class Model
             {
                 // A component ranging over a proposition that depends on v (a subtype's proof field, as in Fin n's
                 // <. (/) , <. y , <. z , (/) >. >. >. with z e. ( y < n )): bounded by 1o instead.
-                (bound, sub) = SubsetBound(e, body, props: true);
+                (bound, sub) = SubsetBound(e, body, props: true, new HashSet<string> { v });
             }
             if (bound.Split(' ').Contains(v))
             {
-                throw new Refused($"no bound for the union {x} free of {v}");
+                throw NoBound($"no bound for the union {x} free of {v}");
             }
             boundIn = UnivMem(d, bound, g);
         }
@@ -722,13 +754,13 @@ public sealed partial class Model
 
     /// <summary>A set S with ( d.Ph -> body C_ S ), for body a singleton of a tuple, or a union of such (nested).</summary>
     /// With <paramref name="props"/>, a component whose set is a proposition of the model is bounded by 1o (<see cref="ElemBound"/>).
-    private (string, Proof) SubsetBound(PCtx d, string body, bool props = false)
+    private (string, Proof) SubsetBound(PCtx d, string body, bool props = false, IReadOnlySet<string>? avoid = null)
     {
         SyntaxTree n = pr.Parse("class", body.Split(' '))!;
         if (n.Rule.Label == "csn")
         {
             string a = pr.Render(n.Children[0]);
-            (string s, Proof aIn) = ElemBound(d, a, props);
+            (string s, Proof aIn) = ElemBound(d, a, props, avoid);
             return (s, pr.Apply("snssd", S(("ph", d.Ph), ("A", a), ("B", s)), aIn));
         }
         if (n.Rule.Label == "ciun")
@@ -739,28 +771,29 @@ public sealed partial class Model
                 // As in BoundedIun: rename the union's variable apart, and bound the renamed union.
                 string v2 = FreshFor(d.Ph, body);
                 string body2 = $"U_ {v2} e. {dom} {SubstFree(inner, v, v2)}";
-                (string s2, Proof sub2) = SubsetBound(d, body2);
+                (string s2, Proof sub2) = SubsetBound(d, body2, props, avoid);
                 return (s2, pr.Apply("eqsstrd", S(("ph", d.Ph), ("A", body), ("B", body2), ("C", s2)), AlphaIn(d.Ph, body, body2), sub2));
             }
             PCtx e = EnterText(d, v, dom);
-            (string s, Proof sub) = SubsetBound(e, inner, props);
+            var inside = new HashSet<string>(avoid ?? new HashSet<string>()) { v };
+            (string s, Proof sub) = SubsetBound(e, inner, props, inside);
             if (!props && s.Split(' ').Contains(v))
             {
-                (s, sub) = SubsetBound(e, inner, props: true);
+                (s, sub) = SubsetBound(e, inner, props: true, inside);
             }
             if (s.Split(' ').Contains(v))
             {
-                throw new Refused($"no bound for {body} free of {v}");
+                throw NoBound($"no bound for {body} free of {v}");
             }
             return (s, pr.Apply("iunssd", S(("ph", d.Ph), ("x", v), ("A", dom), ("B", inner), ("C", s)), sub));
         }
-        throw new Refused($"no bound yet for the union body {body} in a weak universe (milestone 4: an indexed union needs reflection)");
+        throw NoBound($"no bound yet for the union body {body} in a weak universe (milestone 4: an indexed union needs reflection)");
     }
 
     /// <summary>A set S with ( d.Ph -> a e. S ): a variable's domain, a product for a pair, a singleton for a closed term.</summary>
     /// With <paramref name="props"/>, a member of a proposition of the model whose text mentions a set variable (one
     /// that depends on a bound variable) is bounded by 1o: a proposition is (/) or 1o, so its member is (/) (lean-pf0).
-    private (string, Proof) ElemBound(PCtx d, string a, bool props = false)
+    private (string, Proof) ElemBound(PCtx d, string a, bool props = false, IReadOnlySet<string>? avoid = null)
     {
         foreach ((Proof p, string h) in Facts(d))
         {
@@ -779,6 +812,12 @@ public sealed partial class Model
                     catch (Refused)
                     {
                     }
+                    if (avoid is not null && Mentions(s, avoid))
+                    {
+                        // A component's type that depends on an earlier one: a member of its bound (Families.cs).
+                        (string wide, Proof inWide) = SetBound(d, s, avoid);
+                        return (wide, pr.Apply("sseldd", S(("ph", d.Ph), ("A", s), ("B", wide), ("C", a)), inWide, p));
+                    }
                 }
                 return (s, p);
             }
@@ -787,8 +826,8 @@ public sealed partial class Model
         if (n.Rule.Label == "cop")
         {
             string l = pr.Render(n.Children[0]), r = pr.Render(n.Children[1]);
-            (string sl, Proof pl) = ElemBound(d, l, props);
-            (string sr, Proof pr2) = ElemBound(d, r, props);
+            (string sl, Proof pl) = ElemBound(d, l, props, avoid);
+            (string sr, Proof pr2) = ElemBound(d, r, props, avoid);
             return ($"( {sl} X. {sr} )", pr.Apply("opelxpd", S(("ph", d.Ph), ("A", l), ("B", r), ("C", sl), ("D", sr)), pl, pr2));
         }
         if (a.Split(' ').All(tok => pr.Database.FloatOf(tok) is null || pr.Database.FloatOf(tok)!.Expr.Type != "setvar"))
