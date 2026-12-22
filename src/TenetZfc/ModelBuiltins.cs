@@ -563,18 +563,22 @@ public sealed partial class Model
                     var e = Eqv(ph, doms[0], body, H);
                     string rel = Kid("class", body, "R"), level = doms[0];
                     Proof sub = pr.Apply("qsss", S(("ph", ph), ("A", "A"), ("R", rel)), e.ErR);
+                    if (target != level)
+                    {
+                        throw new Refused($"{n}'s codomain is {target}, not {level}");
+                    }
                     if (lowered)
                     {
-                        throw new Refused("quotients in the lowered tower are not built yet (docs/milestone4.md)");
+                        // A weak universe is closed under power sets and subsets too (wunpw, wunss).
+                        Proof wu = LevelWU(ph, level);
+                        Proof pw = pr.Apply("wunpw", S(("ph", ph), ("U", level), ("A", "A")), wu, H(ph, $"A e. {level}"));
+                        r = pr.Apply("wunss", S(("ph", ph), ("U", level), ("A", "~P A"), ("B", body)), wu, pw, sub);
+                        break;
                     }
                     Proof univ = LevelUniv(ph, level.Split(' ')[3]);
                     Proof pwIn = _d.Syl(_d.Jca(univ, H(ph, $"A e. {level}")), pr.Apply("grupw", S(("U", level), ("A", "A"))));
                     r = _d.Syl(pr.Apply("3jca", S(("ph", ph), ("ps", $"{level} e. Univ"), ("ch", $"~P A e. {level}"), ("th", $"{body} C_ ~P A")), univ, pwIn, sub),
                         pr.Apply("gruss", S(("U", level), ("A", "~P A"), ("B", body))));
-                    if (target != level)
-                    {
-                        throw new Refused($"{n}'s codomain is {target}, not {level}");
-                    }
                     break;
                 }
             case "Quot.mk":
@@ -688,12 +692,7 @@ public sealed partial class Model
         Proof nonempty = _d.Syl(holds, pr.Apply("rexn0", S(("x", Kid("wff", cond, "x")), ("A", "A"), ("ph", Kid("wff", cond, "ph")))));
 
         // α is inside its universe, and so inside what W orders.
-        if (lowered)
-        {
-            throw new Refused("quotients and choice in the lowered tower are not built yet (docs/milestone4.md)");
-        }
-        Proof univ = tower ? LevelUniv(ph, lev.Split(' ')[3]) : H("U e. Univ");
-        Proof tr = _d.Syl(univ, pr.Apply("grutr", S(("U", lev))));
+        Proof tr = tower ? LevelTr(ph, lev.Split(' ')[3]) : _d.Syl(H("U e. Univ"), pr.Apply("grutr", S(("U", lev))));
         Proof sub = pr.Apply("mpd", S(("ph", ph), ("ps", $"A e. {lev}"), ("ch", $"A C_ {lev}")), H($"A e. {lev}"),
             _d.Syl(tr, pr.Apply("trss", S(("A", lev), ("B", "A")))));
         if (tower)
