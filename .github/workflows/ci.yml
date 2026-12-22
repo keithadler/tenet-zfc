@@ -678,6 +678,22 @@ jobs:
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" sparseland.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
           rm -f "$f"
+      # Nat.land at literals is proved once, as a lemma, and cited (NatBitStep.cs): typing Expr.toPoly._sparseCasesOn_1
+      # evaluates Nat.land 1 (15 >>> k) for k = 4 to 8, which is Nat.land 1 0 five times. On main each was unfolded
+      # through well-founded recursion in place, and there is no such lemma.
+      - name: Evaluate Nat.land once, and verify
+        run: |
+          f="$RUNNER_TEMP/mm/setmm/landonce.mm"
+          /usr/bin/time -v dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem tests/fixtures/sparseland.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" SparseLand.uses
+          grep -q '^ *lean-thm-SparseLand.uses \$p' "$f" || { echo "no lean-thm-SparseLand.uses"; exit 1; }
+          n=$(grep -c '^ *lean-nat-litland-[0-9-]* \$p' "$f" || true)
+          [ "$n" = 1 ] && grep -q '^ *lean-nat-litland-1-0 \$p' "$f" || { echo "want lean-nat-litland-1-0 alone, have $n"; exit 1; }
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read landonce.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" landonce.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
+          rm -f "$f"
       # The division bridge when a library already has the rest of the Nat bridge (the headline's case): the run
       # builds the division rules on their own (NatEquations.cs EnsureNatDivBridge). BigFuel's export has no
       # Nat.div_add_mod, so its library has lean-nat-litpow and no lean-nat-litdiv. Without this, a run with such a

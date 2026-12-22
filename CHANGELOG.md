@@ -4,6 +4,13 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **`Nat.land`, `Nat.lor` and `Nat.xor` at literals are proved once** (`theorem`, `theorem-all`, `library`;
+  `NatBitStep.cs`): their arguments are brought to literals, and the value is a lemma (`lean-nat-litland-1-0`) proved by
+  the ordinary conversion the first time and cited after that. They are defined by well-founded recursion, and Lean
+  compiles a match with a catch-all to a `_sparseCasesOn` that evaluates `Nat.land 1 (15 >>> k)` in each branch it
+  doesn't name; each was unfolded again. Mathlib's headline runs out of memory on such a match
+  (`Lean.Grind.CommRing.Expr.toPoly.match_1.splitter`). Typing `Expr.toPoly._sparseCasesOn_1` (fixture
+  `SparseLand.uses`) needs one such lemma. **Not measured yet:** the headline with this change.
 - **Shared subproofs keep their steps packed** (`SharedProofs.cs`): each subproof's steps are stored as numbers, 7
   bits a byte (a label as its token number, a shared step as its subproof's number), rather than an array of 8-byte
   references, and unpacked when read. The memory probe of `Lean.Grind.CommRing.Expr.toPoly_k_eq_toPoly` ran out of

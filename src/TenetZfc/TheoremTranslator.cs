@@ -2947,6 +2947,8 @@ public sealed partial class Model
                 return ProjStep(c, pj, args);
             case Const k when args.Count >= 6 && BaseName(k.Name) == "Quot.lift" && env.Find(k.Name) is { Kind: ConstKind.Quot }:
                 return QuotIotaStep(c, k, args);   // QuotTyping.cs
+            case Const bk when NatBitStep(c, bk, args) is { } byBits:
+                return byBits;       // NatBitStep.cs: Nat.land, lor and xor at literals, each value proved once
             case Const lk when NatLitStep(c, lk, args) is { } byLiteral:
                 return byLiteral;    // NatEquations.cs: arithmetic on literals in one step, through the Nat bridge
             case Const nk when NatEqStep(c, nk, args) is { } byEquation:
