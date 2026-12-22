@@ -4,6 +4,12 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Theorems proved through choice are restated** (`nat-bridge`, `list-bridge`; `NatBridge.Choice.cs`): the model proves
+  such a theorem with a well-ordering `W` of the tower's union among its hypotheses, and the bridges, which expect only
+  the tower's, crashed on it (`mpbid.maj … does not match`). ZFC proves that such a `W` exists (`lean-weex`, from
+  set.mm's `weth`), so the hypotheses on `W` are discharged: `lean-thmw-T` is the theorem as proved, and `lean-thm-T`
+  has the tower's hypothesis alone. Mathlib's `Nat.exists_infinite_primes` goes through choice, and its headline
+  stopped here, after its proof had been translated. Fixture `ChoiceNat.add_zero`, refused on `main`.
 - **`Nat.land`, `Nat.lor` and `Nat.xor` at literals are proved once** (`theorem`, `theorem-all`, `library`;
   `NatBitStep.cs`): their arguments are brought to literals, and the value is a lemma (`lean-nat-litland-1-0`) proved by
   the ordinary conversion the first time and cited after that. They are defined by well-founded recursion, and Lean
