@@ -1,0 +1,50 @@
+# Probe: a 32-field constructor's typing lemma, on this branch and on main. Temporary.
+name: probe-ctor
+on:
+  push:
+    branches: ['probe/ctor-*']
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+jobs:
+  ctor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { code: fix, names: Lean.Meta.Simp.Config.mk Lean.Meta.Simp.Config.rec }
+          - { code: main, names: Lean.Meta.Simp.Config.mk }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - if: matrix.code == 'main'
+        run: git checkout a8b776166a110fcb59d05b13897a6e2b3814764f -- src
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: '11' }
+      - name: Tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          mme=$(sed -n 's/^ *METAMATH_EXE_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmv=$(sed -n 's/^ *MMVERIFY_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmj=$(sed -n 's/^ *MMJ2_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1)
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"; git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$mme"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"; git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$mmv"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$mmj/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      - name: Type
+        run: |
+          f="$RUNNER_TEMP/mm/setmm/bigctor.mm"
+          /usr/bin/time -v dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll library tests/fixtures/simpconfig.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" ${{ matrix.names }} 2>&1 | cut -c1-400 | grep -vE 'page faults|Average|Socket|Signals|context sw|Swaps|File sys|Page size' | head -40
+          ls -la "$f"; for n in ${{ matrix.names }}; do grep -q "^ *lean-ty-$n \\\$p" "$f" || { echo "no lean-ty-$n"; exit 1; }; done
+      - name: Verify
+        run: |
+          f="$RUNNER_TEMP/mm/setmm/bigctor.mm"
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read bigctor.mm" "verify proof *" "exit"); echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bigctor.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
