@@ -919,6 +919,21 @@ jobs:
           echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" simpconfig.mm)
+      # Its constructor's typing lemma takes 32 class variables, and set.mm has 20 for arguments: on main, an unhandled
+      # ArgumentOutOfRangeException, as the headline had at Lean.Grind.Semiring.mk (a parameter and 21 fields).
+      - name: Type a 32-field structure's constructor and recursor, and verify
+        run: |
+          f="$RUNNER_TEMP/mm/setmm/bigctor.mm"
+          /usr/bin/time -v dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- library tests/fixtures/simpconfig.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" Lean.Meta.Simp.Config.mk Lean.Meta.Simp.Config.rec
+          for n in mk rec; do
+            grep -q "^ *lean-ty-Lean.Meta.Simp.Config.$n \\\$p" "$f" || { echo "no lean-ty-Lean.Meta.Simp.Config.$n"; exit 1; }
+          done
+          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read bigctor.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bigctor.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
+          rm -f "$f"
       # Nat.div.go.eq_1, the unfolding of Nat.div's fuel recursion at a successor (a rfl proof): refused until the
       # typing of a matcher's motive at its discriminants reduced the applied map, and a proposition with a member in
       # the context held. A sixth of a sample of Init's theorems stopped at it (docs/milestone3.md). Six minutes.
