@@ -4,6 +4,12 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Choice and quotients in plain ZFC** (`--lowered`): both were refused ("not built yet"). A weak universe is transitive
+  and closed under power sets and subsets (`wuntr`, `wunpw`, `wunss`), which is all that picking an element and forming
+  a quotient need. A theorem proved through choice also loses its well-ordering `W` (`ChoiceWitness.cs`), so
+  `lean-zfc-thm-Classical.not_not` is `( A e. 2o -> … )`, with no hypothesis on `W`. These theorems rest on set.mm's
+  `ax-ac2`; the ones about quotients don't use choice. Fixtures `choice.ndjson`, `quotthm.ndjson` and
+  `ChoiceNat.add_zero` with `--lowered`, refused on `main`.
 - **Theorems proved through choice are restated** (`nat-bridge`, `list-bridge`; `NatBridge.Choice.cs`): the model proves
   such a theorem with a well-ordering `W` of the tower's union among its hypotheses, and the bridges, which expect only
   the tower's, crashed on it (`mpbid.maj … does not match`). ZFC proves that such a `W` exists (`lean-weex`, from

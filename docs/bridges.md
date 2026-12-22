@@ -127,7 +127,7 @@ So `( A + 0 ) = A` here comes from Lean's proof of `Nat.add_zero`, through the m
 
 ## Theorems through choice
 
-A Lean proof that uses `Classical.choice` is translated with a well-ordering `W` of the tower's union among the theorem's hypotheses: `W e. ~P ( X X. X )` and `W We X`, with `X = U. ran U`. The restated theorem doesn't need them. Its statement doesn't mention `W`, and ZFC proves that such a `W` exists: `lean-weex` is `( U e. lean.-tower -> E. w e. ~P ( X X. X ) w We X )`, from `set.mm`'s `weth`. So `lean-thmw-T` is the theorem as proved, and `lean-thm-T`, which the bridges use, has only the tower's hypothesis. A theorem whose statement does mention `W` is refused.
+A Lean proof that uses `Classical.choice` is translated with a well-ordering `W` of the tower's union among the theorem's hypotheses: `W e. ~P ( X X. X )` and `W We X`, with `X = U. ran U`. The restated theorem doesn't need them. Its statement doesn't mention `W`, and ZFC proves that such a `W` exists: `lean-weex` is `( U e. lean.-tower -> E. w e. ~P ( X X. X ) w We X )`, from `set.mm`'s `weth`. So `lean-thmw-T` is the theorem as proved, and `lean-thm-T`, which the bridges use, has only the tower's hypothesis. A theorem whose statement does mention `W` is refused. With `--lowered` the same holds in plain ZFC, where the theorem then uses the axiom of choice (`ax-ac2`).
 
 ## `Nat.mul` and `x.` (tower mode)
 
