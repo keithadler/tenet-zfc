@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""metamath-exe on one share of a large file's own theorems, a group at a time, each group in a process of its own that
+reads the whole file: one process for them all keeps its memory between proofs, and a gigabyte of proofs ends a 16 GB machine.
+usage: scripts/metamath-shard <metamath> <file.mm> <share> <shares> [<bytes of proofs per group>]
+Every theorem of the file is in exactly one share. Fails on any ?Error, or a theorem metamath-exe doesn't say it verified."""
+import re, resource, subprocess, sys, time
+mm, path, i, n = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+limit = int(sys.argv[5]) if len(sys.argv) > 5 else 40_000_000
+size, cur = {}, None
+for line in open(path, encoding='ascii'):
+    m = re.match(r'\s*(\S+)\s+\$p\s', line)
+    if m:
+        cur = m.group(1)
+        if cur in size: sys.exit(f'{cur} twice')
+        size[cur] = 0
+    if cur is not None:
+        size[cur] += len(line)
+        if line.rstrip().endswith('$.'): cur = None
+# The largest first, each to the share with the least so far.
+load, share = [0] * n, [[] for _ in range(n)]
+for l in sorted(size, key=lambda l: (-size[l], l)):
+    k = load.index(min(load)); load[k] += size[l]; share[k].append(l)
+groups, g = [], []
+for l in share[i]:
+    if g and sum(size[x] for x in g) + size[l] > limit: groups.append(g); g = []
+    g.append(l)
+if g: groups.append(g)
+print(f'share {i} of {n}: {len(share[i])} of {len(size)} theorems, {load[i]} bytes, {len(groups)} groups', flush=True)
+bad = 0
+for g in groups:
+    t = time.time()
+    r = subprocess.run([mm], input='set scroll continuous\nread %s\n%sexit\n' % (path, ''.join(f'verify proof {l}\n' for l in g)),
+        capture_output=True, text=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (26 << 30, 26 << 30)))
+    out = r.stdout
+    missing = [l for l in g if not re.search(r'^(?:MM> )*' + re.escape(l) + r' *$', out, re.M)]
+    ok = r.returncode == 0 and '?Error' not in out and 'were read into the source buffer' in out and not missing and 'not proved' not in out
+    print(f'{"ok" if ok else "FAILED"}: {len(g)} theorems, {sum(size[l] for l in g)} bytes, {time.time() - t:.0f} s, exit {r.returncode}, '
+          f'peak {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024} MB, first {g[0]}', flush=True)
+    if not ok:
+        bad += 1
+        print('\n'.join(out.splitlines()[-25:])[:3000], 'missing:', missing[:5], flush=True)
+sys.exit(1 if bad else 0)

@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        checker: [metamath, mmverify, mmj2, sabotage-step, sabotage-statement]
+        checker: [metamath-0, metamath-1, metamath-2, metamath-3, metamath-4, metamath-5, mmverify, mmj2, sabotage-step, sabotage-statement]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -81,15 +81,8 @@ jobs:
           py() { git clone -q https://github.com/david-a-wheeler/mmverify.py mmv && git -C mmv checkout -q "$MMVERIFY_COMMIT"; }
           first=$(grep -m1 -E '^ *[^ ]+ +\$p' $f | awk '{print $1}')
           case "$C" in
-            metamath)
-              exe
-              printf 'set scroll continuous\nread %s\nverify proof lean-*\nexit\n' $f | /usr/bin/time -v ./mmexe > log 2>&1
-              tail -40 log | cut -c1-300
-              grep -q 'were read into the source buffer' log
-              if grep -A6 -m3 '?Error' log | cut -c1-300 | grep .; then echo 'metamath-exe: REJECTED'; exit 1; fi
-              # A line per proof isn't printed, so count what was asked for: every $p after set.mm is a lean-* one.
-              [ "$(grep -oE '^ *[^ ]+ \$p ' $f | grep -vc ' lean-')" = 0 ] || { echo "some theorems aren't lean-*, so not checked here"; exit 1; }
-              echo "metamath-exe: accepted $(grep -cE '^ *lean-[^ ]+ \$p ' $f) theorems" ;;
+            metamath-*)
+              exe; python3 -I "$GITHUB_WORKSPACE/scripts/metamath-shard" ./mmexe $f "${C#metamath-}" 6 ;;
             mmverify)
               py; rc=0
               /usr/bin/time -v python3 -I mmv/mmverify.py -b "$first" $f > log 2>&1 || rc=$?
