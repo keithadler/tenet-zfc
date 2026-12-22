@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Make one self-contained file of an output that includes a lemma library: set.mm by name, then the library's own
+declarations and definitions with only the lemmas the output needs, then the output. Every proof the result rests on is
+then in the one file, so checking that file checks the library's lemmas too.
+
+usage: scripts/standalone <out.mm> <library.mm> <standalone.mm>
+       scripts/standalone --roots <labels file> <library.mm> <standalone.mm>   (the library's own lemmas, no output)
+Reads the files line by line: a library is gigabytes."""
+import re, sys
+THM = re.compile(r'^\s*(\S+)\s+\$p\s')
+INC = re.compile(r'^\s*\$\[\s*(\S+)\s*\$\]\s*$')
+
+def items(path):
+    """('text', lines) or ('thm', label, lines), a theorem with the comment just before it."""
+    comment, thm, label, depth = [], None, None, False
+    for line in open(path, encoding='ascii'):
+        if thm is not None:
+            thm.append(line)
+            if line.rstrip().endswith('$.'):
+                yield 'thm', label, comment + thm
+                comment, thm = [], None
+            elif '$.' in line.split():
+                sys.exit(f'{path}: {label}: text after its end')
+            continue
+        words = line.split()
+        if depth:
+            comment.append(line)
+            if '$)' in words:
+                depth = False
+            continue
+        if words and words[0] == '$(':
+            if comment:
+                yield 'text', None, comment
+            comment, depth = [line], '$)' not in words
+            continue
+        m = THM.match(line)
+        if m:
+            label, thm = m.group(1), [line]
+            if line.rstrip().endswith('$.'):
+                yield 'thm', label, comment + thm
+                comment, thm = [], None
+            continue
+        if '$p' in words:
+            sys.exit(f'{path}: a theorem not at the start of its line: {line[:100]}')
+        yield 'text', None, comment + [line]
+        comment = []
+    if thm is not None or depth:
+        sys.exit(f'{path}: ends inside a statement or comment')
+    if comment:
+        yield 'text', None, comment
+
+def refs(lines):
+    text = ' '.join(lines)
+    proof = text[text.rindex('$=') + 2:].split()
+    return proof[1:proof.index(')')] if proof[0] == '(' else proof[:-1]
+
+def main():
+    a = sys.argv[1:]
+    roots_only = a[0] == '--roots'
+    if roots_only: a = a[1:]
+    top, lib, out = a
+    uses, size = {}, {}
+    for kind, label, lines in items(lib):
+        if kind == 'thm':
+            if label in uses: sys.exit(f'{lib}: {label} twice')
+            uses[label] = [sys.intern(r) for r in refs(lines)]
+            size[label] = sum(map(len, lines))
+    todo, ntop = [], 0
+    if roots_only:
+        todo = open(top).read().split()
+    else:
+        for kind, label, lines in items(top):
+            if kind == 'thm':
+                ntop += 1
+                todo += refs(lines)
+    need = set()
+    while todo:
+        x = todo.pop()
+        if x in uses and x not in need:
+            need.add(x); todo += uses[x]
+    libname, kept = lib.rsplit('/', 1)[-1], 0
+    with open(out, 'w', encoding='ascii') as f:
+        for path in [lib] if roots_only else [lib, top]:
+            for kind, label, lines in items(path):
+                if kind == 'thm' and path == lib and label not in need:
+                    continue
+                if kind == 'text' and path == top and (m := INC.match(lines[-1])):
+                    if m.group(1) != libname: sys.exit(f'{top} includes {m.group(1)}, not {libname}')
+                    f.writelines(lines[:-1]); continue
+                f.writelines(lines)
+    print(f'standalone: {ntop} theorems of the output, {len(need)} of the library\'s {len(uses)} lemmas; '
+          f'lemma text {sum(size[x] for x in need)} of {sum(size.values())} bytes')
+main()

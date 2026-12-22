@@ -1,0 +1,122 @@
+name: Probe headline check
+on:
+  push:
+    branches: ['probe/hlcheck**']
+permissions:
+  contents: read
+  actions: read
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  METAMATH_EXE_COMMIT: 580b4bd5ae6f2a0d746398b0033cddccba1b418b
+  MMVERIFY_COMMIT: 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
+  MMJ2_COMMIT: c8dd05548139c7003220caedde65a7abe44a00bf
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the standalone file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          . .github/hlcheck.env
+          mkdir -p "$RUNNER_TEMP/w" "$RUNNER_TEMP/out"; cd "$RUNNER_TEMP/w"
+          gh run download "$HLIB_RUN" -R "$GITHUB_REPOSITORY" -n headline-library-tower -D lib
+          gunzip -c lib/headline-library.mm.gz > headline-library.mm; rm -r lib
+          ls -l headline-library.mm; df -h . | tail -1
+          if [ -n "$PROOF_RUN" ]; then
+            gh run download "$PROOF_RUN" -R "$GITHUB_REPOSITORY" -n headline-tower -D proof
+            ls -l proof
+            /usr/bin/time -v python3 -I "$GITHUB_WORKSPACE/scripts/standalone" proof/infpn.mm "$PWD/headline-library.mm" infpn-all.mm
+          else
+            grep -oE '^ *[^ ]+ \$p' headline-library.mm | awk '{print $1}' | tail -"$LAST" > roots
+            /usr/bin/time -v python3 -I "$GITHUB_WORKSPACE/scripts/standalone" --roots roots "$PWD/headline-library.mm" infpn-all.mm
+          fi
+          ls -l infpn-all.mm
+          echo "theorems $(grep -cE '^ *[^ ]+ \$p ' infpn-all.mm), not lean-*: $(grep -oE '^ *[^ ]+ \$p ' infpn-all.mm | grep -vc 'lean-' || true), definitions $(grep -c '^ *df-lean' infpn-all.mm)"
+          gzip -1 -c infpn-all.mm > "$RUNNER_TEMP/out/infpn-all.mm.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone
+          path: ${{ runner.temp }}/out
+          compression-level: 0
+          retention-days: 30
+  check:
+    needs: standalone
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        checker: [metamath, mmverify, mmj2, sabotage-step, sabotage-statement]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.checker == 'mmj2'
+        with:
+          distribution: zulu
+          java-version: '11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone
+          path: ${{ runner.temp }}/w
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -m
+      - name: ${{ matrix.checker }}
+        env:
+          C: ${{ matrix.checker }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/w"; f=infpn-all.mm
+          gunzip infpn-all.mm.gz; ls -l $f
+          curl -fsSLO "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          exe() {
+            git clone -q https://github.com/metamath/metamath-exe exe && git -C exe checkout -q "$METAMATH_EXE_COMMIT" && cc -O2 -w -o mmexe exe/src/*.c
+          }
+          py() { git clone -q https://github.com/david-a-wheeler/mmverify.py mmv && git -C mmv checkout -q "$MMVERIFY_COMMIT"; }
+          first=$(grep -m1 -E '^ *[^ ]+ +\$p' $f | awk '{print $1}')
+          case "$C" in
+            metamath)
+              exe
+              printf 'set scroll continuous\nread %s\nverify proof lean-*\nexit\n' $f | /usr/bin/time -v ./mmexe > log 2>&1
+              tail -40 log | cut -c1-300
+              grep -q 'were read into the source buffer' log
+              if grep -A6 -m3 '?Error' log | cut -c1-300 | grep .; then echo 'metamath-exe: REJECTED'; exit 1; fi
+              # A line per proof isn't printed, so count what was asked for: every $p after set.mm is a lean-* one.
+              [ "$(grep -oE '^ *[^ ]+ \$p ' $f | grep -vc ' lean-')" = 0 ] || { echo "some theorems aren't lean-*, so not checked here"; exit 1; }
+              echo "metamath-exe: accepted $(grep -cE '^ *lean-[^ ]+ \$p ' $f) theorems" ;;
+            mmverify)
+              py; rc=0
+              /usr/bin/time -v python3 -I mmv/mmverify.py -b "$first" $f > log 2>&1 || rc=$?
+              tail -30 log | cut -c1-300; [ $rc = 0 ]; echo "mmverify.py: accepted from $first on" ;;
+            mmj2)
+              mkdir -p mmj2/macros; raw="https://raw.githubusercontent.com/digama0/mmj2/$MMJ2_COMMIT/mmj2jar"
+              curl -sSfL -o mmj2/mmj2.jar "$raw/mmj2.jar"
+              for m in definitionCheck init; do curl -sSfL -o mmj2/macros/$m.js "$raw/macros/$m.js"; done
+              TENET_ZFC_MMJ2_HEAP=14g /usr/bin/time -v "$GITHUB_WORKSPACE/scripts/check-definitions" java mmj2 $f --long-proofs-ok 2>&1 | cut -c1-300 | tail -60 ;;
+            sabotage-*)
+              grep -q ' lean-infpn \$p' $f || { echo "no lean-infpn (a stand-in): nothing to sabotage"; exit 0; }
+              exe; py
+              python3 -I - $f bad.mm "$C" <<'PY'
+          import sys
+          s = open(sys.argv[1]).read(); i = s.index(' lean-infpn $p'); j = s.index('$=', i)
+          if sys.argv[3] == 'sabotage-step':
+              k = s.index(') ', j) + 2 if ') ' in s[j:] else None
+              while s[k].isspace(): k += 1
+              s = s[:k] + ('B' if s[k] != 'B' else 'C') + s[k+1:]
+          else:
+              st = s[i:j]; assert '( N < j /\\' in st
+              s = s[:i] + st.replace('( N < j /\\', '( N <_ j /\\') + s[j:]
+          open(sys.argv[2], 'w').write(s)
+          PY
+              printf 'set scroll continuous\nread bad.mm\nverify proof lean-infpn\nexit\n' | ./mmexe > log 2>&1 || true
+              grep -q 'were read into the source buffer' log; grep -A6 -m1 '?Error' log | cut -c1-200
+              echo "metamath-exe: rejected"
+              rc=0; python3 -I mmv/mmverify.py -b lean-infpn bad.mm > log2 2>&1 || rc=$?
+              tail -3 log2 | cut -c1-300; [ $rc = 1 ]; grep -q 'MMError: ' log2; echo "mmverify.py: rejected" ;;
+          esac
