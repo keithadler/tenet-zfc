@@ -493,8 +493,7 @@ public sealed partial class Model
     private (Expr, Proof)? NatLitStep(PCtx c, Const k, List<Expr> args)
     {
         string f = BaseName(k.Name);
-        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod") || args.Count != 2 || k.Levels.Length != 0 || lowered || _natBridgeBuilding
-            )
+        if (f is not ("Nat.add" or "Nat.mul" or "Nat.pow" or "Nat.ble" or "Nat.beq" or "Nat.div" or "Nat.mod") || args.Count != 2 || k.Levels.Length != 0 || _natBridgeBuilding)
         {
             return null;
         }

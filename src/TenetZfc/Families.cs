@@ -72,6 +72,7 @@ public sealed partial class Model
         {
             ty = _ops.Instantiate(((Binder)ty).Body, [a]);
         }
+        ty = _ops.BetaAll(ty);   // a family λ s, Nat applied: the two functions' type is ( Nat ^m Nat ), as it is elsewhere
         Proof p = IntroPiProp(c, ty, FunextHolds);
         var m = new Typed(p, TrIn(c, ty), ty);
         Expr f = t.MkApp(k, args.Take(4).ToList());
