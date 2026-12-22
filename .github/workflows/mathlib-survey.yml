@@ -475,6 +475,7 @@ jobs:
             # theorem of the export added, so that the headline cites omega's soundness lemmas instead of typing them.
             gh run download "$HLIB_RUN" --repo "$GITHUB_REPOSITORY" -n "headline-library-$MODE" -D "$RUNNER_TEMP/base"
             gunzip -c "$RUNNER_TEMP/base/headline-library.mm.gz" > "$lib"
+            cp "$RUNNER_TEMP/base/headline-library.mm.log" "$lib.log"
             grep -v '^#' .github/hlib-extra.txt > "$RUNNER_TEMP/out/headline-labels.txt"
             python3 -I - "$RUNNER_TEMP/headline.ndjson" <<'PYEOF' | grep -vxF -f "$RUNNER_TEMP/out/headline-labels.txt" >> "$RUNNER_TEMP/out/headline-labels.txt" || true
           import json, sys
@@ -555,7 +556,7 @@ jobs:
           TENET_ZFC_GUARD_SWAP: '1'
           MODE: ${{ matrix.mode }}
           # extra: a few at a time, since a group stopped at 325 minutes loses all it proved.
-          LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || needs.config.outputs.hlib_labels == 'extra' && '4' || '16' }}
+          LAYER: ${{ needs.config.outputs.hlib_labels == 'theorems' && '64' || needs.config.outputs.hlib_labels == 'extra' && '1' || '16' }}
           MINUTES: ${{ needs.config.outputs.hlib_labels == 'theorems' && '240' || '300' }}
           # omega's soundness lemmas each took 10 to 35 minutes inside the headline (run 49450301877).
           BUDGET: ${{ needs.config.outputs.hlib_labels == 'extra' && '19000' || '600' }}
