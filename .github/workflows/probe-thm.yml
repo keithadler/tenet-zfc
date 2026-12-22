@@ -49,17 +49,20 @@ jobs:
           gunzip -c "$RUNNER_TEMP/hlib/headline-library.mm.gz" > "$mm/headline-library.mm"
           mkdir -p "$RUNNER_TEMP/out"
           status=0
-          dotnet tool install -g dotnet-gcdump >/dev/null && export PATH="$PATH:$HOME/.dotnet/tools"
-          # Heap snapshots by type when the process first passes 4, 8 and 11 GB resident: the full report, and its types
-          # sorted by bytes (the report lists the small ones first).
-          ( for gb in 4 8 11; do
+          dotnet tool install -g dotnet-dump >/dev/null && export PATH="$PATH:$HOME/.dotnet/tools"
+          sudo mkdir -p /mnt/dump && sudo chmod 777 /mnt/dump; df -h /mnt | tail -1
+          # Full heap dumps when the process first passes 4 and 7 GB resident, read with dumpheap -stat (objects by
+          # type, biggest last) and deleted. gcdump can't rebuild a heap this big on .NET 10 (lossy event buffering).
+          ( for gb in 4 7; do
               while :; do sleep 30; pid=$(pgrep -x dotnet -a 2>/dev/null | grep 'tenet-zfc.dll theorem' | awk '{print $1}' | head -1)
                 [ -n "$pid" ] || continue; rss=$(awk '/VmRSS/{print $2}' /proc/$pid/status 2>/dev/null); [ -n "$rss" ] && [ "$rss" -ge $((gb*1024*1024)) ] && break; done
-              t=$(date +%H%M); echo "$t: past $gb GB, pid $pid" >> "$RUNNER_TEMP/out/heap-errors.txt"
-              dotnet-gcdump collect -v --timeout 600 -p "$pid" -o "$RUNNER_TEMP/out/heap.gcdump" >> "$RUNNER_TEMP/out/heap-errors.txt" 2>&1 \
-                && dotnet-gcdump report "$RUNNER_TEMP/out/heap.gcdump" > "$RUNNER_TEMP/out/heap-full-$gb.txt" 2>&1
-              { head -3 "$RUNNER_TEMP/out/heap-full-$gb.txt"; grep -E '^ +[0-9,]+ +[0-9,]+ ' "$RUNNER_TEMP/out/heap-full-$gb.txt" | tr -d , | sort -k1,1nr | head -80; } > "$RUNNER_TEMP/out/heap-$gb.txt"
-              gzip -f "$RUNNER_TEMP/out/heap-full-$gb.txt"; rm -f "$RUNNER_TEMP/out/heap.gcdump"; done ) &
+              echo "$(date +%H%M%S): past $gb GB, pid $pid" >> "$RUNNER_TEMP/out/heap-errors.txt"
+              dotnet-dump collect --type Heap -p "$pid" -o /mnt/dump/heap.dmp >> "$RUNNER_TEMP/out/heap-errors.txt" 2>&1
+              echo "$(date +%H%M%S): dumped $(du -h /mnt/dump/heap.dmp 2>/dev/null | cut -f1)" >> "$RUNNER_TEMP/out/heap-errors.txt"
+              dotnet-dump analyze /mnt/dump/heap.dmp -c "eeheap -gc" -c "dumpheap -stat" -c exit > "$RUNNER_TEMP/out/heap-full-$gb.txt" 2>&1
+              echo "$(date +%H%M%S): analyzed" >> "$RUNNER_TEMP/out/heap-errors.txt"
+              { grep -i 'GC Heap Size\|Total' "$RUNNER_TEMP/out/heap-full-$gb.txt" | head -5; grep -E '^ *[0-9a-f]+ +[0-9,]+ +[0-9,]+ ' "$RUNNER_TEMP/out/heap-full-$gb.txt" | tr -d , | sort -k3,3nr | head -80; } > "$RUNNER_TEMP/out/heap-$gb.txt"
+              gzip -f "$RUNNER_TEMP/out/heap-full-$gb.txt"; rm -f /mnt/dump/heap.dmp; done ) &
           timeout -s INT 300m /usr/bin/time -v dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "$RUNNER_TEMP/export/headline.ndjson" "$mm/set.mm" "$mm/thm.mm" "$THM" --library "$mm/headline-library.mm" > "$RUNNER_TEMP/out/thm.out" 2> "$RUNNER_TEMP/out/thm.log" || status=$?
           grep -a -v '^\[debug\] conv #' "$RUNNER_TEMP/out/thm.log" | grep -a -i 'refus\|set variables\|Elapsed\|Maximum resident' | cut -c1-600 | tail -40
           grep -a 'more set variables' -B3 "$RUNNER_TEMP/out/thm.log" | cut -c1-400 | head -40
