@@ -471,7 +471,7 @@ public sealed partial class Model
     /// <summary>( ph -> ⟦n⟧ = ⟦Nat.zero⟧ ) or ( ph -> ⟦n⟧ = ⟦Nat.succ (n-1)⟧ ).</summary>
     private (Expr, Proof) LitToCtor(PCtx c, System.Numerics.BigInteger value, bool allowBig = false)
     {
-        if (value > 10 && allowBig && !lowered && EnsureNatBridge() && pr.Database.Statements.ContainsKey("lean-nat-litsucc"))
+        if (value > 10 && allowBig && EnsureNatBridge() && pr.Database.Statements.ContainsKey("lean-nat-litsucc"))
         {
             // Past 10 the literal is the successor of the one before it by the Nat bridge (lean-nat-litsucc) and
             // set.mm's decimal arithmetic, not by walking the literal map.
