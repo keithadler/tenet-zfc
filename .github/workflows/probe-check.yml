@@ -11,46 +11,13 @@ env:
   MMVERIFY_COMMIT: 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
   MMJ2_COMMIT: c8dd05548139c7003220caedde65a7abe44a00bf
 jobs:
-  standalone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Make the standalone file
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          . .github/hlcheck.env
-          mkdir -p "$RUNNER_TEMP/w" "$RUNNER_TEMP/out"; cd "$RUNNER_TEMP/w"
-          gh run download "$HLIB_RUN" -R "$GITHUB_REPOSITORY" -n headline-library-tower -D lib
-          gunzip -c lib/headline-library.mm.gz > headline-library.mm; rm -r lib
-          ls -l headline-library.mm; df -h . | tail -1
-          if [ -n "$PROOF_RUN" ]; then
-            gh run download "$PROOF_RUN" -R "$GITHUB_REPOSITORY" -n headline-tower -D proof
-            ls -l proof
-            /usr/bin/time -v python3 -I "$GITHUB_WORKSPACE/scripts/standalone" proof/infpn.mm "$PWD/headline-library.mm" infpn-all.mm
-          else
-            grep -oE '^ *[^ ]+ \$p' headline-library.mm | awk '{print $1}' | tail -"$LAST" > roots
-            /usr/bin/time -v python3 -I "$GITHUB_WORKSPACE/scripts/standalone" --roots roots "$PWD/headline-library.mm" infpn-all.mm
-          fi
-          ls -l infpn-all.mm
-          echo "theorems $(grep -cE '^ *[^ ]+ \$p ' infpn-all.mm), not lean-*: $(grep -oE '^ *[^ ]+ \$p ' infpn-all.mm | grep -vc 'lean-' || true), definitions $(grep -c '^ *df-lean' infpn-all.mm)"
-          gzip -1 -c infpn-all.mm > "$RUNNER_TEMP/out/infpn-all.mm.gz"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: standalone
-          path: ${{ runner.temp }}/out
-          compression-level: 0
-          retention-days: 30
   check:
-    needs: standalone
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        checker: [metamath-0]
+        checker: [metamath-1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -61,11 +28,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: standalone
+          run-id: 51212953722
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/w
       - name: Swap
         run: |
           sudo swapoff -a || true
-          sudo fallocate -l ${{ matrix.checker == 'metamath-0' && '56G' || '16G' }} /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          sudo fallocate -l 56G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
           free -m
       - name: ${{ matrix.checker }}
         env:
