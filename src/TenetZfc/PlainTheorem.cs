@@ -123,6 +123,20 @@ public sealed class PlainTheorem(Prover pr, ProofKit k, Model model, Action<stri
         {
             return null;
         }
+        var choice = new ChoiceWitness(pr, k, model, thm);
+        if (choice.Applies(stmt))
+        {
+            // Proved through choice: first without the well-ordering W, unless the statement mentions it.
+            string free = $"{label}.-now";
+            if (!pr.Database.Statements.ContainsKey(free) && choice.Discharge(label) is Proof f)
+            {
+                thm(free, $"{label} with its well-ordering W discharged: ZFC proves that one exists (lean-weex).", f);
+            }
+            if (pr.Database.Statements.ContainsKey(free))
+            {
+                return Discharge(free, fixedWitness);
+            }
+        }
         Witness();
         // Type parameters: a hypothesis X e. ( U ` (/) ) with X a class variable.
         var ps = cs.Skip(1).Where(x => x.EndsWith(" e. ( U ` (/) )", StringComparison.Ordinal) && x.Split(' ').Length == 7

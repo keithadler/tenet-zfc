@@ -181,6 +181,9 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
 
     private readonly HashSet<string> _declaredVars = new();
 
+    /// <summary>Class variable number i (from 0), as <see cref="ClassVarsFor"/> numbers them.</summary>
+    private string ClassVarAt(int i) => i < ClassVars.Length ? ClassVars[i] : ClassVarsFor(i + 1, "more arguments than class variables")[i];
+
     /// <summary>The first count class variables: set.mm's, then ours (declared here when first used).</summary>
     private List<string> ClassVarsFor(int count, string why)
     {

@@ -1875,9 +1875,10 @@ public sealed partial class Model
         else
         {
             int np = ind.NumParams, nf = ctor.NumFields;
-            var ps = ClassVars.Take(np).ToList();
-            var fields = ClassVars.Skip(np).Take(nf).ToList();
-            var ctorArgs = ps.Concat(fields).ToList();
+            // More than set.mm's 20 for a big structure (Lean.Grind.Semiring.mk: a parameter and 21 fields).
+            List<string> ctorArgs = ClassVarsFor(np + nf, "more arguments than class variables");
+            var ps = ctorArgs.Take(np).ToList();
+            var fields = ctorArgs.Skip(np).ToList();
             List<string> cdoms = Domains(ctok, ctorArgs, np + nf);
             string small = Conj(new[] { UHyp }.Concat(ctorArgs.Select((a, i) => $"{a} e. {cdoms[i]}")));
             Proof Pick(int _, string h) => Hyp(small, h) ?? throw new Refused($"no hypothesis {h}");
@@ -2204,9 +2205,14 @@ public sealed partial class Model
                         var sub = new Dictionary<string, string> { ["U"] = "U" };
                         for (int i = 0; i < nb; i++)
                         {
-                            sub[ClassVars[i]] = others[i];
+                            sub[ClassVarAt(i)] = others[i];
                         }
-                        Proof li = ApplyId(rl, sub);
+                        foreach (Statement h in pr.Database[rl].Hyps.Where(h => h.Kind == 'f'))
+                        {
+                            sub.TryAdd(h.Var!, h.Var!);
+                        }
+                        // Apart: past set.mm's letters the lemma's own variable can be one of these binders (xx10).
+                        Proof li = ApplyApart(rl, sub, d.Ph);
                         (string ante, string ss) = _d.Split(li.Proves);
                         var hs = Conjuncts(ante).Reverse().ToList();
                         Proof allH = hs.Skip(1).Aggregate(HypIn(d, hs[0]), (acc, h) => _d.Jca(acc, HypIn(d, h)));
@@ -2340,6 +2346,12 @@ public sealed partial class Model
 
     /// <summary>The hypotheses of a lemma or theorem that goes through choice: ( ( U e. lean.-tower /\ W e. … ) /\ W We … ).</summary>
     private string ChoiceBase => Conj([UHyp, WSubHyp, WWeHyp]);
+
+    /// <summary>The set choice's W well-orders: the tower's union.</summary>
+    public string ChoiceDomain => WellOrdered("U");
+
+    /// <summary>The two hypotheses on W that a theorem through choice has, after U e. lean.-tower.</summary>
+    public IReadOnlyList<string> ChoiceHypotheses => [WSubHyp, WWeHyp];
 
     private bool IsChoiceHyp(string h) => h == WSubHyp || h == WWeHyp || h == ChoiceBase;
 
@@ -3039,7 +3051,7 @@ public sealed partial class Model
             string dom = TrIn(c, b.Domain);
             c.Types[id] = b.Domain;
             bool isProof = _typing.IsProposition(b.Domain, c.Types) == true;
-            string text = isProof ? "(/)" : ClassVars[k++];
+            string text = isProof ? "(/)" : ClassVarAt(k++);
             c.Vars[id] = text;
             hyps.Add($"{text} e. {dom}");
             pending.Add((id, $"{text} e. {dom}"));

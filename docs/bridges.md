@@ -125,6 +125,10 @@ The steps from the first to the last:
 
 So `( A + 0 ) = A` here comes from Lean's proof of `Nat.add_zero`, through the model and the bridge, not from `set.mm`'s `addrid`. `Nat.zero_add` gives `( 0 + A ) = A` the same way. The restatement takes theorems of the form `∀ (a b … : Nat), l = r` with `l` and `r` built from `+`, literals, `Nat.succ` and the variables. CI proves both theorems and their restatements into one output, with the bridge and the literals 2, 4 and 256: 122 theorems, 1.29 MB compressed, about 15 CPU minutes. The three checkers accept it.
 
+## Theorems through choice
+
+A Lean proof that uses `Classical.choice` is translated with a well-ordering `W` of the tower's union among the theorem's hypotheses: `W e. ~P ( X X. X )` and `W We X`, with `X = U. ran U`. The restated theorem doesn't need them. Its statement doesn't mention `W`, and ZFC proves that such a `W` exists: `lean-weex` is `( U e. lean.-tower -> E. w e. ~P ( X X. X ) w We X )`, from `set.mm`'s `weth`. So `lean-thmw-T` is the theorem as proved, and `lean-thm-T`, which the bridges use, has only the tower's hypothesis. A theorem whose statement does mention `W` is refused. With `--lowered` the same holds in plain ZFC, where the theorem then uses the axiom of choice (`ax-ac2`).
+
 ## `Nat.mul` and `x.` (tower mode)
 
 When the export has `Nat.mul`, `nat-bridge` also proves the multiplication bridge, on top of addition's:
