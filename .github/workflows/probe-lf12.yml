@@ -59,7 +59,7 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
           for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
       - if: matrix.src == 'base'
-        run: git fetch -q --depth 1 origin probe/lf-12; git rm -rq src; git checkout FETCH_HEAD -- src
+        run: git fetch -q --depth 1 origin probe/lf-13; git rm -rq src; git checkout FETCH_HEAD -- src
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | tail -15
       - name: Translate
         env: { TENET_PROFILE: '1' }
