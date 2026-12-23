@@ -475,6 +475,10 @@ public sealed partial class Model
             string to = Rhs(eqTy);
             return Retype(d, a, pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", to)), inTy, eqTy), to, dom, depth + 1);
         }
+        catch (Refused) when (TypeEq(d, ty, dom) is Proof same)
+        {
+            return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", dom)), inTy, same);
+        }
     }
 
     /// <summary>
@@ -982,7 +986,7 @@ public sealed partial class Model
                     }
                     try
                     {
-                        return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", x), ("B", ty), ("C", dom)), cur, AlphaIn(d.Ph, ty, dom));
+                        return Retype(d, x, cur, ty, dom);   // its type may be a map applied, ( ( y e. Nat |-> Nat ) ` z )
                     }
                     catch (Refused)
                     {
@@ -1003,7 +1007,7 @@ public sealed partial class Model
             }
             // A variable of an ordinary type (o e. ( lean.Nat ` U )): by its own hypothesis, as it stands, up to bound
             // names, or once the hypothesis's type is reduced.
-            if (!level && (TryHyp(d, $"{x} e. {dom}") ?? HypAlpha(d, x, dom) ?? HypBeta(d, x, dom) ?? HypDelta(d, x, dom)) is Proof hb)
+            if (!level && (TryHyp(d, $"{x} e. {dom}") ?? HypAlpha(d, x, dom) ?? HypBeta(d, x, dom) ?? HypDelta(d, x, dom) ?? HypTypeEq(d, x, dom)) is Proof hb)
             {
                 return hb;
             }
@@ -1051,7 +1055,7 @@ public sealed partial class Model
             // well-founded definition's packed arguments): the type over the map's own domain is the same type.
             // Or one domain is a definition of the other (Nat.Internal.Linear.Poly, an abbrev for List (Nat × Var),
             // in Poly.cancel's binder where its type says List): unfolded by its df- statement (DeltaType).
-            Proof deqA = DomainEq(d.Ph, ddom, vd) ?? throw new Refused($"a map over {vd} where {ddom} is expected");
+            Proof deqA = DomainEq(d.Ph, ddom, vd) ?? TypeEq(d, ddom, vd) ?? throw new Refused($"a map over {vd} where {ddom} is expected");
             string dom2 = dep ? $"X_ {pr.Render(dn.Children[0])} e. {vd} {pr.Render(dn.Children[2])}" : $"( {pr.Render(dn.Children[0])} ^m {vd} )";
             Proof same = dep
                 ? pr.Apply("ixpeq1d", S(("ph", d.Ph), ("x", pr.Render(dn.Children[0])), ("A", ddom), ("B", vd), ("C", pr.Render(dn.Children[2]))), deqA)
@@ -1236,6 +1240,89 @@ public sealed partial class Model
         if (DeltaType(ph, a) is Proof ea && DomainEq(ph, Rhs(ea), b, depth + 1) is Proof a2b)
         {
             return _d.Trans(ea, a2b);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// ( d.Ph -> a = b ) for two types equal once the maps applied to arguments inside them are reduced, under binders
+    /// too, or null: X_ y e. A ( ( ( s e. A |-> Nat ) ` y ) ^m P ) and X_ y e. A ( Nat ^m P ), the type of the recursive
+    /// call in Nat.gcd's equation as the motive gives it and as Lean's kernel shows it. Lowered only: there a type family
+    /// is substituted where it is used (Families.cs), which leaves such applications inside types.
+    /// </summary>
+    private Proof? TypeEq(PCtx d, string a, string b, int depth = 0)
+    {
+        if (!lowered || depth > 24)
+        {
+            return null;
+        }
+        try
+        {
+            return AlphaIn(d.Ph, a, b);
+        }
+        catch (Refused)
+        {
+        }
+        if (BetaHead(d, a) is (Proof ea, string a2))
+        {
+            return TypeEq(d, a2, b, depth + 1) is Proof rest ? _d.Trans(ea, rest) : null;
+        }
+        if (BetaHead(d, b) is (Proof eb, string b2))
+        {
+            return TypeEq(d, a, b2, depth + 1) is Proof rest ? _d.Trans(rest, _d.Symm(eb)) : null;
+        }
+        SyntaxTree na = pr.Parse("class", a.Split(' '))!, nb = pr.Parse("class", b.Split(' '))!;
+        string A(int i) => pr.Render(na.Children[i]);
+        string B(int i) => pr.Render(nb.Children[i]);
+        bool mapA = na.Rule.Label == "co" && A(2) == "^m", mapB = nb.Rule.Label == "co" && B(2) == "^m";
+        if (mapA && mapB)
+        {
+            return TypeEq(d, A(0), B(0), depth + 1) is Proof cod && TypeEq(d, A(1), B(1), depth + 1) is Proof dom
+                ? pr.Apply("oveq12d", S(("ph", d.Ph), ("A", A(0)), ("B", B(0)), ("C", A(1)), ("D", B(1)), ("F", "^m")), cod, dom) : null;
+        }
+        if (na.Rule.Label == "cfv" && nb.Rule.Label == "cfv")
+        {
+            return TypeEq(d, A(1), B(1), depth + 1) is Proof fn && TypeEq(d, A(0), B(0), depth + 1) is Proof arg
+                ? pr.Apply("fveq12d", S(("ph", d.Ph), ("F", A(1)), ("G", B(1)), ("A", A(0)), ("B", B(0))), fn, arg) : null;
+        }
+        bool pa = na.Rule.Label == "cixp", pb = nb.Rule.Label == "cixp";
+        if (!(pa && pb || pa && mapB || mapA && pb))
+        {
+            return null;
+        }
+        if (mapA)
+        {
+            return TypeEq(d, b, a, depth + 1) is Proof turned ? _d.Symm(turned) : null;
+        }
+        // A product against a product, or against ( C ^m D ), which is X_ v e. D C (ixpconstg).
+        string da = A(1), db = B(1), v = FreshFor(d.Ph, a, b, string.Join(' ', d.Binders));
+        string ba = SubstFree(A(2), A(0), v), bb = pb ? SubstFree(B(2), B(0), v) : B(0);
+        if (TypeEq(d, da, db, depth + 1) is not Proof doms || TypeEq(EnterText(d, v, da), ba, bb, depth + 1) is not Proof bodies)
+        {
+            return null;
+        }
+        string over = $"X_ {v} e. {da} {ba}";
+        Proof eq = _d.Trans(AlphaIn(d.Ph, a, over), pr.Apply("ixpeq2dva", S(("ph", d.Ph), ("x", v), ("A", da), ("B", ba), ("C", bb)), bodies));
+        if (pb)
+        {
+            string end = $"X_ {v} e. {db} {bb}";
+            eq = _d.Trans(eq, pr.Apply("ixpeq1d", S(("ph", d.Ph), ("x", v), ("A", da), ("B", db), ("C", bb)), doms));
+            return _d.Trans(eq, AlphaIn(d.Ph, end, b));
+        }
+        eq = _d.Trans(eq, _d.Syl(_d.Jca(Exists(d.Ph, da), Exists(d.Ph, bb)),
+            pr.Apply("ixpconstg", S(("x", v), ("A", da), ("B", bb), ("V", "_V"), ("W", "_V")))));
+        return _d.Trans(eq, pr.Apply("oveq2d", S(("ph", d.Ph), ("A", da), ("B", db), ("C", bb), ("F", "^m")), doms));
+    }
+
+    /// <summary>( d.Ph -> a e. dom ) from a fact a e. D' with D' equal to dom once both are reduced (TypeEq).</summary>
+    private Proof? HypTypeEq(PCtx d, string a, string dom)
+    {
+        foreach ((Proof p, string h) in lowered ? Facts(d) : [])
+        {
+            if (h.StartsWith(a + " e. ", StringComparison.Ordinal) && h[(a.Length + 4)..] is string have && TypeEq(d, have, dom) is Proof eq)
+            {
+                return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", have), ("C", dom)), p, eq);
+            }
         }
         return null;
     }

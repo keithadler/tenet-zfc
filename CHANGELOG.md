@@ -8,7 +8,7 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   a family of types, and a weak universe isn't closed under products over an arbitrary family, so they have no typing
   lemma there; everything that used them was refused, `Nat.gcd` included. They are now typed at each use, by their value
   at the arguments given, where the family is a particular one with a bound. A theorem that is itself for every family
-  stays refused. Fixture `families.ndjson`: eight theorems, refused on `main`.
+  stays refused. Fixture `families.ndjson`: nine theorems, refused on `main`.
 - **Literal arithmetic in one step in plain ZFC too** (`--lowered`): the Nat bridge's literal rules were switched off
   there, so a comparison such as `55296 < 2 ^ 32` was unfolded one successor at a time and refused. Fixtures
   `litarith.ndjson` and `sparseland.ndjson` with `--lowered`, refused on `main`.
@@ -24,6 +24,12 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   set.mm's `weth`), so the hypotheses on `W` are discharged: `lean-thmw-T` is the theorem as proved, and `lean-thm-T`
   has the tower's hypothesis alone. Mathlib's `Nat.exists_infinite_primes` goes through choice, and its headline
   stopped here, after its proof had been translated. Fixture `ChoiceNat.add_zero`, refused on `main`.
+- **Constructors with more than 20 parameters and fields are typed** (`theorem`, `theorem-all`, `library`): the lemma
+  that a constructor's value is in its type, a recursor's typing, a computation rule's use and a theorem's own
+  arguments took their class variables from set.mm's 20 and crashed (`ArgumentOutOfRangeException`) past them. They now
+  go on to `AA1`, `AA2`, … as definitions already did, and a recursor's typing goes on to `xx1`, … past set.mm's 26
+  letters. `Lean.Grind.Semiring.mk` has a parameter and 21 fields, and Mathlib's headline stopped at it. Fixture
+  `Lean.Meta.Simp.Config.mk` and `.rec` (32 fields); the constructor crashes on `main`.
 - **`Nat.land`, `Nat.lor` and `Nat.xor` at literals are proved once** (`theorem`, `theorem-all`, `library`;
   `NatBitStep.cs`): their arguments are brought to literals, and the value is a lemma (`lean-nat-litland-1-0`) proved by
   the ordinary conversion the first time and cited after that. They are defined by well-founded recursion, and Lean
