@@ -1,5 +1,11 @@
 # HLIB_LABELS=extra (.github/workflows/mathlib-survey.yml): constants added to HLIB_RUN's library, in this order,
 # one process each: what runs 51088900330 and 50980329317 typed slowly, in the order they finished it.
+Nat.gcd_succ
+Nat.le_sqrt
+Nat.minFac_lemma
+Nat.minFacAux._proof_1
+Nat.minFacAux
+Nat.minFac
 Nat.minFacAux.eq_def
 Nat.minFacAux.eq_1
 Nat.isUnit_iff

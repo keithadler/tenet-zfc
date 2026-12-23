@@ -475,7 +475,8 @@ jobs:
             # theorem of the export added, so that the headline cites omega's soundness lemmas instead of typing them.
             gh run download "$HLIB_RUN" --repo "$GITHUB_REPOSITORY" -n "headline-library-$MODE" -D "$RUNNER_TEMP/base"
             gunzip -c "$RUNNER_TEMP/base/headline-library.mm.gz" > "$lib"
-            cp "$RUNNER_TEMP/base/headline-library.mm.log" "$lib.log"
+            # What an older version refused is tried again.
+            grep -vE '^[^ ]+: (refused|timeout|failed): ' "$RUNNER_TEMP/base/headline-library.mm.log" > "$lib.log" || true
             grep -v '^#' .github/hlib-extra.txt > "$RUNNER_TEMP/out/headline-labels.txt"
             python3 -I - "$RUNNER_TEMP/headline.ndjson" <<'PYEOF' | grep -vxF -f "$RUNNER_TEMP/out/headline-labels.txt" >> "$RUNNER_TEMP/out/headline-labels.txt" || true
           import json, sys
