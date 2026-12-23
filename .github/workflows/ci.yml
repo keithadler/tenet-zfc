@@ -1075,7 +1075,7 @@ jobs:
       # Type families in the lowered tower (docs/milestone4.md, case 2; Families.cs): funext, congrFun, PSigma, DecidableEq and
       # WellFounded.Nat.fix (under Nat.gcd) have no typing lemma for every family there, and are typed at the family they
       # are used at. all_families is a statement for every family, and has to stay refused. Literal arithmetic, lowered, is
-      # one step here too. Each theorem was refused on main, except where the CHANGELOG says otherwise.
+      # one step here too. All twelve theorems were refused on main.
       - name: Prove theorems that use type families and big literals in plain ZFC, and verify
         run: |
           mm="$RUNNER_TEMP/mm/setmm"
