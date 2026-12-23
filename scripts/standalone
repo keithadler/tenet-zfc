@@ -49,6 +49,11 @@ def items(path):
     if comment:
         yield 'text', None, comment
 
+def statement(lines):
+    text = ' '.join(' '.join(lines).split())
+    i = text.rindex(' $p ')
+    return text[i + 4:text.index(' $=', i)]
+
 def refs(lines):
     text = ' '.join(lines)
     proof = text[text.rindex('$=') + 2:].split()
@@ -59,18 +64,24 @@ def main():
     roots_only = a[0] == '--roots'
     if roots_only: a = a[1:]
     top, lib, out = a
-    uses, size = {}, {}
+    uses, size, says = {}, {}, {}
     for kind, label, lines in items(lib):
         if kind == 'thm':
             if label in uses: sys.exit(f'{lib}: {label} twice')
             uses[label] = [sys.intern(r) for r in refs(lines)]
             size[label] = sum(map(len, lines))
-    todo, ntop = [], 0
+            says[label] = hash(statement(lines))
+    todo, ntop, again = [], 0, []
     if roots_only:
         todo = open(top).read().split()
     else:
         for kind, label, lines in items(top):
             if kind == 'thm':
+                if label in uses:
+                    # Proved again although the library has it: the library's is kept, if it is the same statement.
+                    if says[label] != hash(statement(lines)): sys.exit(f'{top}: {label} is not the library\'s statement')
+                    again.append(label); todo.append(label)
+                    continue
                 ntop += 1
                 todo += refs(lines)
     need = set()
@@ -84,10 +95,12 @@ def main():
             for kind, label, lines in items(path):
                 if kind == 'thm' and path == lib and label not in need:
                     continue
+                if kind == 'thm' and path == top and label in uses:
+                    continue
                 if kind == 'text' and path == top and (m := INC.match(lines[-1])):
                     if m.group(1) != libname: sys.exit(f'{top} includes {m.group(1)}, not {libname}')
                     f.writelines(lines[:-1]); continue
                 f.writelines(lines)
-    print(f'standalone: {ntop} theorems of the output, {len(need)} of the library\'s {len(uses)} lemmas; '
+    print(f'standalone: {ntop} theorems of the output ({len(again)} more are the library\'s too, and dropped), {len(need)} of the library\'s {len(uses)} lemmas; '
           f'lemma text {sum(size[x] for x in need)} of {sum(size.values())} bytes')
 main()
