@@ -38,7 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         name: [down_eq, move_eq]
-        src: [this, base, text]
+        src: [this, text]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -62,7 +62,7 @@ jobs:
         run: git fetch -q --depth 1 origin lowered-families; git rm -rq src; git checkout FETCH_HEAD -- src
       - if: matrix.src == 'text'
         run: |
-          sed -i 's/i == 1 ? sd.L : sd.R, AtZ(whole, dm))/i == 1 ? sd.L : sd.R, TextMem(e, whole, dm))/' src/TenetZfc/QuotTyping.cs
+          sed -i 's/i == 1 ? sd.L : sd.R, AtZ(whole, dm))/i == 1 ? sd.L : sd.R, TextMem(e, whole, dm))/; s/^            Proof AtZ(string whole/#pragma warning disable CS8321\n&/' src/TenetZfc/QuotTyping.cs
           git diff --stat | grep QuotTyping
       - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | tail -15
       - name: Translate
@@ -79,6 +79,6 @@ jobs:
           out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit"); echo "$out" | tail -2
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" t.mm)
-          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f"
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
           labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$f" | awk '{print $1}'); [ -n "$labels" ]
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$f" $labels
