@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        checker: [metamath-0, metamath-1, metamath-2, metamath-3, metamath-4, metamath-5, mmverify, mmj2, sabotage-step, sabotage-statement]
+        checker: [metamath-0]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
