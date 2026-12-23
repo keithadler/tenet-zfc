@@ -157,7 +157,10 @@ public sealed partial class Model
         string phi = pr.Render(n.Children[0]);
         string f = texts[1], g = texts[2];
         Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g, h => Check(d, h == f ? ea[1] : ea[2], ea[0], texts[0]));
-        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg) : throw new Refused($"{eqc.Name}'s condition is {phi}");
+        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg)
+            : pr.Parse("wff", phi.Split(' ')) is { Rule.Label: "wceq" } w
+                ? EqualityOf(d.Ph, $"{f} = {g}", fg, pr.Render(w.Children[0]), pr.Render(w.Children[1]), eqc.Name)
+                : throw new Refused($"{eqc.Name}'s condition is {phi}");
         EnsureTowerLemmas();
         Proof inIf = _d.Syl(phiP, Bi2(ApplyId("lean-prop", S(("ph", phi)))));
         Proof r = pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", ite), ("C", Lhs(eqEq))), inIf, eqEq);
@@ -217,7 +220,12 @@ public sealed partial class Model
             {
                 continue;
             }
-            if (!(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
+            // The two values, up to one β-step and renamed bound variables: f and g may be function terms (funext in the
+            // lowered tower, Families.cs), whose values at z the hypothesis states reduced.
+            (Proof L, Proof R, bool Turned)? sides =
+                ValueIs(e, fz, eargs[1]) is Proof l1 && ValueIs(e, gz, eargs[2]) is Proof r1 ? (l1, r1, false)
+                : ValueIs(e, gz, eargs[1]) is Proof l2 && ValueIs(e, fz, eargs[2]) is Proof r2 ? (l2, r2, true) : ((Proof, Proof, bool)?)null;
+            if (sides is null)
             {
                 if (!(eargs[1] == f0 && eargs[2] == g0 || eargs[1] == g0 && eargs[2] == f0) || TryHyp(e, $"{dom} e. 2o") is null)
                 {
@@ -255,6 +263,8 @@ public sealed partial class Model
             }
             (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
                 TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
+                ?? (sides is { } sd && i > 0 && Lhs(i == 1 ? sd.L : sd.R) is string whole && whole != eargs[i]
+                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, TextMem(e, whole, dm)) : (Proof?)null)
                 ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
@@ -267,19 +277,70 @@ public sealed partial class Model
             Proof values;
             if (atZero)
             {
-                Proof at0 = cond == $"{f0} = {g0}" ? holds : cond == $"{g0} = {f0}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                Proof at0 = EqualityOf(e.Ph, cond, holds, f0, g0, eqn);
                 Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0!.Value);
                 Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0!.Value);
                 values = _d.Trans(_d.Trans(fAt, at0), _d.Symm(gAt));
             }
             else
             {
-                values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                (Proof l, Proof r, bool turned) = sides!.Value;
+                values = _d.Trans(_d.Trans(l, EqualityOf(e.Ph, cond, holds, eargs[1], eargs[2], eqn)), _d.Symm(r));
+                values = turned ? _d.Symm(values) : values;
             }
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
         Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
+    }
+
+    /// <summary>( e.Ph -> value = text ), when text is value or what it reduces to at its head, up to bound variables' names.</summary>
+    private Proof? ValueIs(PCtx e, string value, string text)
+    {
+        if (value == text)
+        {
+            return _d.Refl(e.Ph, value);
+        }
+        try
+        {
+            return BetaHead(e, value) is (Proof beta, string to) ? _d.Trans(beta, AlphaIn(e.Ph, to, text)) : AlphaIn(e.Ph, value, text);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// ( ph -> a = b ) from ( ph -> cond ), for cond the equation a = b or b = a, whose bound variables unfolding Eq may
+    /// have renamed (two functions given as terms, at a value that is itself a function).
+    /// </summary>
+    private Proof EqualityOf(string ph, string cond, Proof holds, string a, string b, Name eqn)
+    {
+        if (cond == $"{a} = {b}")
+        {
+            return holds;
+        }
+        if (cond == $"{b} = {a}")
+        {
+            return _d.Symm(holds);
+        }
+        SyntaxTree w = pr.Parse("wff", cond.Split(' '))!;
+        if (w.Rule.Label == "wceq")
+        {
+            string l = pr.Render(w.Children[0]), r = pr.Render(w.Children[1]);
+            foreach ((string from, string to, bool turned) in new[] { (l, r, false), (r, l, true) })
+            {
+                try
+                {
+                    return _d.Trans(_d.Trans(AlphaIn(ph, a, from), turned ? _d.Symm(holds) : holds), AlphaIn(ph, to, b));
+                }
+                catch (Refused)
+                {
+                }
+            }
+        }
+        throw new Refused($"{eqn}'s condition is {cond}");
     }
 
     /// <summary>( d.Ph -> Quot.mk r a = Quot.mk r b ), by lean-sound-k at a, b and the hypothesis r a b.</summary>

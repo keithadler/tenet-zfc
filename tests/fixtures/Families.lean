@@ -11,6 +11,9 @@ theorem ext (f g : Nat → Nat) (h : ∀ n, f n = g n) : f = g := funext h
 
 theorem ext_fin (f g : (n : Nat) → Fin (n + 1)) (h : ∀ n, f n = g n) : f = g := funext h
 
+-- The values compared are functions, with bound variables of their own.
+theorem ext_lam : (fun n m : Nat => n + m) = (fun n m : Nat => n + m + 0) := funext fun _ => funext fun _ => rfl
+
 theorem at_three (f g : Nat → Nat) (h : f = g) : f 3 = g 3 := congrFun h 3
 
 theorem psigma (p : (_ : Nat) ×' Nat) : p = p := rfl
