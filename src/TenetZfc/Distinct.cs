@@ -14,7 +14,15 @@ public static class DistinctVars
         using var prof = Prof.Time("Required");
         var stack = new List<string[]>();
         var need = new HashSet<(string, string)>();
-        bool IsVar(string s) => db.FloatOf(s) is not null && !db.IsConstant(s);
+        var isVar = new Dictionary<string, bool>(ReferenceEqualityComparer.Instance);
+        bool IsVar(string s)
+        {
+            if (!isVar.TryGetValue(s, out bool v))
+            {
+                isVar[s] = v = db.FloatOf(s) is not null && !db.IsConstant(s);
+            }
+            return v;
+        }
         foreach (string label in proof)
         {
             if (SharedProofs.IsRef(label))
@@ -46,7 +54,7 @@ public static class DistinctVars
             {
                 if (st.Hyps[i].Kind == 'f')
                 {
-                    sub[st.Hyps[i].Var!] = args[i][1..];
+                    sub[st.Hyps[i].Var!] = args[i];   // its typecode first
                 }
             }
             for (int i = 0; i < n; i++)
@@ -54,31 +62,37 @@ public static class DistinctVars
                 // The essential hypotheses must match exactly: this replay is also a check of the proof.
                 if (st.Hyps[i].Kind == 'e')
                 {
-                    var want = new List<string> { st.Hyps[i].Expr.Type };
-                    want.AddRange(st.Hyps[i].Expr.Symbols.SelectMany(s => sub.TryGetValue(s, out string[]? v) ? v : [s]));
-                    if (!want.SequenceEqual(args[i]))
+                    Expr hyp = st.Hyps[i].Expr;
+                    if (args[i][0] != hyp.Type || !Instances.Is(hyp.Symbols, sub, args[i], 1))
                     {
-                        throw new InvalidOperationException($"{label}: hypothesis {st.Hyps[i].Label} needs {string.Join(' ', want)}, got {string.Join(' ', args[i])}");
+                        throw new InvalidOperationException($"{label}: hypothesis {st.Hyps[i].Label} needs {string.Join(' ', Instances.Of(hyp.Type, hyp.Symbols, sub, 1))}, got {string.Join(' ', args[i])}");
                     }
                 }
             }
+            var varsOf = new Dictionary<string, List<string>>();
+            List<string> Vars(string v)
+            {
+                if (!varsOf.TryGetValue(v, out List<string>? vs))
+                {
+                    varsOf[v] = vs = sub[v].Skip(1).Where(IsVar).Distinct().ToList();
+                }
+                return vs;
+            }
             foreach ((string a, string b) in st.Distinct)
             {
-                foreach (string x in sub[a].Where(IsVar))
+                foreach (string x in Vars(a))
                 {
-                    foreach (string y in sub[b].Where(IsVar))
+                    foreach (string y in Vars(b))
                     {
                         if (x == y)
                         {
-                            throw new InvalidOperationException($"{label} needs {a} and {b} distinct, but both contain {x}: {a} = {string.Join(' ', sub[a])} ; {b} = {string.Join(' ', sub[b])} ; proving {string.Join(' ', st.Expr.Symbols.SelectMany(s => sub.TryGetValue(s, out string[]? v) ? v : [s]))}");
+                            throw new InvalidOperationException($"{label} needs {a} and {b} distinct, but both contain {x}: {a} = {string.Join(' ', sub[a].Skip(1))} ; {b} = {string.Join(' ', sub[b].Skip(1))} ; proving {string.Join(' ', Instances.Of(null, st.Expr.Symbols, sub, 1))}");
                         }
                         need.Add(string.CompareOrdinal(x, y) < 0 ? (x, y) : (y, x));
                     }
                 }
             }
-            var concl = new List<string> { st.Expr.Type };
-            concl.AddRange(st.Expr.Symbols.SelectMany(s => sub.TryGetValue(s, out string[]? v) ? v : [s]));
-            stack.Add([.. concl]);
+            stack.Add(Instances.Of(st.Expr.Type, st.Expr.Symbols, sub, 1));
         }
         return need.OrderBy(p => p.Item1, StringComparer.Ordinal).ThenBy(p => p.Item2, StringComparer.Ordinal).ToList();
     }
