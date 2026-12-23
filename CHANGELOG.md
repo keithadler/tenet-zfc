@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Faster on long terms:** parsing a term, applying a step and replaying it for its `$d` conditions no longer remake the
+  text of every part. With the entry below, a recursion with a termination proof in plain ZFC takes about 1:55 where it
+  took 3:30, with the same output byte for byte.
 - **Faster in large contexts:** a context's hypotheses and their projections are made once, not each time a term is typed
   in it. A recursion on two arguments with a termination proof, in plain ZFC, takes 10 minutes where it took 20, with
   the same output byte for byte.
