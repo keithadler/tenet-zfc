@@ -4,6 +4,10 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **`nat-bridge` cites the bridge lemmas a library has** (`NatBridge.cs`): a library built from theorems that evaluate
+  literals contains the Nat bridge, and `nat-bridge` run on it wrote those lemmas again. A label can be used only once, so
+  every checker refused the output. Mathlib's headline was such an output, with 94 lemmas written twice. A library lemma
+  that states something else is refused. CI runs `nat-bridge` on a library with the bridge, which fails on `main`.
 - **`Nat.land`, `Nat.lor` and `Nat.xor` at literals are proved once** (`theorem`, `theorem-all`, `library`;
   `NatBitStep.cs`): their arguments are brought to literals, and the value is a lemma (`lean-nat-litland-1-0`) proved by
   the ordinary conversion the first time and cited after that. They are defined by well-founded recursion, and Lean
