@@ -26,59 +26,7 @@ jobs:
           lean -o Families.olean Families.lean
           LP=$(cd "$RUNNER_TEMP/leanout" && lake env printenv LEAN_PATH)
           export LEAN_PATH="$RUNNER_TEMP/src:$LP"; lo="$RUNNER_TEMP/leanout/.lake/build/bin/leanout"
-          "$lo" Families -o "$out/families.ndjson" -- Families.ext Families.ext_fin Families.ext_lam Families.ext_redex Families.at_three Families.psigma Families.decidable Families.gcd Families.order Families.down_eq Families.move_eq Families.all_families
+          "$lo" Families -o "$out/families.ndjson" -- Families.ext Families.ext_fin Families.ext_lam Families.ext_redex Families.at_three Families.psigma Families.decidable Families.gcd Families.order Families.down_eq Families.all_families
           ls -la "$out"
       - uses: actions/upload-artifact@v4
         with: { name: exports, path: exports }
-  small:
-    needs: export
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        name: [down_eq, move_eq]
-        src: [this, text]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
-      - uses: actions/setup-java@v4
-        with: { distribution: zulu, java-version: '11' }
-      - uses: actions/download-artifact@v4
-        with: { name: exports, path: exports }
-      - name: Tools
-        run: |
-          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
-          mme=$(sed -n 's/^ *METAMATH_EXE_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmv=$(sed -n 's/^ *MMVERIFY_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmj=$(sed -n 's/^ *MMJ2_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1)
-          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
-          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"; git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$mme"
-          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
-          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"; git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$mmv"
-          raw="https://raw.githubusercontent.com/digama0/mmj2/$mmj/mmj2jar"
-          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
-          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
-      - if: matrix.src == 'base'
-        run: git fetch -q --depth 1 origin lowered-families; git rm -rq src; git checkout FETCH_HEAD -- src
-      - if: matrix.src == 'text'
-        run: |
-          sed -i 's/i == 1 ? sd.L : sd.R, AtZ(whole, dm))/i == 1 ? sd.L : sd.R, TextMem(e, whole, dm))/; s/^            Proof AtZ(string whole/#pragma warning disable CS8321\n&/' src/TenetZfc/QuotTyping.cs
-          git diff --stat | grep QuotTyping
-      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | tail -15
-      - name: Translate
-        env: { TENET_DEBUG: '1' }
-        run: |
-          f="$RUNNER_TEMP/mm/setmm/t.mm"
-          timeout 40m dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem exports/families.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" Families.${{ matrix.name }} --lowered > log 2>&1 || true
-          grep -v '^.debug. lemma' log | cut -c1-700 | tail -60
-          echo ======; grep -E '^no lemma|^Families' log | cut -c1-600
-          grep -E '^ *lean-zfc-[^ ]* \$p' "$f" | cut -c1-900
-      - name: Verify
-        run: |
-          f="$RUNNER_TEMP/mm/setmm/t.mm"
-          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit"); echo "$out" | tail -2
-          if echo "$out" | grep -q '?Error'; then exit 1; fi
-          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" t.mm)
-          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
-          labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$f" | awk '{print $1}'); [ -n "$labels" ]
-          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$f" $labels
