@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Faster in large contexts:** a context's hypotheses and their projections are made once, not each time a term is typed
+  in it. A recursion on two arguments with a termination proof, in plain ZFC, takes 10 minutes where it took 20, with
+  the same output byte for byte.
 - **Constructors with more than 20 parameters and fields are typed** (`theorem`, `theorem-all`, `library`): the lemma
   that a constructor's value is in its type, a recursor's typing, a computation rule's use and a theorem's own
   arguments took their class variables from set.mm's 20 and crashed (`ArgumentOutOfRangeException`) past them. They now
