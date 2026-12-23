@@ -217,7 +217,12 @@ public sealed partial class Model
             {
                 continue;
             }
-            if (!(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
+            // The two values, up to one β-step and renamed bound variables: f and g may be function terms (funext in the
+            // lowered tower, Families.cs), whose values at z the hypothesis states reduced.
+            (Proof L, Proof R, bool Turned)? sides =
+                ValueIs(e, fz, eargs[1]) is Proof l1 && ValueIs(e, gz, eargs[2]) is Proof r1 ? (l1, r1, false)
+                : ValueIs(e, gz, eargs[1]) is Proof l2 && ValueIs(e, fz, eargs[2]) is Proof r2 ? (l2, r2, true) : null;
+            if (sides is null)
             {
                 if (!(eargs[1] == f0 && eargs[2] == g0 || eargs[1] == g0 && eargs[2] == f0) || TryHyp(e, $"{dom} e. 2o") is null)
                 {
@@ -255,6 +260,8 @@ public sealed partial class Model
             }
             (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
                 TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
+                ?? (sides is { } sd && i > 0 && Lhs(i == 1 ? sd.L : sd.R) is string whole && whole != eargs[i]
+                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, TextMem(e, whole, dm)) : null)
                 ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
@@ -274,12 +281,31 @@ public sealed partial class Model
             }
             else
             {
-                values = EqualityOf(e.Ph, cond, holds, fz, gz, eqn);
+                (Proof l, Proof r, bool turned) = sides!.Value;
+                values = _d.Trans(_d.Trans(l, EqualityOf(e.Ph, cond, holds, eargs[1], eargs[2], eqn)), _d.Symm(r));
+                values = turned ? _d.Symm(values) : values;
             }
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
         Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
+    }
+
+    /// <summary>( e.Ph -> value = text ), when text is value or what it reduces to at its head, up to bound variables' names.</summary>
+    private Proof? ValueIs(PCtx e, string value, string text)
+    {
+        if (value == text)
+        {
+            return _d.Refl(e.Ph, value);
+        }
+        try
+        {
+            return BetaHead(e, value) is (Proof beta, string to) ? _d.Trans(beta, AlphaIn(e.Ph, to, text)) : AlphaIn(e.Ph, value, text);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
     }
 
     /// <summary>
