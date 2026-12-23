@@ -37,16 +37,6 @@ public sealed partial class NatBridge
         return args;
     }
 
-    private void EnsureLeanThm(TheoremTranslator tt, string name)
-    {
-        string lp = Model.LabelOf(tt.Terms.Of(name));
-        if (!Db.Statements.ContainsKey($"lean-thm-{lp}"))
-        {
-            var (ts, tp) = tt.Prove(tt.Terms.Of(name));
-            Add($"lean-thm-{lp}", $"The Lean theorem {name}, proved through the model from its proof term.", ts, tp, Required(tp));
-        }
-    }
-
     private void EnsureEq(TheoremTranslator tt)
     {
         if (!Db.Statements.ContainsKey("lean-Eq.u1-eq"))
