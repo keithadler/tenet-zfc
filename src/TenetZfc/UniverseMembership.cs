@@ -148,7 +148,9 @@ public sealed partial class Model
     }
 
     /// <summary>( d.Ph -> X e. G ), G = ( U ` K ) or 2o.</summary>
-    private Proof UnivMem(PCtx d, string x, string g)
+    private Proof UnivMem(PCtx d, string x, string g) => lowered && g != "2o" ? Once(d, x, g, UnivMemCore) : UnivMemCore(d, x, g);
+
+    private Proof UnivMemCore(PCtx d, string x, string g)
     {
         using var prof = Prof.Time("UnivMem");
         if (g == "2o")
@@ -251,6 +253,10 @@ public sealed partial class Model
             catch (Unbounded) when (cargs.Count > 0)
             {
                 // No lemma for every family (Families.cs): the type at these arguments, unfolded.
+                if (ClosedMem(d, head, x, g) is Proof once)
+                {
+                    return once;
+                }
                 Proof value = UnboundedValue(d, head, cargs);
                 return pr.Apply("eqeltrd", S(("ph", d.Ph), ("A", x), ("B", Rhs(value)), ("C", g)), value, UnivMem(d, Rhs(value), g));
             }
@@ -858,7 +864,9 @@ public sealed partial class Model
     }
 
     /// <summary>( d.Ph -> X e. 2o ) for a proposition of the model, if ( φ , 1o , (/) ), or one assumed.</summary>
-    private Proof PropIn2o(PCtx d, string x)
+    private Proof PropIn2o(PCtx d, string x) => lowered ? Once(d, x, "2o", (e, y, _) => PropIn2oCore(e, y)) : PropIn2oCore(d, x);
+
+    private Proof PropIn2oCore(PCtx d, string x)
     {
         if (TryHyp(d, $"{x} e. 2o") is Proof direct)
         {
