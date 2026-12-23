@@ -32,7 +32,9 @@ for g in groups:
     r = subprocess.run([mm], input='set scroll continuous\nread %s\n%sexit\n' % (path, ''.join(f'verify proof {l}\n' for l in g)),
         capture_output=True, text=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (26 << 30, 26 << 30)))
     out = r.stdout
-    missing = [l for l in g if not re.search(r'^(?:MM> )*' + re.escape(l) + r' *$', out, re.M)]
+    # One command's output is the label alone when its proof is good; a long label is broken across lines.
+    said = {''.join(part.split()) for part in out.split('MM>')}
+    missing = [l for l in g if l not in said]
     ok = r.returncode == 0 and '?Error' not in out and 'were read into the source buffer' in out and not missing and 'not proved' not in out
     print(f'{"ok" if ok else "FAILED"}: {len(g)} theorems, {sum(size[l] for l in g)} bytes, {time.time() - t:.0f} s, exit {r.returncode}, '
           f'peak {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024} MB, first {g[0]}', flush=True)
