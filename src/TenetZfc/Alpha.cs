@@ -194,6 +194,7 @@ public sealed partial class Model
         SyntaxTree nb = pr.Parse(type, b.Split(' ')) ?? throw new Refused($"does not parse: {b}");
         if (na.Rule.Label != nb.Rule.Label)
         {
+            if (b == "U" || a == "U") { Debug($"UU {a} vs {b}: {string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Take(60).Select(f => f.GetMethod()?.Name + "@" + f.GetILOffset()))}"); }
             throw new Refused($"not alpha-equivalent: {a}  vs  {b}");
         }
         var vars = na.Rule.Hyps.Where(h => h.Kind == 'f').ToList();

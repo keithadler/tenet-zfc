@@ -123,4 +123,4 @@ jobs:
           grep -E 'new lemmas|refused:|timeout' log | cut -c1-400 | tail -4; grep -c 'ClosedMem' log || true; grep 'ClosedMem' log | cut -c1-300 | head -5 || true
           ls -l "$mm/t.mm" && { (cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit" | tail -2); grep -oE '^ *lean-ty-at-[^ ]+ \$p.*' "$mm/t.mm" | cut -c1-200 | head; }
           kill $pid || true; tail -4 log | cut -c1-1500
-          echo '=== where'; grep -nE -B6 -A22 'not alpha-equivalent: w  vs  U' log | cut -c1-600 | head -150
+          echo '=== where'; grep -n 'UU ' log | cut -c1-1500 | awk '!c[substr($0,index($0,"UU"))]++' | tail -6; L=$(grep -n 'UU ' log | tail -1 | cut -d: -f1); sed -n "$((L-12)),$((L+6))p" log | cut -c1-900
