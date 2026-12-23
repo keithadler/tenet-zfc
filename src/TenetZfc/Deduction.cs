@@ -105,13 +105,14 @@ public sealed class Deduction(Prover pr)
         SyntaxTree c = pr.Parse(type, context.Split(' ')) ?? throw new InvalidOperationException($"does not parse: {context}");
         (string h, string x) = Split(ab.Proves);
         (string a, string b, _) = Sides(x);
+        var w = new Rewrite(pr, hole, a, b);
         // A binder of the context (A. w e. …, raleqbidv) must be distinct from the hypothesis, which may bind the same
         // letter itself. Then prove the congruence under the equation alone, ( a = b -> … ), and chain it (syl).
         var ctxTokens = context.Split(' ').ToHashSet();
         var clash = h.Split(' ').Where(ctxTokens.Contains).Where(tok => tok.Length > 0 && char.IsLower(tok[0]) && pr.Parse("setvar", [tok]) is not null).ToHashSet();
         if (clash.Count > 0 && !x.Split(' ').Any(clash.Contains))
         {
-            Proof inner = Go(c, hole, x, a, b, pr.Apply("id", S(("ph", x)))) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
+            Proof inner = Go(c, w, x, pr.Apply("id", S(("ph", x)))) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
             return Syl(ab, inner);
         }
         // The equation mentions the binder's letter too (the rewrite is under the binder), so it can't be split off. The
@@ -119,46 +120,87 @@ public sealed class Deduction(Prover pr)
         // variant h', and go there and back by the alpha-equivalence ( h <-> h' ).
         if (clash.Count > 0 && RenameApart?.Invoke(h, clash, $"{context} {x}") is var (h2, there, back))
         {
-            Proof inner = Go(c, hole, h2, a, b, Syl(back, ab)) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
+            Proof inner = Go(c, w, h2, Syl(back, ab)) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
             return Syl(there, inner);
         }
-        return Go(c, hole, h, a, b, ab) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
+        return Go(c, w, h, ab) ?? throw new InvalidOperationException($"the hole {hole} does not occur in {context}");
     }
 
-    private string Render(SyntaxTree n, string hole, string with)
+    /// <summary>
+    /// One rewrite: the hole, the two texts that go there, and what is known of each node of the context, found once.
+    /// Every level of <see cref="Go"/> asks for the two texts of its children, whole subtrees, and whether the hole is
+    /// in them; without this each level walks all that is below it again.
+    /// </summary>
+    private sealed class Rewrite(Prover pr, string hole, string a, string b)
     {
-        if (n.Rule.Kind == 'f')
+        private readonly Dictionary<SyntaxTree, bool> _has = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<SyntaxTree, string> _left = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<SyntaxTree, string> _right = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Whether the hole is in this node.</summary>
+        public bool In(SyntaxTree n)
         {
-            return n.Rule.Var == hole ? with : n.Rule.Var!;
+            if (n.Rule.Kind == 'f')
+            {
+                return n.Rule.Var == hole;
+            }
+            if (!_has.TryGetValue(n, out bool has))
+            {
+                _has[n] = has = n.Children.Any(In);
+            }
+            return has;
         }
-        var vars = n.Rule.Hyps.Where(x => x.Kind == 'f').Select(x => x.Var!).ToList();
-        return string.Join(' ', n.Rule.Expr.Symbols.Select(s => vars.IndexOf(s) is int i and >= 0 ? Render(n.Children[i], hole, with) : s));
+
+        /// <summary>The node's text with A in the hole.</summary>
+        public string Left(SyntaxTree n) => Text(n, _left, a);
+
+        /// <summary>The node's text with B in the hole.</summary>
+        public string Right(SyntaxTree n) => Text(n, _right, b);
+
+        private string Text(SyntaxTree n, Dictionary<SyntaxTree, string> known, string with)
+        {
+            if (!In(n))
+            {
+                return pr.Render(n);
+            }
+            if (n.Rule.Kind == 'f')
+            {
+                return with;
+            }
+            if (!known.TryGetValue(n, out string? text))
+            {
+                List<string> vars = Variables(n.Rule);
+                known[n] = text = string.Join(' ', n.Rule.Expr.Symbols.Select(s => vars.IndexOf(s) is int i and >= 0 ? Text(n.Children[i], known, with) : s));
+            }
+            return text;
+        }
     }
 
-    private bool Has(SyntaxTree n, string hole) => n.Rule.Kind == 'f' ? n.Rule.Var == hole : n.Children.Any(k => Has(k, hole));
+    /// <summary>A syntax rule's variables, in the order of its children.</summary>
+    private static List<string> Variables(Statement rule) => rule.Hyps.Where(x => x.Kind == 'f').Select(x => x.Var!).ToList();
 
     /// <summary>The congruence proof for one node, or null when the hole is not inside it.</summary>
-    private Proof? Go(SyntaxTree n, string hole, string h, string a, string b, Proof ab)
+    private Proof? Go(SyntaxTree n, Rewrite w, string h, Proof ab)
     {
-        if (n.Rule.Kind == 'f')
-        {
-            return n.Rule.Var == hole ? ab : null;
-        }
-        if (!Has(n, hole))
+        if (!w.In(n))
         {
             return null;
         }
-        var vars = n.Rule.Hyps.Where(x => x.Kind == 'f').Select(x => x.Var!).ToList();
+        if (n.Rule.Kind == 'f')
+        {
+            return ab;
+        }
+        List<string> vars = Variables(n.Rule);
         SyntaxTree Child(string v) => n.Children[vars.IndexOf(v)];
-        string L(string v) => Render(Child(v), hole, a);
-        string R(string v) => Render(Child(v), hole, b);
-        Proof? Sub(string v) => Go(Child(v), hole, h, a, b, ab);
+        string L(string v) => w.Left(Child(v));
+        string R(string v) => w.Right(Child(v));
+        Proof? Sub(string v) => Go(Child(v), w, h, ab);
 
         switch (n.Rule.Label)
         {
             case "co":   // ( A F B )
                 {
-                    if (Has(Child("F"), hole))
+                    if (w.In(Child("F")))
                     {
                         break;
                     }
@@ -173,11 +215,11 @@ public sealed class Deduction(Prover pr)
                         : pr.Apply("oveq2d", S(("ph", h), ("A", L("B")), ("B", R("B")), ("C", L("A")), ("F", f)), pb!.Value);
                 }
             case "cfv":  // ( F ` A )
-                if (!Has(Child("F"), hole))
+                if (!w.In(Child("F")))
                 {
                     return pr.Apply("fveq2d", S(("ph", h), ("A", L("A")), ("B", R("A")), ("F", L("F"))), Sub("A")!.Value);
                 }
-                if (!Has(Child("A"), hole))
+                if (!w.In(Child("A")))
                 {
                     return pr.Apply("fveq1d", S(("ph", h), ("A", L("A")), ("F", L("F")), ("G", R("F"))), Sub("F")!.Value);
                 }
@@ -311,7 +353,7 @@ public sealed class Deduction(Prover pr)
             case "wo":   // ( ph \/ ps )
                 return PairWff("orbi1d", "orbi2d", "orbi12d", "ph", "ps");
         }
-        throw new InvalidOperationException($"no congruence rule for {n.Rule.Label} (in {Render(n, hole, a)})");
+        throw new InvalidOperationException($"no congruence rule for {n.Rule.Label} (in {w.Left(n)})");
 
         // A binary class relation: rewrite the left, the right, or both.
         Proof Pair(string left, string right, string both, string lv, string rv)
