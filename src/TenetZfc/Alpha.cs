@@ -145,7 +145,9 @@ public sealed partial class Model
         {
             return _d.Refl(ph, x);
         }
-        Proof t = Alpha("class", x, y) ?? throw new Refused($"not alpha-equivalent: {x}  vs  {y}");
+        Proof t;
+        try { t = Alpha("class", x, y) ?? throw new Refused($"not alpha-equivalent: {x}  vs  {y}"); }
+        catch (Refused ax) when (ax.Message.EndsWith("vs  U", StringComparison.Ordinal)) { Console.Error.WriteLine($"[debug] ALPHA {ax.Message} :: {x} :: {y}"); throw; }
         return _d.Lift(ph, pr.Apply("mptru", S(("ph", $"{x} = {y}")), t));
     }
 

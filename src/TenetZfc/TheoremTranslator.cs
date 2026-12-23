@@ -2070,6 +2070,7 @@ public sealed partial class Model
         }
         catch (Refused e)
         {
+            Console.Error.WriteLine($"[debug] REFUSED {n}: {(e.Message.Length > 3000 ? e.Message[..3000] : e.Message)}\n{e.StackTrace}");
             Debug($"typing {n} was refused");   // innermost first: the constant a theorem's refusal comes from
             if (lowered && _noBounds > noBounds)
             {
