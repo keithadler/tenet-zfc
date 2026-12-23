@@ -4,11 +4,26 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
-- **Constructors with more than 20 parameters and fields are typed** (`theorem`, `theorem-all`, `library`): the lemma
-  that a constructor's value is in its type, a recursor's typing, a computation rule's use and a theorem's own
-  arguments took their class variables from set.mm's 20 and crashed (`ArgumentOutOfRangeException`) past them. They now
-  go on to `AA1`, `AA2`, … as definitions already did. `Lean.Grind.Semiring.mk` has a parameter and 21 fields, and
-  Mathlib's headline stopped at it. Fixture `Lean.Meta.Simp.Config.mk` (32 fields), which crashes on `main`.
+- **Type families in plain ZFC** (`--lowered`; `Families.cs`): `funext`, `congrFun`, `PSigma` and `WellFounded.Nat.fix` take
+  a family of types, and a weak universe isn't closed under products over an arbitrary family, so they have no typing
+  lemma there; everything that used them was refused, `Nat.gcd` included. They are now typed at each use, by their value
+  at the arguments given, where the family is a particular one with a bound. A theorem that is itself for every family
+  stays refused. Fixture `families.ndjson`: seven theorems, refused on `main`.
+- **Literal arithmetic in one step in plain ZFC too** (`--lowered`): the Nat bridge's literal rules were switched off
+  there, so a comparison such as `55296 < 2 ^ 32` was unfolded one successor at a time and refused. Fixtures
+  `litarith.ndjson` and `sparseland.ndjson` with `--lowered`, refused on `main`.
+- **Choice and quotients in plain ZFC** (`--lowered`): both were refused ("not built yet"). A weak universe is transitive
+  and closed under power sets and subsets (`wuntr`, `wunpw`, `wunss`), which is all that picking an element and forming
+  a quotient need. A theorem proved through choice also loses its well-ordering `W` (`ChoiceWitness.cs`), so
+  `lean-zfc-thm-Classical.not_not` is `( A e. 2o -> … )`, with no hypothesis on `W`. These theorems rest on set.mm's
+  `ax-ac2`; the ones about quotients don't use choice. Fixtures `choice.ndjson`, `quotthm.ndjson` and
+  `ChoiceNat.add_zero` with `--lowered`, refused on `main`.
+- **Theorems proved through choice are restated** (`nat-bridge`, `list-bridge`; `NatBridge.Choice.cs`): the model proves
+  such a theorem with a well-ordering `W` of the tower's union among its hypotheses, and the bridges, which expect only
+  the tower's, crashed on it (`mpbid.maj … does not match`). ZFC proves that such a `W` exists (`lean-weex`, from
+  set.mm's `weth`), so the hypotheses on `W` are discharged: `lean-thmw-T` is the theorem as proved, and `lean-thm-T`
+  has the tower's hypothesis alone. Mathlib's `Nat.exists_infinite_primes` goes through choice, and its headline
+  stopped here, after its proof had been translated. Fixture `ChoiceNat.add_zero`, refused on `main`.
 - **`Nat.land`, `Nat.lor` and `Nat.xor` at literals are proved once** (`theorem`, `theorem-all`, `library`;
   `NatBitStep.cs`): their arguments are brought to literals, and the value is a lemma (`lean-nat-litland-1-0`) proved by
   the ordinary conversion the first time and cited after that. They are defined by well-founded recursion, and Lean

@@ -167,6 +167,19 @@ jobs:
       # The List/Word bridge (docs/bridges.md): the model's List A is set.mm's Word A, by a proved bijection W. The
       # restatement of List.length_append as ccatlen needs Nat.add's rules and List.length_append's proof (several
       # minutes); it runs in the demo job.
+      # A theorem proved through choice (docs/bridges.md): the model's theorem has a well-ordering W among its hypotheses,
+      # which ZFC discharges (lean-weex), so the restatement is ( A + 0 ) = A again. Mathlib's headline stopped here.
+      # Crashes on main; the export is tests/fixtures/ChoiceNat.lean's (README).
+      - name: Restate a theorem proved through choice, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- nat-bridge tests/fixtures/choicenat.ndjson "$mm/set.mm" "$mm/choicenat.mm" 2 ChoiceNat.add_zero > "$RUNNER_TEMP/choicenat.log" 2>&1 || { tail -5 "$RUNNER_TEMP/choicenat.log" | cut -c1-600; exit 1; }
+          grep -q '^ *lean-thmw-ChoiceNat.add_zero \$p |- ( ( ( ( U e. lean.-tower /\\ W e. .* /\\ W We U. ran U ) /\\ A e. ' "$mm/choicenat.mm" || { echo "not proved through choice"; exit 1; }
+          grep -q 'lean-nn0-ChoiceNat.add_zero \$p |- ( ( U e. lean.-tower /\\ A e. NN0 ) -> ( A + 0 ) = A )' "$mm/choicenat.mm" || { echo "not restated"; exit 1; }
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read choicenat.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" choicenat.mm)
       # Universe elimination (docs/milestone4.md): the same proof of Nat.add_zero in a tower of weak universes, which
       # ZFC proves exists (lean-wit-tw), so the restatement ( A + 0 ) = A comes out with no universe hypothesis.
       # scripts/check-axioms reads metamath-exe's trace_back /axioms: no ax-groth, and no U left in the statement.
@@ -1050,9 +1063,57 @@ jobs:
             (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
           done
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP/mm/setmm/funpropzfc.mm" lean-zfc-thm-Headline3.funext_prop
+      # Choice and quotients in the lowered tower (docs/milestone4.md): theorems through Classical.choice lose their
+      # well-ordering W as well as the universes, and the ones about quotients use no choice. All refused on main.
+      - name: Prove theorems through choice and quotients in plain ZFC, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          run() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- "$@" --lowered; }
+          run theorem tests/fixtures/choice.ndjson "$mm/set.mm" "$mm/choicezfc.mm" choice_pick nonempty_decidable Classical.byContradiction Classical.not_not | cut -c1-300 | tee "$RUNNER_TEMP/choicezfc.log"
+          run theorem tests/fixtures/quotthm.ndjson "$mm/set.mm" "$mm/quotzfc.mm" Quot.inductionOn Quot.exists_rep Quot.liftBeta Quot.indBeta 'Quot.inductionOn.{1}' 'Quot.liftBeta.{1,1}' 'Quot.indBeta.{1}' | cut -c1-300 | tee "$RUNNER_TEMP/quotzfc.log"
+          run nat-bridge tests/fixtures/choicenat.ndjson "$mm/set.mm" "$mm/choicenatzfc.mm" 2 ChoiceNat.add_zero > "$RUNNER_TEMP/choicenatzfc.log" 2>&1 || { tail -5 "$RUNNER_TEMP/choicenatzfc.log" | cut -c1-600; exit 1; }
+          if grep -hE 'refused|failed|Unhandled' "$RUNNER_TEMP"/{choicezfc,quotzfc}.log; then exit 1; fi
+          grep -q 'lean-zfc-ChoiceNat.add_zero \$p |- ( A e. NN0 -> ( A + 0 ) = A )' "$mm/choicenatzfc.mm" || { echo "not restated in plain ZFC"; exit 1; }
+          for e in choicezfc:4 quotzfc:7 choicenatzfc:1; do
+            f=${e%%:*}
+            labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/$f.mm" | awk '{print $1}')
+            [ "$(echo "$labels" | wc -l)" -eq "${e##*:}" ] || { echo "$f: expected ${e##*:} plain theorems:"; echo "$labels"; exit 1; }
+            if grep -E '^ *lean-zfc-[^ ]+ \$p' "$mm/$f.mm" | grep ' W We '; then echo "a well-ordering is left"; exit 1; fi
+            out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
+            scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/$f.mm" $labels
+          done
+      # Type families in the lowered tower (docs/milestone4.md, case 2; Families.cs): funext, congrFun, PSigma, DecidableEq and
+      # WellFounded.Nat.fix (under Nat.gcd) have no typing lemma for every family there, and are typed at the family they
+      # are used at. all_families is a statement for every family, and has to stay refused. Literal arithmetic, lowered, is
+      # one step here too. All twelve theorems were refused on main.
+      - name: Prove theorems that use type families and big literals in plain ZFC, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          run() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem "tests/fixtures/$1.ndjson" "$mm/set.mm" "$mm/$2.mm" "${@:3}" --lowered; }
+          run families familieszfc Families.ext Families.ext_fin Families.at_three Families.psigma Families.decidable Families.gcd Families.order | cut -c1-300 | tee "$RUNNER_TEMP/familieszfc.log"
+          run litarith litarithzfc UInt16.toUInt64_lt | cut -c1-300 | tee "$RUNNER_TEMP/litarithzfc.log"
+          run sparseland sparselandzfc SparseLand.div15 SparseLand.mod15 SparseLand.shr SparseLand.land_lit | cut -c1-300 | tee "$RUNNER_TEMP/sparselandzfc.log"
+          if grep -hE 'refused|failed|Unhandled' "$RUNNER_TEMP"/{familieszfc,litarithzfc,sparselandzfc}.log; then exit 1; fi
+          run families allfamilies Families.all_families > "$RUNNER_TEMP/allfamilies.log" 2>&1 || true
+          grep -q 'Families.all_families: refused: no bound yet for the union body' "$RUNNER_TEMP/allfamilies.log" || { echo "all_families was not refused for its family"; cut -c1-300 "$RUNNER_TEMP/allfamilies.log"; exit 1; }
+          for e in familieszfc:7 litarithzfc:1 sparselandzfc:4; do
+            f=${e%%:*}
+            labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/$f.mm" | awk '{print $1}')
+            [ "$(echo "$labels" | wc -l)" -eq "${e##*:}" ] || { echo "$f: expected ${e##*:} plain theorems:"; echo "$labels"; exit 1; }
+            out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/$f.mm" --long-proofs-ok
+            scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/$f.mm" $labels
+            rm -f "$mm/$f.mm"
+          done
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
-          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice gaps autoparam autoparamzfc propfam funprop funpropzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
+          for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice choicenat choicezfc quotzfc choicenatzfc gaps autoparam autoparamzfc propfam funprop funpropzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
       # A file that includes a library is checked for its own definitions only (tasks2.md, item 9): the library's were
       # checked where it was built. The library is still read, so a broken definition in the file, or one that redefines
       # a library's symbol, still fails.

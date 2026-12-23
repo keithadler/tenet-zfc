@@ -156,7 +156,7 @@ public sealed partial class Model
         }
         string phi = pr.Render(n.Children[0]);
         string f = texts[1], g = texts[2];
-        Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g);
+        Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g, h => Check(d, h == f ? ea[1] : ea[2], ea[0], texts[0]));
         Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg) : throw new Refused($"{eqc.Name}'s condition is {phi}");
         EnsureTowerLemmas();
         Proof inIf = _d.Syl(phiP, Bi2(ApplyId("lean-prop", S(("ph", phi)))));
@@ -169,7 +169,7 @@ public sealed partial class Model
     /// context that their values are equal at every z in A: a Π-proposition (/) e. if ( A. z e. A … , 1o , (/) ) whose
     /// body, at z, is an equation between ( f ` z ) and ( g ` z ).
     /// </summary>
-    private Proof FunctionsEqual(PCtx d, string ty, string f, string g)
+    private Proof FunctionsEqual(PCtx d, string ty, string f, string g, Func<string, Proof> isIn)
     {
         SyntaxTree tn = pr.Parse("class", ty.Split(' '))!;
         bool dep = tn.Rule.Label == "cixp";
@@ -180,7 +180,7 @@ public sealed partial class Model
         string dom = pr.Render(tn.Children[1]);
         Proof Fn(string h)
         {
-            Proof mem = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? throw new Refused($"no hypothesis that {h} is in {ty}");
+            Proof mem = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? isIn(h);
             return _d.Syl(mem, dep
                 ? pr.Apply("ixpfn", S(("F", h), ("x", pr.Render(tn.Children[0])), ("A", dom), ("B", pr.Render(tn.Children[2]))))
                 : pr.Apply("elmapfn", S(("A", h), ("B", pr.Render(tn.Children[0])), ("C", dom))));
