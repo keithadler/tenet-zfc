@@ -273,6 +273,24 @@ public sealed partial class NatBridge
         }
     }
 
+    /// <summary>
+    /// Whether the library the database was read with already has this theorem (a run that evaluated literals writes the
+    /// bridge into its library): it is cited, not written again, since a label can be used only once. Model.EmitLemma
+    /// does the same for the translator's lemmas.
+    /// </summary>
+    private bool InLibrary(string label, MmExpr statement)
+    {
+        if (!Db.Statements.TryGetValue(label, out Statement? have))
+        {
+            return false;
+        }
+        if (!have.Expr.Equals(statement))
+        {
+            throw new Model.Refused($"the library's {label} states something else than this run proves");
+        }
+        return true;
+    }
+
     /// <summary>Record a theorem, teach it to the prover, and return it by label.</summary>
     public void Thm(string label, string comment, Proof p, string[]? extraDistinct = null)
     {
@@ -280,6 +298,10 @@ public sealed partial class NatBridge
         if (_sink is not null)
         {
             _sink(label, comment, p);
+            return;
+        }
+        if (InLibrary(label, p.Proves))
+        {
             return;
         }
         string[] distinct = [.. Distinct(p), .. extraDistinct ?? []];
@@ -295,6 +317,10 @@ public sealed partial class NatBridge
         if (_sink is not null)
         {
             _sink(label, comment, (proof, statement));
+            return;
+        }
+        if (InLibrary(label, statement))
+        {
             return;
         }
         Theorems.Add((label, comment, statement, proof, distinct));
