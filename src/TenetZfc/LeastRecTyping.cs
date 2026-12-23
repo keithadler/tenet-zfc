@@ -32,7 +32,7 @@ public sealed partial class Model
         string itok = Token(ind.Name)!, rtok = Token(rec.Name)!, ctok = Token(ctor.Name)!;
         string steptok = itok + ".-step", ltok = itok + ".-least";
         int np = ind.NumParams, nrec = np + 2, ni = ind.NumIndices, nf = ctor.NumFields;
-        var recArgs = ClassVars.Take(nrec).ToList();
+        List<string> recArgs = ClassVarsFor(nrec, "more arguments than class variables");
         var ps = recArgs.Take(np).ToList();
         string motive = recArgs[np], minor = recArgs[np + 1];
         List<string> rdoms = Domains(rtok, recArgs, nrec);
@@ -46,7 +46,7 @@ public sealed partial class Model
         string RecAt(IEnumerable<string> idx, string major) => recArgs.Concat(idx).Append(major).Aggregate($"( {rtok} ` U )", (acc, a) => $"( {acc} ` {a} )");
         string MotiveAt(IEnumerable<string> idx, string major) => idx.Append(major).Aggregate(motive, (acc, a) => $"( {acc} ` {a} )");
         var taken = new HashSet<string>($"{ph} {least} {RecAt(ps, "(/)")}".Split(' '));
-        string Pick() { string v = Enumerable.Reverse(QuantLetters).First(x => !taken.Contains(x)); taken.Add(v); return v; }
+        string Pick() { string v = Enumerable.Reverse(QuantLetters).FirstOrDefault(x => !taken.Contains(x)) ?? FirstVar(x => !taken.Contains(x)); taken.Add(v); return v; }
         string tv = Pick();
         List<string> IdxOf(string tup) => Enumerable.Range(0, ni).Select(i => Field(tup, i)).ToList();
         string P(string at) => $"{RecAt(IdxOf(at), "(/)")} e. {MotiveAt(IdxOf(at), "(/)")}";
@@ -129,7 +129,7 @@ public sealed partial class Model
             }
             for (int k = 0; k < nf; k++)
             {
-                sub[ClassVars[nrec + k]] = vals[k];
+                sub[ClassVarAt(nrec + k)] = vals[k];
             }
             Statement ist = pr.Database[iotaLabel];
             foreach (Statement fh in ist.Hyps.Where(h => h.Kind == 'f'))

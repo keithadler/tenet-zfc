@@ -49,7 +49,7 @@ public sealed partial class Model
         }
         string itok = Token(ind.Name)!, rtok = Token(rec.Name)!;
         int np = ind.NumParams, nrec = np + rec.NumMotives + rec.NumMinors;
-        var recArgs = ClassVars.Take(nrec).ToList();
+        List<string> recArgs = ClassVarsFor(nrec, "more arguments than class variables");
         var ps = recArgs.Take(np).ToList();
         string motive = recArgs[np];
         List<string> rdoms = Domains(rtok, recArgs, nrec);
@@ -59,7 +59,7 @@ public sealed partial class Model
         string iapp = Lhs(eqT), set = Rhs(eqT);
         // The quantified variables are taken from the end of the alphabet, away from the definitions' own.
         var taken = new HashSet<string>((ph + " " + set + " " + r).Split(' '));
-        string Pick() { string v = Enumerable.Reverse(QuantLetters).First(x => !taken.Contains(x)); taken.Add(v); return v; }
+        string Pick() { string v = Enumerable.Reverse(QuantLetters).FirstOrDefault(x => !taken.Contains(x)) ?? FirstVar(x => !taken.Contains(x)); taken.Add(v); return v; }
         string tv = Pick();
         string P(string at) => $"( {r} ` {at} ) e. ( {motive} ` {at} )";
         string q = $"{{ {tv} | {P(tv)} }}";
@@ -92,7 +92,7 @@ public sealed partial class Model
             }
             for (int k = 0; k < fields.Count; k++)
             {
-                sub[ClassVars[nrec + k]] = fields[k];
+                sub[ClassVarAt(nrec + k)] = fields[k];
             }
             Proof iotaI = ApplyId(il, sub);
             // A proof field (Decidable.intro's reflects_decide): the rule has (/) in its place (proof irrelevance), so

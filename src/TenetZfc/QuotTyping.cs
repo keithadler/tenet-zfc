@@ -116,7 +116,7 @@ public sealed partial class Model
             throw new Refused($"Quot.sound's statement isn't an equation: {goalTy}");
         }
         var texts = ea.Select(e => TrIn(d, e)).ToList();
-        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], InferIn(d, ea[i]), dom));
+        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], i == 0 ? InferIn(d, ea[0]) : ea[0], dom));
         string ite = Rhs(eqEq);
         SyntaxTree n = pr.Parse("class", ite.Split(' '))!;
         if (n.Rule.Label != "cif")
@@ -147,7 +147,7 @@ public sealed partial class Model
             throw new Refused($"funext's statement isn't an equation: {goalTy}");
         }
         var texts = ea.Select(e => TrIn(d, e)).ToList();
-        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], InferIn(d, ea[i]), dom));
+        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], i == 0 ? InferIn(d, ea[0]) : ea[0], dom));
         string ite = Rhs(eqEq);
         SyntaxTree n = pr.Parse("class", ite.Split(' '))!;
         if (n.Rule.Label != "cif")
