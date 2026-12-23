@@ -638,7 +638,7 @@ jobs:
       - name: Swap
         run: |
           sudo swapoff -a || true
-          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          sudo fallocate -l 20G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
       - name: mathlib's infinitude of primes as infpn (${{ matrix.mode }})
         env:
           TENET_ZFC: dotnet ${{ github.workspace }}/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll
@@ -648,9 +648,10 @@ jobs:
           TENET_ZFC_JAVA: java
           TENET_ZFC_MMJ2: ${{ runner.temp }}/mm/mmj2
           HEADLINE_DONOR: Nat.factorial_pos
+          HEADLINE_TRANSLATE_ONLY: '1'
           DOTNET_GCConserveMemory: '7'
-          # Probe: fail with "Out of memory" at 13 GiB instead of losing the runner, cache sizes every 5 minutes.
-          DOTNET_GCHeapHardLimit: '0x340000000'
+          # Probe: fail with "Out of memory" at 18 GiB instead of losing the runner, cache sizes every 5 minutes.
+          DOTNET_GCHeapHardLimit: '0x480000000'
           TENET_MEMPROBE: '1'
           TENET_ZFC_PROGRESS_SECONDS: '300'
           MODE: ${{ matrix.mode }}

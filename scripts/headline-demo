@@ -123,6 +123,9 @@ sys.exit(0 if ok else 1)
 PYEOF
 then :; else status=1; fi
 
+# HEADLINE_TRANSLATE_ONLY=1: stop here, so that the proof is uploaded before the checkers (each on its own runner) read it.
+if [ -n "${HEADLINE_TRANSLATE_ONLY:-}" ]; then echo "  translated only, not checked (status $status)"; exit $status; fi
+
 banner "3. Check: metamath-exe, mmverify.py, mmj2 definitionCheck"
 t0=$(now)
 if "${tz[@]}" verify "$out" > verify.log 2>&1; then :; else status=1; fi
