@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Inferred types are kept** (`Typing.cs`): the translation asks of every subterm, at every step of a conversion, whether
+  it is a proof, and typed the whole subterm each time. A recursion on two arguments with a termination proof, in plain
+  ZFC, takes 23% less time with the same output byte for byte.
 - **Choice and quotients in plain ZFC** (`--lowered`): both were refused ("not built yet"). A weak universe is transitive
   and closed under power sets and subsets (`wuntr`, `wunpw`, `wunss`), which is all that picking an element and forming
   a quotient need. A theorem proved through choice also loses its well-ordering `W` (`ChoiceWitness.cs`), so
