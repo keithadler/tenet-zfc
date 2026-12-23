@@ -37,8 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [down_eq, move_eq]
-        src: [this, base]
+        name: [move_eq]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -58,23 +57,15 @@ jobs:
           raw="https://raw.githubusercontent.com/digama0/mmj2/$mmj/mmj2jar"
           curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
           for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
-      - if: matrix.src == 'base'
-        run: git fetch -q --depth 1 origin probe/lf-13; git rm -rq src; git checkout FETCH_HEAD -- src
-      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | tail -15
-      - name: Translate
-        env: { TENET_PROFILE: '1' }
+      - name: Memory
+        env: { TENET_MEMPROBE: '1' }
         run: |
-          f="$RUNNER_TEMP/mm/setmm/t.mm"
-          /usr/bin/time -v timeout 40m dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem exports/families.ndjson "$RUNNER_TEMP/mm/setmm/set.mm" "$f" Families.${{ matrix.name }} --lowered > log 2>&1 || true
-          cut -c1-300 log | tail -70; sha256sum "$f"; wc -c "$f"
-          echo ======; grep -E '^no lemma|^Families' log | cut -c1-600
-          grep -E '^ *lean-zfc-[^ ]* \$p' "$f" | cut -c1-900
-      - name: Verify
-        run: |
-          f="$RUNNER_TEMP/mm/setmm/t.mm"
-          out=$(cd "$RUNNER_TEMP/mm/setmm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit"); echo "$out" | tail -2
-          if echo "$out" | grep -q '?Error'; then exit 1; fi
-          (cd "$RUNNER_TEMP/mm/setmm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" t.mm)
-          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f" --long-proofs-ok
-          labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$f" | awk '{print $1}'); [ -n "$labels" ]
-          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$f" $labels
+          curl -fsSL -o set.mm "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q 2>&1 | tail -3
+          for conc in 1 0; do
+            rm -f t.mm
+            DOTNET_gcConcurrent=$conc /usr/bin/time -f "concurrent $conc: %e s, %M KB" -o time dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll library exports/families.ndjson set.mm t.mm Families.${{ matrix.name }} --budget 4000 --lowered > log 2>&1 || true
+            echo "RESULT $(cat time) $(sha256sum t.mm)"; grep -E 'memprobe|lemmas written' log | cut -c1-600
+          done
+          DOTNET_GCConserveMemory=7 /usr/bin/time -f "conserve 7: %e s, %M KB" dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem exports/families.ndjson set.mm t.mm Families.${{ matrix.name }} --lowered 2>&1 | tail -1
+          DOTNET_GCHeapHardLimit=0x80000000 /usr/bin/time -f "2 GB heap: %e s, %M KB" dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem exports/families.ndjson set.mm t.mm Families.${{ matrix.name }} --lowered 2>&1 | tail -2 | cut -c1-300

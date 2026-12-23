@@ -224,6 +224,9 @@ public sealed partial class Model
         ("conversions", $"{_convMemo.Count} + {_closedConv.Count} closed", () => { _convMemo.Clear(); _closedConv.Clear(); _closedConvFailed.Clear(); }),
         ("arithmetic", $"{_arith?.Count ?? 0}", () => _arith = null),
         ("terms", t.Stats(), () => { }),
+        ("memberships in a weak universe", $"{_memOnce.Count}", _memOnce.Clear),
+        ("projections", $"{_projections.Count} contexts, {_projections.Sum(p => p.Value.Count)}", () => { _projections.Clear(); _conjuncts.Clear(); }),
+        ("sethood", $"{_known.Count}", _known.Clear),
     ];
 
     // ---- lemmas written into the output ------------------------------------------------------------------------
