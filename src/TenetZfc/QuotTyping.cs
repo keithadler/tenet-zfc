@@ -221,7 +221,7 @@ public sealed partial class Model
             // lowered tower, Families.cs), whose values at z the hypothesis states reduced.
             (Proof L, Proof R, bool Turned)? sides =
                 ValueIs(e, fz, eargs[1]) is Proof l1 && ValueIs(e, gz, eargs[2]) is Proof r1 ? (l1, r1, false)
-                : ValueIs(e, gz, eargs[1]) is Proof l2 && ValueIs(e, fz, eargs[2]) is Proof r2 ? (l2, r2, true) : null;
+                : ValueIs(e, gz, eargs[1]) is Proof l2 && ValueIs(e, fz, eargs[2]) is Proof r2 ? (l2, r2, true) : ((Proof, Proof, bool)?)null;
             if (sides is null)
             {
                 if (!(eargs[1] == f0 && eargs[2] == g0 || eargs[1] == g0 && eargs[2] == f0) || TryHyp(e, $"{dom} e. 2o") is null)
@@ -261,7 +261,7 @@ public sealed partial class Model
             (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
                 TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
                 ?? (sides is { } sd && i > 0 && Lhs(i == 1 ? sd.L : sd.R) is string whole && whole != eargs[i]
-                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, TextMem(e, whole, dm)) : null)
+                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, TextMem(e, whole, dm)) : (Proof?)null)
                 ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
