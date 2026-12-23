@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Faster in large contexts:** a context's hypotheses and their projections are made once, not each time a term is typed
+  in it. A recursion on two arguments with a termination proof, in plain ZFC, takes 10 minutes where it took 20, with
+  the same output byte for byte.
 - **Recursion by a termination proof in plain ZFC** (`--lowered`): the equation such a definition satisfies (core's
   `Nat.gcd_succ`) compares two functions into a family of types. Types are now compared after reducing at
   every level (`TypeEq`), where one side came unreduced from substituting a family; and a function's value is typed by
