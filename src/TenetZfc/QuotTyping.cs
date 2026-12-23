@@ -181,9 +181,10 @@ public sealed partial class Model
             throw new Refused($"funext at a type that isn't a function type in the model: {ty}");
         }
         string dom = pr.Render(tn.Children[1]);
+        var members = new Dictionary<string, Proof>();
         Proof Fn(string h)
         {
-            Proof mem = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? isIn(h);
+            Proof mem = members[h] = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? isIn(h);
             return _d.Syl(mem, dep
                 ? pr.Apply("ixpfn", S(("F", h), ("x", pr.Render(tn.Children[0])), ("A", dom), ("B", pr.Render(tn.Children[2]))))
                 : pr.Apply("elmapfn", S(("A", h), ("B", pr.Render(tn.Children[0])), ("C", dom))));
@@ -261,10 +262,28 @@ public sealed partial class Model
                 Proof isF = _d.Syl(hIn, pr.Apply("elmapi", S(("A", h), ("B", fam), ("C", dom))));
                 return pr.Apply("ffvelcdmd", S(("ph", e.Ph), ("F", h), ("A", dom), ("B", fam), ("C", "(/)")), isF, zeroIn);
             }
+            // A function term's value at z is in its type because the function is in the function type, which its Lean term
+            // shows. The value's text alone may not: Nat.gcd's recursive call takes a proof that its argument is smaller,
+            // and every proof's text is (/).
+            Proof AtZ(string whole, string dm)
+            {
+                try
+                {
+                    string h = whole == fz ? f : g;
+                    (Proof inT, string at1) = ApplyText(e.Ph, Weaken(members[h], $"{z} e. {dom}"), h, ty, z,
+                        TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}"));
+                    return Retype(e, whole, inT, at1, dm);
+                }
+                catch (Refused ex)
+                {
+                    Debug($"FunctionsEqual: {whole} in {dm} by its function: {ex.Message}");
+                    return TextMem(e, whole, dm);
+                }
+            }
             (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
                 TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
                 ?? (sides is { } sd && i > 0 && Lhs(i == 1 ? sd.L : sd.R) is string whole && whole != eargs[i]
-                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, TextMem(e, whole, dm)) : (Proof?)null)
+                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, AtZ(whole, dm)) : (Proof?)null)
                 ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")

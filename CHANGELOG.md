@@ -4,6 +4,12 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Recursion by a termination proof in plain ZFC** (`--lowered`): the equation such a definition satisfies (core's
+  `Nat.gcd_succ`) compares two functions into a family of types. Types are now compared after reducing at
+  every level (`TypeEq`), where one side came unreduced from substituting a family; and a function's value is typed by
+  the function's own membership, from its Lean term, not by the value's text: the recursive call takes a proof that its
+  argument is smaller, and every proof's text is `(/)`. Fixture `Families.down_eq`, refused
+  without either change.
 - **Type families in plain ZFC** (`--lowered`; `Families.cs`): `funext`, `congrFun`, `PSigma` and `WellFounded.Nat.fix` take
   a family of types, and a weak universe isn't closed under products over an arbitrary family, so they have no typing
   lemma there; everything that used them was refused, `Nat.gcd` included. They are now typed at each use, by their value

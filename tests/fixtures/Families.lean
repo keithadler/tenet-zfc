@@ -32,6 +32,14 @@ class Order (α : Type) extends LE α, LT α where
 
 theorem order (o : Order Nat) : o = o := rfl
 
+-- A recursion by a termination proof, and the equation it satisfies: the value at a smaller argument is in the type only
+-- because of the proof that it is smaller.
+def down (n : Nat) : Nat := if h : n = 0 then 0 else down (n - 1)
+termination_by n
+decreasing_by exact Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.one_pos
+
+theorem down_eq (n : Nat) : down n = if _h : n = 0 then 0 else down (n - 1) := by rw [down]
+
 theorem all_families (α : Type) (β : α → Type) (f g : (a : α) → β a) (h : ∀ a, f a = g a) : f = g := funext h
 
 end Families
