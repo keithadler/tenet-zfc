@@ -28,16 +28,43 @@ public sealed class Typing(Terms t, Environment env)
         }
     }
 
+    // Answers kept, by term (terms are shared, so by reference): the translation asks of every subterm, at every step of
+    // a conversion, whether it is a proof, and each answer types the whole subterm. A free variable is made fresh and
+    // given one type, so a term's type doesn't depend on the context it is asked in. Only answers are kept, never a
+    // failure: a context that lacks a variable, or a time budget, says nothing about the next one.
+    private const int AnswersKept = 300_000;
+    private readonly Dictionary<Expr, Expr> _inferred = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Expr, Expr> _whnf = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Expr, bool> _isProof = new(ReferenceEqualityComparer.Instance);
+
+    private static void Keep<T>(Dictionary<Expr, T> kept, Expr e, T answer)
+    {
+        if (kept.Count >= AnswersKept)
+        {
+            kept.Clear();
+        }
+        kept[e] = answer;
+    }
+
     /// <summary>
     /// Whether e is a proof: its type's type is Prop. Null when that can't be decided, for example when the type's
     /// sort is a universe parameter that could be zero.
     /// </summary>
     public bool? IsProof(Expr e, IReadOnlyDictionary<ulong, Expr> ctx)
     {
+        if (_isProof.TryGetValue(e, out bool known))
+        {
+            return known;
+        }
         try
         {
             Expr ty = Infer(e, ctx);
-            return Whnf(Infer(ty, ctx)) is Sort s ? Zero(s.Level) : null;
+            bool? r = Whnf(Infer(ty, ctx)) is Sort s ? Zero(s.Level) : null;
+            if (r is bool answer)
+            {
+                Keep(_isProof, e, answer);
+            }
+            return r;
         }
         catch (Stuck)
         {
@@ -69,6 +96,20 @@ public sealed class Typing(Terms t, Environment env)
     };
 
     public Expr Infer(Expr e, IReadOnlyDictionary<ulong, Expr> ctx)
+    {
+        if (e is not (App or Binder or Proj or Let))
+        {
+            return InferUncached(e, ctx);
+        }
+        if (!_inferred.TryGetValue(e, out Expr? r))
+        {
+            r = InferUncached(e, ctx);
+            Keep(_inferred, e, r);
+        }
+        return r;
+    }
+
+    private Expr InferUncached(Expr e, IReadOnlyDictionary<ulong, Expr> ctx)
     {
         CheckDeadline();
         switch (e)
@@ -185,6 +226,20 @@ public sealed class Typing(Terms t, Environment env)
 
     /// <summary>Weak head normal form by beta, delta (definitions only), zeta and iota (a recursor on a constructor). Enough to expose a Π or a sort.</summary>
     public Expr Whnf(Expr e)
+    {
+        if (e is Sort or FVar or Binder or NatLit or StrLit)
+        {
+            return e;
+        }
+        if (!_whnf.TryGetValue(e, out Expr? r))
+        {
+            r = WhnfUncached(e);
+            Keep(_whnf, e, r);
+        }
+        return r;
+    }
+
+    private Expr WhnfUncached(Expr e)
     {
         for (int fuel = 0; fuel < 10_000; fuel++)
         {
