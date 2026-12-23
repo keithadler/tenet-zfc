@@ -109,7 +109,8 @@ jobs:
           PY
               printf 'set scroll continuous\nread bad.mm\nverify proof lean-infpn\nexit\n' | ./mmexe > log 2>&1 || true
               grep -q 'were read into the source buffer' log; grep -A6 -m1 '?Error' log | cut -c1-200
+                grep -A1 -m1 '?Error' log | tr -d '\n' | grep -q '"lean-infpn"' || { echo 'not an error in lean-infpn'; exit 1; }
               echo "metamath-exe: rejected"
               rc=0; python3 -I mmv/mmverify.py -b lean-infpn bad.mm > log2 2>&1 || rc=$?
-              tail -3 log2 | cut -c1-300; [ $rc = 1 ]; grep -q 'MMError: ' log2; echo "mmverify.py: rejected" ;;
+              tail -3 log2 | cut -c1-300; [ $rc = 1 ]; grep -q 'MMError: ' log2; if grep -q 'multiply defined' log2; then echo 'rejected for a duplicate label'; exit 1; fi; echo "mmverify.py: rejected" ;;
           esac
