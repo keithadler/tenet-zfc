@@ -65,7 +65,7 @@ jobs:
       - name: Swap
         run: |
           sudo swapoff -a || true
-          sudo fallocate -l 16G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          sudo fallocate -l ${{ matrix.checker == 'metamath-0' && '56G' || '16G' }} /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
           free -m
       - name: ${{ matrix.checker }}
         env:
@@ -82,7 +82,7 @@ jobs:
           first=$(grep -m1 -E '^ *[^ ]+ +\$p' $f | awk '{print $1}')
           case "$C" in
             metamath-*)
-              exe; python3 -I "$GITHUB_WORKSPACE/scripts/metamath-shard" ./mmexe $f "${C#metamath-}" 6 ;;
+              exe; df -h /mnt | tail -1; METAMATH_GB=$(( $(free -g | awk '/^Mem|^Swap/{s+=$2} END{print s}') - 3 )) python3 -I "$GITHUB_WORKSPACE/scripts/metamath-shard" ./mmexe $f "${C#metamath-}" 6 ;;
             mmverify)
               py; rc=0
               /usr/bin/time -v python3 -I mmv/mmverify.py -b "$first" $f > log 2>&1 || rc=$?
