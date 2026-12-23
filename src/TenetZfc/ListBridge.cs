@@ -941,8 +941,7 @@ public sealed class ListBridge
         Terms t = tt.Terms;
         var ops = new Ops(t);
         string lp = Model.LabelOf(t.Of(name));
-        var (tstmt, tproof) = tt.Prove(t.Of(name));
-        _nat.Add($"lean-thm-{lp}", $"The Lean theorem {name}, proved through the model from its proof term.", tstmt, tproof, Required(tproof));
+        _nat.EnsureLeanThm(tt, name);
 
         Expr ty = tt.Type0(name);
         int nb = 0;
