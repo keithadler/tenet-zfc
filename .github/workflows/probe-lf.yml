@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [ext_lam, ext, ext_fin, at_three, psigma, decidable, gcd, order]
+        name: [ext_lam]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [land, gcdsucc]
+        name: [gcdsucc]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -123,3 +123,4 @@ jobs:
           grep -E 'new lemmas|refused:|timeout' log | cut -c1-400 | tail -4; grep -c 'ClosedMem' log || true; grep 'ClosedMem' log | cut -c1-300 | head -5 || true
           ls -l "$mm/t.mm" && { (cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit" | tail -2); grep -oE '^ *lean-ty-at-[^ ]+ \$p.*' "$mm/t.mm" | cut -c1-200 | head; }
           kill $pid || true; tail -4 log | cut -c1-1500
+          echo '=== where'; grep -nE -B6 -A22 'not alpha-equivalent: w  vs  U' log | cut -c1-600 | head -150
