@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **A rewrite renders each part of its term once** (`Deduction.cs`): every level of a congruence proof rendered all that is
+  below it again, twice, and searched it again for the place to rewrite. About 6% less time on two recursions in plain
+  ZFC, with the same output byte for byte.
 - **Faster on long terms:** parsing a term, applying a step and replaying it for its `$d` conditions no longer remake the
   text of every part. With the entry below, a recursion with a termination proof in plain ZFC takes about 1:55 where it
   took 3:30, with the same output byte for byte.
