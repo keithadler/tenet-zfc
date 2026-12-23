@@ -26,7 +26,7 @@ jobs:
           lean -o Families.olean Families.lean
           LP=$(cd "$RUNNER_TEMP/leanout" && lake env printenv LEAN_PATH)
           export LEAN_PATH="$RUNNER_TEMP/src:$LP"; lo="$RUNNER_TEMP/leanout/.lake/build/bin/leanout"
-          "$lo" Families -o "$out/families.ndjson" -- Families.ext Families.ext_fin Families.ext_lam Families.at_three Families.psigma Families.decidable Families.gcd Families.order Families.all_families
+          "$lo" Families -o "$out/families.ndjson" -- Families.ext Families.ext_fin Families.ext_lam Families.ext_redex Families.at_three Families.psigma Families.decidable Families.gcd Families.order Families.all_families
           ls -la "$out"
       - uses: actions/upload-artifact@v4
         with: { name: exports, path: exports }
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [ext_lam]
+        name: [ext_redex]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
