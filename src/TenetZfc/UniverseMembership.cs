@@ -475,6 +475,11 @@ public sealed partial class Model
             string to = Rhs(eqTy);
             return Retype(d, a, pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", a), ("B", ty), ("C", to)), inTy, eqTy), to, dom, depth + 1);
         }
+        catch (Refused rx)
+        {
+            Console.Error.WriteLine($"[debug] Retype failed: {rx.Message} :: {a} :: {ty} :: {dom} :: {d.Ph}");
+            throw;
+        }
     }
 
     /// <summary>
