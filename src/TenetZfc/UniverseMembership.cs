@@ -982,7 +982,7 @@ public sealed partial class Model
                     }
                     try
                     {
-                        return pr.Apply("eleqtrd", S(("ph", d.Ph), ("A", x), ("B", ty), ("C", dom)), cur, AlphaIn(d.Ph, ty, dom));
+                        return Retype(d, x, cur, ty, dom);   // its type may be a map applied, ( ( y e. Nat |-> Nat ) ` z )
                     }
                     catch (Refused)
                     {
