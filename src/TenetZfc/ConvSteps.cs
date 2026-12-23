@@ -167,12 +167,12 @@ public sealed partial class Model
         List<Expr> recDoms = PiDomains(rci.Type, args.Take(nrec).ToList());
         for (int i = 0; i < nrec; i++)
         {
-            largs.Add((ClassVars[i], args[i], recDoms[i]));
+            largs.Add((ClassVarAt(i), args[i], recDoms[i]));
         }
         List<Expr> fieldDoms = PiDomains(cci.Type, margs);
         for (int k = 0; k < fields.Count; k++)
         {
-            largs.Add((ClassVars[nrec + k], fields[k], fieldDoms[np + k]));
+            largs.Add((ClassVarAt(nrec + k), fields[k], fieldDoms[np + k]));
         }
         Proof iota = InstLemma(c, IotaLemma(ck.Name), largs);
         Proof e2 = AppCong(c, iota, args.Skip(mi + 1));
