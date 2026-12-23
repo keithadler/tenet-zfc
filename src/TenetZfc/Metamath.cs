@@ -617,9 +617,14 @@ public sealed class Prover
         }
         // Only the rules that can start here: those starting with this symbol, and those starting with a variable.
         RuleIndex ix = IndexOf(type, all);
-        List<(int, Statement)> byConst = pos < syms.Count && ix.ByFirst.TryGetValue(syms[pos], out var bc) ? bc : [];
-        foreach (Statement rule in MergeInOrder(byConst, ix.VarFirst))
+        List<SyntaxRule> byConst = pos < syms.Count && ix.ByFirst.TryGetValue(syms[pos], out var bc) ? bc : [];
+        foreach (SyntaxRule r in MergeInOrder(byConst, ix.VarFirst))
         {
+            if (!CanStart(r, syms, pos, memo))
+            {
+                continue;
+            }
+            Statement rule = r.Rule;
             IReadOnlyList<string> pat = rule.Expr.Symbols;
             foreach ((int end, Dictionary<string, SyntaxTree> binds) in Match(pat, 0, syms, pos, new Dictionary<string, SyntaxTree>(), memo))
             {
@@ -653,7 +658,59 @@ public sealed class Prover
         return _wffSpansClose.Value;
     }
 
-    private sealed record RuleIndex(int Count, Dictionary<string, List<(int, Statement)>> ByFirst, List<(int, Statement)> VarFirst);
+    /// <summary>
+    /// A syntax rule, its place in database order, and how it starts: <paramref name="Lead"/> constants, then a variable of
+    /// typecode <paramref name="VarType"/> (null when it has none), then <paramref name="Next"/> if a constant follows it.
+    /// </summary>
+    private sealed record SyntaxRule(int I, Statement Rule, int Lead, string? VarType, string? Next);
+
+    private sealed record RuleIndex(int Count, Dictionary<string, List<SyntaxRule>> ByFirst, List<SyntaxRule> VarFirst);
+
+    private SyntaxRule RuleOf(int i, Statement rule)
+    {
+        IReadOnlyList<string> pat = rule.Expr.Symbols;
+        int lead = 0;
+        while (lead < pat.Count && _db.IsConstant(pat[lead]))
+        {
+            lead++;
+        }
+        return lead == pat.Count
+            ? new SyntaxRule(i, rule, lead, null, null)
+            : new SyntaxRule(i, rule, lead, _db.FloatOf(pat[lead])!.Expr.Type, lead + 1 < pat.Count && _db.IsConstant(pat[lead + 1]) ? pat[lead + 1] : null);
+    }
+
+    /// <summary>
+    /// Whether the rule's constants up to its first variable are here, and the constant after that variable follows some parse
+    /// of it: false only where Match
+    /// finds nothing. set.mm has hundreds of rules ( A x. B ), and this tells them apart at the operator.
+    /// </summary>
+    private bool CanStart(SyntaxRule r, IReadOnlyList<string> syms, int pos, Dictionary<(string, int), List<(int, SyntaxTree)>> memo)
+    {
+        IReadOnlyList<string> pat = r.Rule.Expr.Symbols;
+        if (pos + r.Lead > syms.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < r.Lead; i++)
+        {
+            if (syms[pos + i] != pat[i])
+            {
+                return false;
+            }
+        }
+        if (r.VarType is null || r.Next is null)
+        {
+            return true;
+        }
+        foreach ((int end, _) in ParseAt(r.VarType, syms, pos + r.Lead, memo))
+        {
+            if (end < syms.Count && syms[end] == r.Next)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private readonly Dictionary<string, RuleIndex> _ruleIndex = new();
 
@@ -664,8 +721,8 @@ public sealed class Prover
         {
             return ix;
         }
-        var byFirst = new Dictionary<string, List<(int, Statement)>>();
-        var varFirst = new List<(int, Statement)>();
+        var byFirst = new Dictionary<string, List<SyntaxRule>>();
+        var varFirst = new List<SyntaxRule>();
         for (int i = 0; i < rules.Count; i++)
         {
             IReadOnlyList<string> pat = rules[i].Expr.Symbols;
@@ -675,23 +732,23 @@ public sealed class Prover
                 {
                     byFirst[pat[0]] = l = [];
                 }
-                l.Add((i, rules[i]));
+                l.Add(RuleOf(i, rules[i]));
             }
             else
             {
-                varFirst.Add((i, rules[i]));
+                varFirst.Add(RuleOf(i, rules[i]));
             }
         }
         return _ruleIndex[type] = new RuleIndex(rules.Count, byFirst, varFirst);
     }
 
     /// <summary>Two lists of rules, each in database order, merged in database order.</summary>
-    private static IEnumerable<Statement> MergeInOrder(List<(int I, Statement S)> a, List<(int I, Statement S)> b)
+    private static IEnumerable<SyntaxRule> MergeInOrder(List<SyntaxRule> a, List<SyntaxRule> b)
     {
         int i = 0, j = 0;
         while (i < a.Count || j < b.Count)
         {
-            yield return j >= b.Count || (i < a.Count && a[i].I < b[j].I) ? a[i++].S : b[j++].S;
+            yield return j >= b.Count || (i < a.Count && a[i].I < b[j].I) ? a[i++] : b[j++];
         }
     }
 
