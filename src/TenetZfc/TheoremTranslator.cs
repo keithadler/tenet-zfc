@@ -2347,6 +2347,12 @@ public sealed partial class Model
     /// <summary>The hypotheses of a lemma or theorem that goes through choice: ( ( U e. lean.-tower /\ W e. … ) /\ W We … ).</summary>
     private string ChoiceBase => Conj([UHyp, WSubHyp, WWeHyp]);
 
+    /// <summary>The set choice's W well-orders: the tower's union.</summary>
+    public string ChoiceDomain => WellOrdered("U");
+
+    /// <summary>The two hypotheses on W that a theorem through choice has, after U e. lean.-tower.</summary>
+    public IReadOnlyList<string> ChoiceHypotheses => [WSubHyp, WWeHyp];
+
     private bool IsChoiceHyp(string h) => h == WSubHyp || h == WWeHyp || h == ChoiceBase;
 
     /// <summary>( ph -> h ) for one of choice's hypotheses, or <see cref="ChoiceNeeded"/>.</summary>

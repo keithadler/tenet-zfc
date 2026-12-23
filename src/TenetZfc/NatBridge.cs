@@ -1005,12 +1005,7 @@ public sealed partial class NatBridge
         var ops = new Ops(t);
         foreach (string name in new[] { "Nat.sub_add_cancel", "Nat.le.intro" })
         {
-            string lp = Model.LabelOf(t.Of(name));
-            if (!Db.Statements.ContainsKey($"lean-thm-{lp}"))
-            {
-                var (ts, tp) = tt.Prove(t.Of(name));
-                Add($"lean-thm-{lp}", $"The Lean theorem {name}, proved through the model from its proof term.", ts, tp, Required(tp));
-            }
+            EnsureLeanThm(tt, name);
         }
         if (!Db.Statements.ContainsKey("lean-Eq.u1-eq"))
         {
@@ -1146,8 +1141,7 @@ public sealed partial class NatBridge
         Terms t = tt.Terms;
         var ops = new Ops(t);
         string lp = Model.LabelOf(t.Of(name));
-        var (tstmt, tproof) = tt.Prove(t.Of(name));
-        Add($"lean-thm-{lp}", $"The Lean theorem {name}, proved through the model from its proof term.", tstmt, tproof, Required(tproof));
+        EnsureLeanThm(tt, name);
 
         // The statement: binders over Nat, then @Eq Nat l r.
         Expr natT = tt.Const0("Nat");
