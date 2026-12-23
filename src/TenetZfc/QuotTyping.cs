@@ -157,7 +157,10 @@ public sealed partial class Model
         string phi = pr.Render(n.Children[0]);
         string f = texts[1], g = texts[2];
         Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g, h => Check(d, h == f ? ea[1] : ea[2], ea[0], texts[0]));
-        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg) : throw new Refused($"{eqc.Name}'s condition is {phi}");
+        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg)
+            : pr.Parse("wff", phi.Split(' ')) is { Rule.Label: "wceq" } w
+                ? EqualityOf(d.Ph, $"{f} = {g}", fg, pr.Render(w.Children[0]), pr.Render(w.Children[1]), eqc.Name)
+                : throw new Refused($"{eqc.Name}'s condition is {phi}");
         EnsureTowerLemmas();
         Proof inIf = _d.Syl(phiP, Bi2(ApplyId("lean-prop", S(("ph", phi)))));
         Proof r = pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", ite), ("C", Lhs(eqEq))), inIf, eqEq);
