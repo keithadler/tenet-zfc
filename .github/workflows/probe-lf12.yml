@@ -58,13 +58,15 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
           for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
       - name: Each version on this machine
+        env: { TENET_PROFILE: "1" }
         run: |
           curl -fsSL -o set.mm "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
-          for b in probe/lf-18 probe/lf-20 probe/lf-18; do
+          for b in probe/lf-21; do
             git fetch -q --depth 1 origin $b; git rm -rqf src > /dev/null; git checkout FETCH_HEAD -- src
             dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q 2>&1 | tail -3
             if [ ${{ matrix.name }} = move_eq ] && [ -e again ]; then continue; fi
             [ $b = probe/lf-20 ] && touch again; rm -f t.mm
             /usr/bin/time -f "$b: %e s, %M KB" -o time dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem exports/families.ndjson set.mm t.mm Families.${{ matrix.name }} --lowered > log 2>&1
             echo "RESULT $(cat time) $(sha256sum t.mm)"
+            grep -vE "^progress" log | cut -c1-200 | tail -70
           done

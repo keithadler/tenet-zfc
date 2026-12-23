@@ -2084,6 +2084,7 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
         }
         string result = Subst(body, x, arg);
         string h = $"{x} = {arg}";
+        Seen("Beta", (body + x + arg).GetHashCode(), body.Length + arg.Length); Seen("BetaWhole", (ph + f + body + x + arg).GetHashCode(), body.Length + arg.Length); Seen("Exists", (ph + result).GetHashCode(), result.Length);
         Proof sub = body.Split(' ').Contains(x)
             ? _d.Congruence("class", Subst(body, x, "Z"), "Z", pr.Apply("id", S(("ph", h))))
             : pr.Apply("a1i", S(("ph", $"{body} = {body}"), ("ps", h)), pr.Apply("eqid", S(("A", body))));

@@ -118,11 +118,22 @@ public sealed partial class Model
     /// |- ( x = v -> B = B[v] ) (or <-> for a formula), the substitution hypothesis of fvmptd3, cbvmptv and the like;
     /// h is "x = v" (given as that text, or as v alone).
     /// </summary>
+    private static readonly Dictionary<(string, int), int> _seen = new();
+    private static readonly Dictionary<string, (long N, long Rep, long Chars, long RepChars)> _tally = new();
+    private static void Seen(string what, int key, long chars)
+    {
+        if (_tally.Count == 0) { AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (var kv in _tally) Console.Error.WriteLine($"TALLY {kv.Key}: {kv.Value}"); }; }
+        _seen[(what, key)] = _seen.GetValueOrDefault((what, key)) + 1;
+        bool rep = _seen[(what, key)] > 1; var t = _tally.GetValueOrDefault(what);
+        _tally[what] = (t.N + 1, t.Rep + (rep ? 1 : 0), t.Chars + chars, t.RepChars + (rep ? chars : 0));
+    }
+
     private Proof SubstEq(string type, string body, string x, string h)
     {
         using var prof = Prof.Time("SubstEq");
         string v = h.StartsWith($"{x} = ", StringComparison.Ordinal) ? h[(x.Length + 3)..] : h;
         string hyp = $"{x} = {v}";
+        Seen("SubstEq", (type + body + x + v).GetHashCode(), body.Length + v.Length);
         string ctx = SubstFree(body, x, "Z");
         if (!ctx.Split(' ').Contains("Z"))
         {
