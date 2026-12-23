@@ -1,0 +1,69 @@
+name: probe-sab
+on:
+  push:
+    branches: ['probe/hlsab-*']
+permissions: { contents: read, actions: read }
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  METAMATH_EXE_COMMIT: 580b4bd5ae6f2a0d746398b0033cddccba1b418b
+  MMVERIFY_COMMIT: 63a2aa3815cd5bf67892dbfc7f2048cbb177524c
+  MMJ2_COMMIT: c8dd05548139c7003220caedde65a7abe44a00bf
+  LEANOUT_COMMIT: 0562d84c5bad6e94f6c330754d61e51324fc905e
+  # mathlib's tag v4.36.0: the release built with Lean 4.36.0, the pinned toolchain.
+  MATHLIB_COMMIT: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+
+jobs:
+  sabotage-lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '11'
+      - name: Fetch set.mm and the checkers
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"
+          git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$METAMATH_EXE_COMMIT"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"
+          git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$MMVERIFY_COMMIT"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$MMJ2_COMMIT/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathlib-export
+          path: ${{ runner.temp }}/export
+          run-id: 46341741405
+          github-token: ${{ github.token }}
+      - run: gunzip "$RUNNER_TEMP/export/headline.ndjson.gz"
+      - name: Fetch the headline's lemma library
+        uses: actions/download-artifact@v4
+        with:
+          name: headline-library-tower
+          path: ${{ runner.temp }}/hlib
+          run-id: 51113898633
+          github-token: ${{ github.token }}
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0
+      # As headline.yml: swap and a conserving GC, so memory pressure slows the run instead of shutting the runner down.
+      - name: Swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+      - name: A broken Lean proof
+        env: { HEADLINE_DONOR: Nat.factorial_pos, DOTNET_GCConserveMemory: '7', DOTNET_GCHeapHardLimit: '0x340000000' }
+        run: |
+          cd "$RUNNER_TEMP/mm/setmm"; gunzip -c "$RUNNER_TEMP/hlib/headline-library.mm.gz" > headline-library.mm
+          python3 -I "$GITHUB_WORKSPACE/.github/sab.py" "$RUNNER_TEMP/export/headline.ndjson" bad-export.ndjson
+          if cmp -s "$RUNNER_TEMP/export/headline.ndjson" bad-export.ndjson; then echo "not changed"; exit 1; fi
+          rc=0; dotnet "$GITHUB_WORKSPACE/src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll" theorem bad-export.ndjson set.mm bad-proof.mm Headline.infinitude_of_primes --library headline-library.mm > bad-proof.out 2>&1 || rc=$?
+          echo "exit $rc"; cut -c1-400 bad-proof.out | tail -8
+          if grep -q '^Headline.infinitude_of_primes: |-' bad-proof.out; then echo "a proof was written: it has to be checked"; ls -l bad-proof.mm; exit 1; fi
+          [ $rc -eq 1 ]; grep -q '^Headline.infinitude_of_primes: refused: ' bad-proof.out; echo "rejected by the translator: no proof is produced"
