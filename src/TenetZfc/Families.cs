@@ -93,6 +93,89 @@ public sealed partial class Model
         return eq;
     }
 
+    private readonly Dictionary<(string Ph, string X, string G), (Proof? P, Refused? Why, bool NoBound)> _memOnce = new();
+
+    /// <summary>
+    /// ( d.Ph -> x e. g ) by prove, asked once for each context and statement, refusals too. Without a typing lemma a type is
+    /// unfolded wherever it is met, and bounding its components asks for the same memberships again inside each unfolding:
+    /// Nat.land's termination proof (PSigma Nat (λ _, Nat) in every hypothesis) didn't end.
+    /// </summary>
+    private Proof Once(PCtx d, string x, string g, Func<PCtx, string, string, Proof> prove)
+    {
+        var key = (d.Ph, x, g);
+        if (_memOnce.TryGetValue(key, out var known))
+        {
+            if (known.P is Proof p)
+            {
+                return p;
+            }
+            if (known.NoBound)
+            {
+                _noBounds++;
+            }
+            throw known.Why!;
+        }
+        if (_memOnce.Count > 100_000)
+        {
+            _memOnce.Clear();
+        }
+        int noBounds = _noBounds;
+        try
+        {
+            Proof p = prove(d, x, g);
+            _memOnce[key] = (p, null, false);
+            return p;
+        }
+        catch (Refused e) when (!e.Message.Contains("needs itself", StringComparison.Ordinal))
+        {
+            _memOnce[key] = (null, e, _noBounds > noBounds);
+            throw;
+        }
+    }
+
+    private readonly HashSet<string> _closedBusy = [];
+
+    /// <summary>
+    /// ( d.Ph -> x e. g ) for a type x = ( ( lean.c ` U ) ` a1 ) … whose constant has no lemma for every family, when x has no
+    /// variable but U and the ones it binds: a lemma of its own (lean-ty-at-…), proved once and cited. Null if it can't be.
+    /// </summary>
+    private Proof? ClosedMem(PCtx d, Name head, string x, string g)
+    {
+        string[] toks = x.Split(' ');
+        for (int i = 0; i < toks.Length; i++)
+        {
+            if (toks[i] != "U" && pr.Database.FloatOf(toks[i]) is { } f
+                && (f.Expr.Type != "setvar" || !x.Contains($" {toks[i]} e. ", StringComparison.Ordinal)))
+            {
+                return null;
+            }
+        }
+        // Named by its text, so that a library's lemma and a run's own are the same one or have different labels.
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{x} e. {g}")))[..12].ToLowerInvariant();
+        string label = $"lean-ty-at-{LabelPart($"{head}")}-{hash}";
+        if (!pr.Database.Statements.ContainsKey(label))
+        {
+            if (d.Ph == UHyp || !_closedBusy.Add(label))
+            {
+                return null;   // this is the proof of the lemma
+            }
+            try
+            {
+                EmitLemma(label, $"{head} at particular arguments is in this level of the tower.", UnivMem(new PCtx { Ph = UHyp }, x, g));
+            }
+            catch (Refused e)
+            {
+                Debug($"ClosedMem {label}: {e.Message}");
+                return null;
+            }
+            finally
+            {
+                _closedBusy.Remove(label);
+            }
+        }
+        return _d.Syl(Hyp(d.Ph, UHyp) ?? throw new Refused($"no {UHyp}"), Cite(label));
+    }
+
     private static bool Mentions(string text, IReadOnlySet<string> vars) => text.Split(' ').Any(vars.Contains);
 
     /// <summary>
