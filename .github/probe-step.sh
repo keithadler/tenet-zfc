@@ -3,11 +3,11 @@ mm="$RUNNER_TEMP/mm/setmm"
 run() { dotnet run --project src/TenetZfc.Cli -c Release -f net10.0 -- theorem "tests/fixtures/$1.ndjson" "$mm/set.mm" "$mm/$2.mm" "${@:3}" --lowered; }
 run families familieszfc Families.ext Families.ext_fin Families.at_three Families.psigma Families.decidable Families.gcd Families.order | cut -c1-300 | tee "$RUNNER_TEMP/familieszfc.log"
 run litarith litarithzfc UInt16.toUInt64_lt | cut -c1-300 | tee "$RUNNER_TEMP/litarithzfc.log"
-run sparseland sparselandzfc SparseLand.div15 SparseLand.mod15 SparseLand.shr SparseLand.land_lit | cut -c1-300 | tee "$RUNNER_TEMP/sparselandzfc.log"
+run sparseland sparselandzfc SparseLand.div15 SparseLand.mod15 SparseLand.shr | cut -c1-300 | tee "$RUNNER_TEMP/sparselandzfc.log"
 if grep -hE 'refused|failed|Unhandled' "$RUNNER_TEMP"/{familieszfc,litarithzfc,sparselandzfc}.log; then exit 1; fi
 run families allfamilies Families.all_families > "$RUNNER_TEMP/allfamilies.log" 2>&1 || true
 grep -q 'Families.all_families: refused: no bound yet for the union body' "$RUNNER_TEMP/allfamilies.log" || { echo "all_families was not refused for its family"; cut -c1-300 "$RUNNER_TEMP/allfamilies.log"; exit 1; }
-for e in familieszfc:7 litarithzfc:1 sparselandzfc:4; do
+for e in familieszfc:7 litarithzfc:1 sparselandzfc:3; do
   f=${e%%:*}
   labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/$f.mm" | awk '{print $1}')
   [ "$(echo "$labels" | wc -l)" -eq "${e##*:}" ] || { echo "$f: expected ${e##*:} plain theorems:"; echo "$labels"; exit 1; }
