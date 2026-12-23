@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [ext_lam, ext, ext_fin, at_three]
+        name: [ext_lam, ext, ext_fin, at_three, psigma, decidable, gcd, order]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -75,3 +75,51 @@ jobs:
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$f"
           labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$f" | awk '{print $1}'); [ -n "$labels" ]
           scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$f" $labels
+  stuck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [land, gcdsucc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: '11' }
+      - name: Tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          mme=$(sed -n 's/^ *METAMATH_EXE_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmv=$(sed -n 's/^ *MMVERIFY_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmj=$(sed -n 's/^ *MMJ2_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1)
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"; git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$mme"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"; git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$mmv"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$mmj/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - run: dotnet build src/TenetZfc.Cli -c Release -f net10.0 2>&1 | tail -15
+      - name: Stacks
+        env: { TENET_DEBUG: '1', GH_TOKEN: '${{ github.token }}' }
+        run: |
+          dotnet tool install -g dotnet-stack > /dev/null; export PATH="$PATH:$HOME/.dotnet/tools"
+          mm="$RUNNER_TEMP/mm/setmm"; tz=src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll
+          if [ ${{ matrix.name }} = land ]; then
+            dotnet $tz theorem tests/fixtures/sparseland.ndjson "$mm/set.mm" "$mm/t.mm" SparseLand.land_lit --lowered > log 2>&1 &
+            waits="600 60 120 120"
+          else
+            gh run download 46341741405 -R "$GITHUB_REPOSITORY" -n mathlib-export -D ex; gunzip ex/headline.ndjson.gz
+            dotnet $tz library ex/headline.ndjson "$mm/set.mm" "$mm/t.mm" Nat.gcd_succ --budget 4000 --lowered > log 2>&1 &
+            waits="500 60 120 240"
+          fi
+          pid=$!
+          for w in 300 300 300 600 600 600; do
+            for k in $(seq $((w/5))); do sleep 5; kill -0 $pid 2>/dev/null || break 2; done
+            echo "=== after $w s: log $(wc -l < log) lines; $(ps -o rss=,time= -p $pid)"; tail -1 log | cut -c1-300
+            dotnet-stack report -p $pid | grep 'TenetZfc' | sed -E 's/TenetZfc(\.Metamath)?\.//g' | cut -c1-90 | awk '{c[$0]++; if (c[$0]<=1) print}' | head -40 || true
+          done
+          echo "cpu: $(ps -o time= -p $pid || true) finished at $SECONDS s"
+          grep -E 'new lemmas|refused:|timeout' log | cut -c1-400 | tail -4; grep -c 'ClosedMem' log || true; grep 'ClosedMem' log | cut -c1-300 | head -5 || true
+          ls -l "$mm/t.mm" && { (cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read t.mm" "verify proof *" "exit" | tail -2); grep -oE '^ *lean-ty-at-[^ ]+ \$p.*' "$mm/t.mm" | cut -c1-200 | head; }
+          kill $pid || true; tail -4 log | cut -c1-1500
