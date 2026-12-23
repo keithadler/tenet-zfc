@@ -228,7 +228,7 @@ What stops the 2,863, by the reason given:
 |---|---|
 | "no bound yet for the union body": a dependent product over a type family that is a variable ([reflection's case 2](#where-reflection-is-needed)) | 1,879 |
 | a conversion ("can't show") | 333 |
-| quotients and choice in the lowered tower, not built | 235 |
+| quotients and choice in the lowered tower, not built then (built since, not measured again) | 235 |
 | a membership not shown | 118 |
 | other unions with no bound (106 on `String`, 55 on `Nat`, and smaller groups) | about 200 |
 | a definition too large for mmj2's definition check | 36 |
