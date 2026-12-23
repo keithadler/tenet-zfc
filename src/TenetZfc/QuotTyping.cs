@@ -267,19 +267,51 @@ public sealed partial class Model
             Proof values;
             if (atZero)
             {
-                Proof at0 = cond == $"{f0} = {g0}" ? holds : cond == $"{g0} = {f0}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                Proof at0 = EqualityOf(e.Ph, cond, holds, f0, g0, eqn);
                 Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0!.Value);
                 Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0!.Value);
                 values = _d.Trans(_d.Trans(fAt, at0), _d.Symm(gAt));
             }
             else
             {
-                values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                values = EqualityOf(e.Ph, cond, holds, fz, gz, eqn);
             }
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
         Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
+    }
+
+    /// <summary>
+    /// ( ph -> a = b ) from ( ph -> cond ), for cond the equation a = b or b = a, whose bound variables unfolding Eq may
+    /// have renamed (two functions given as terms, at a value that is itself a function).
+    /// </summary>
+    private Proof EqualityOf(string ph, string cond, Proof holds, string a, string b, Name eqn)
+    {
+        if (cond == $"{a} = {b}")
+        {
+            return holds;
+        }
+        if (cond == $"{b} = {a}")
+        {
+            return _d.Symm(holds);
+        }
+        SyntaxTree w = pr.Parse("wff", cond.Split(' '))!;
+        if (w.Rule.Label == "wceq")
+        {
+            string l = pr.Render(w.Children[0]), r = pr.Render(w.Children[1]);
+            foreach ((string from, string to, bool turned) in new[] { (l, r, false), (r, l, true) })
+            {
+                try
+                {
+                    return _d.Trans(_d.Trans(AlphaIn(ph, a, from), turned ? _d.Symm(holds) : holds), AlphaIn(ph, to, b));
+                }
+                catch (Refused)
+                {
+                }
+            }
+        }
+        throw new Refused($"{eqn}'s condition is {cond}");
     }
 
     /// <summary>( d.Ph -> Quot.mk r a = Quot.mk r b ), by lean-sound-k at a, b and the hypothesis r a b.</summary>
