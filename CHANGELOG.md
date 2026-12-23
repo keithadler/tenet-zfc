@@ -8,7 +8,7 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   a family of types, and a weak universe isn't closed under products over an arbitrary family, so they have no typing
   lemma there; everything that used them was refused, `Nat.gcd` included. They are now typed at each use, by their value
   at the arguments given, where the family is a particular one with a bound. A theorem that is itself for every family
-  stays refused. Fixture `families.ndjson`: seven theorems, refused on `main`.
+  stays refused. Fixture `families.ndjson`: eight theorems, refused on `main`.
 - **Literal arithmetic in one step in plain ZFC too** (`--lowered`): the Nat bridge's literal rules were switched off
   there, so a comparison such as `55296 < 2 ^ 32` was unfolded one successor at a time and refused. Fixtures
   `litarith.ndjson` and `sparseland.ndjson` with `--lowered`, refused on `main`.
