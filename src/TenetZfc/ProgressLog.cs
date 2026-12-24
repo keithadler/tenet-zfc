@@ -22,9 +22,6 @@ public sealed class ProgressLog : IDisposable
 
     public long HeavySteps { get; init; } = 100_000_000;
 
-    /// <summary>More for each heartbeat (TENET_MEMPROBE: the caches' sizes).</summary>
-    public Func<string>? Extra { get; set; }
-
     /// <summary>The heartbeat's period: TENET_ZFC_PROGRESS_SECONDS, or a minute.</summary>
     public static TimeSpan Every { get; set; } = TimeSpan.FromSeconds(
         int.TryParse(System.Environment.GetEnvironmentVariable("TENET_ZFC_PROGRESS_SECONDS"), out int s) && s > 0 ? s : 60);
@@ -96,10 +93,6 @@ public sealed class ProgressLog : IDisposable
                 ? "none"
                 : string.Join(" > ", _stack.Select(e => $"{e.Name} ({(_clock.Elapsed - e.Start).TotalSeconds:F0}s)"));
             line = $"{Stamp()}: heap {heap} MB, resident {rss} MB, {_lemmas} lemmas ({_steps} steps), last {(_last == "" ? "none" : _last)}; typing {stack}";
-        }
-        if (Extra is not null)
-        {
-            try { line += "; " + Extra(); } catch (Exception e) { line += $"; extra failed: {e.GetType().Name}"; }
         }
         _log(line);
     }
