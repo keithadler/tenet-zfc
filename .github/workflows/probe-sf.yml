@@ -1,0 +1,82 @@
+# Probe: type families in plain ZFC. Temporary.
+name: probe-families
+on:
+  push:
+    branches: ['probe/lf-*']
+permissions: { contents: read, actions: read }
+env:
+  SETMM_COMMIT: 6315535f37e5e58d14ece8c34ddb204926446264
+  LEANOUT_COMMIT: 0562d84c5bad6e94f6c330754d61e51324fc905e
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          git clone -q https://github.com/keithadler/leanout "$RUNNER_TEMP/leanout"
+          git -C "$RUNNER_TEMP/leanout" checkout -q "$LEANOUT_COMMIT"
+          (cd "$RUNNER_TEMP/leanout" && lake build leanout)
+          elan default "$(cat "$RUNNER_TEMP/leanout/lean-toolchain")"
+          mkdir -p "$RUNNER_TEMP/src" exports
+          cp tests/fixtures/StageFields.lean "$RUNNER_TEMP/src/"
+          out="$PWD/exports"; cd "$RUNNER_TEMP/src"
+          lean -o StageFields.olean StageFields.lean
+          LP=$(cd "$RUNNER_TEMP/leanout" && lake env printenv LEAN_PATH)
+          export LEAN_PATH="$RUNNER_TEMP/src:$LP"; lo="$RUNNER_TEMP/leanout/.lake/build/bin/leanout"
+          "$lo" StageFields -o "$out/stagefields.ndjson" -- StageFields.poly StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size
+          ls -la "$out"
+      - uses: actions/upload-artifact@v4
+        with: { name: exports, path: exports }
+  small:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [fields, same]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: '11' }
+      - uses: actions/download-artifact@v4
+        with: { name: exports, path: exports }
+      - name: Tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/mm/setmm" "$RUNNER_TEMP/mm/mmj2/macros"
+          mme=$(sed -n 's/^ *METAMATH_EXE_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmv=$(sed -n 's/^ *MMVERIFY_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1); mmj=$(sed -n 's/^ *MMJ2_COMMIT: *//p' .github/workflows/mathlib-survey.yml | head -1)
+          curl -fsSL -o "$RUNNER_TEMP/mm/setmm/set.mm" "https://raw.githubusercontent.com/metamath/set.mm/$SETMM_COMMIT/set.mm"
+          git clone -q https://github.com/metamath/metamath-exe "$RUNNER_TEMP/mm/metamath-exe"; git -C "$RUNNER_TEMP/mm/metamath-exe" checkout -q "$mme"
+          cc -O2 -w -o "$RUNNER_TEMP/mm/metamath" "$RUNNER_TEMP"/mm/metamath-exe/src/*.c
+          git clone -q https://github.com/david-a-wheeler/mmverify.py "$RUNNER_TEMP/mm/mmverify"; git -C "$RUNNER_TEMP/mm/mmverify" checkout -q "$mmv"
+          raw="https://raw.githubusercontent.com/digama0/mmj2/$mmj/mmj2jar"
+          curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/mmj2.jar" "$raw/mmj2.jar"
+          for m in definitionCheck init; do curl -sSfL -o "$RUNNER_TEMP/mm/mmj2/macros/$m.js" "$raw/macros/$m.js"; done
+      - name: main and the fix
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"; git fetch -q --depth 1 origin main
+          for v in fix main; do
+            if [ $v = main ]; then git rm -rqf src > /dev/null; git checkout -q FETCH_HEAD -- src; fi
+            dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q -o "$RUNNER_TEMP/$v" 2>&1 | grep -E 'error|Warn|Elapsed' | sort -u | head
+          done
+          run() { dotnet "$RUNNER_TEMP/$1/tenet-zfc.dll" theorem "$2" "$mm/set.mm" "$mm/$3.mm" "${@:4}" --lowered > $3.log 2>&1 || true; }
+          if [ ${{ matrix.name }} = fields ]; then
+            L="StageFields.poly StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size"
+            for t in $L; do run main exports/stagefields.ndjson m-$t $t; echo "MAIN $t: $(grep -m1 -E 'refused|Unhandled' m-$t.log | cut -c1-400)"; done
+            run fix exports/stagefields.ndjson sf $L; cut -c1-600 sf.log | tail -30
+            out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read sf.mm" "verify proof *" "exit"); echo "$out" | tail -3
+            (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" sf.mm) && echo "mmverify ok"
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/sf.mm" --long-proofs-ok && echo "mmj2 ok"
+            labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/sf.mm" | awk '{print $1}'); echo "$labels"
+            scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/sf.mm" $labels
+          else
+            for e in "families Families.gcd Families.order Families.down_eq" "sparseland SparseLand.div15 SparseLand.shr" "quotthm Quot.exists_rep Quot.liftBeta" "listeqns ListEqns.dot_eval ListEqns.add_eval"; do
+              set -- $e; for v in main fix; do run $v tests/fixtures/$1.ndjson $1-$v "${@:2}"; done
+              echo "SAME? $1 $(sha256sum < "$mm/$1-main.mm" | cut -c1-12) $(sha256sum < "$mm/$1-fix.mm" | cut -c1-12) refused: $(grep -c refused $1-fix.log || true)"
+            done
+          fi
