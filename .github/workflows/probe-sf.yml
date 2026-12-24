@@ -26,7 +26,7 @@ jobs:
           lean -o StageFields.olean StageFields.lean
           LP=$(cd "$RUNNER_TEMP/leanout" && lake env printenv LEAN_PATH)
           export LEAN_PATH="$RUNNER_TEMP/src:$LP"; lo="$RUNNER_TEMP/leanout/.lake/build/bin/leanout"
-          "$lo" StageFields -o "$out/stagefields.ndjson" -- StageFields.poly StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size
+          "$lo" StageFields -o "$out/stagefields.ndjson" -- StageFields.poly StageFields.mon StageFields.tagged StageFields.both StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size
           ls -la "$out"
       - uses: actions/upload-artifact@v4
         with: { name: exports, path: exports }
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [fields, same]
+        name: [fields]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -66,7 +66,7 @@ jobs:
           done
           run() { dotnet "$RUNNER_TEMP/$1/tenet-zfc.dll" theorem "$2" "$mm/set.mm" "$mm/$3.mm" "${@:4}" --lowered > $3.log 2>&1 || true; }
           if [ ${{ matrix.name }} = fields ]; then
-            L="StageFields.poly StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size"
+            L="StageFields.poly StageFields.mon StageFields.tagged StageFields.both StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size"
             for t in $L; do run main exports/stagefields.ndjson m-$t $t; echo "MAIN $t: $(grep -m1 -E 'refused|Unhandled' m-$t.log | cut -c1-400)"; done
             run fix exports/stagefields.ndjson sf $L; cut -c1-600 sf.log | tail -30
             out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read sf.mm" "verify proof *" "exit"); echo "$out" | tail -3
