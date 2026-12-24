@@ -13,6 +13,26 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
   literals contains the Nat bridge, and `nat-bridge` run on it wrote those lemmas again. A label can be used only once, so
   every checker refused the output. Mathlib's headline was such an output, with 94 lemmas written twice. A library lemma
   that states something else is refused. CI runs `nat-bridge` on a library with the bridge, which fails on `main`.
+- **Faster on long terms:** parsing a term, applying a step and replaying it for its `$d` conditions no longer remake the
+  text of every part. With the entry below, a recursion with a termination proof in plain ZFC takes about 1:55 where it
+  took 3:30, with the same output byte for byte.
+- **Faster in large contexts:** a context's hypotheses and their projections are made once, not each time a term is typed
+  in it. A recursion on two arguments with a termination proof, in plain ZFC, takes 10 minutes where it took 20, with
+  the same output byte for byte.
+- **Recursion by a termination proof in plain ZFC** (`--lowered`): the equation such a definition satisfies (core's
+  `Nat.gcd_succ`) compares two functions into a family of types. Types are now compared after reducing at
+  every level (`TypeEq`), where one side came unreduced from substituting a family; and a function's value is typed by
+  the function's own membership, from its Lean term, not by the value's text: the recursive call takes a proof that its
+  argument is smaller, and every proof's text is `(/)`. Fixture `Families.down_eq`, refused
+  without either change.
+- **Type families in plain ZFC** (`--lowered`; `Families.cs`): `funext`, `congrFun`, `PSigma` and `WellFounded.Nat.fix` take
+  a family of types, and a weak universe isn't closed under products over an arbitrary family, so they have no typing
+  lemma there; everything that used them was refused, `Nat.gcd` included. They are now typed at each use, by their value
+  at the arguments given, where the family is a particular one with a bound. A theorem that is itself for every family
+  stays refused. Fixture `families.ndjson`: nine theorems, refused on `main`.
+- **Literal arithmetic in one step in plain ZFC too** (`--lowered`): the Nat bridge's literal rules were switched off
+  there, so a comparison such as `55296 < 2 ^ 32` was unfolded one successor at a time and refused. Fixtures
+  `litarith.ndjson` and `sparseland.ndjson` with `--lowered`, refused on `main`.
 - **Choice and quotients in plain ZFC** (`--lowered`): both were refused ("not built yet"). A weak universe is transitive
   and closed under power sets and subsets (`wuntr`, `wunpw`, `wunss`), which is all that picking an element and forming
   a quotient need. A theorem proved through choice also loses its well-ordering `W` (`ChoiceWitness.cs`), so
