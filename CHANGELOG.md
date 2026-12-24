@@ -4,6 +4,11 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Mathlib's infinitude of primes, verified with universes** ([docs/mathlib.md](docs/mathlib.md)): mathlib's own proof of
+  `Nat.exists_infinite_primes`, translated, is `set.mm`'s `infpn` under the universe hypothesis, and passes metamath-exe,
+  mmverify.py and mmj2 as one file of 1.9 GB. `scripts/standalone` makes one file of an output and the library lemmas it
+  needs; `scripts/metamath-shard` checks a large file with metamath-exe in shares; `headline-check.yml` runs it all, with
+  two broken copies that have to be refused. In plain ZFC it isn't proved yet.
 - **`nat-bridge` cites the bridge lemmas a library has** (`NatBridge.cs`): a library built from theorems that evaluate
   literals contains the Nat bridge, and `nat-bridge` run on it wrote those lemmas again. A label can be used only once, so
   every checker refused the output. Mathlib's headline was such an output, with 94 lemmas written twice. A library lemma
