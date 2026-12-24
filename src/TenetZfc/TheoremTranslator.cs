@@ -657,7 +657,22 @@ public sealed partial class Model
             case App:
                 {
                     Expr head = Ops.Spine(e, out List<Expr> args);
-                    Typed m = MemOf(c, head);
+                    Typed m;
+                    try
+                    {
+                        m = MemOf(c, head);
+                    }
+                    catch (Unbounded) when (head is Const uk)
+                    {
+                        try
+                        {
+                            return AtArguments(c, e, uk, args);   // Families.cs
+                        }
+                        catch (Refused ex) when (KeepGoing && Postulate(uk.Name, ex.Message) is not null)
+                        {
+                            m = MemOf(c, head);
+                        }
+                    }
                     Expr cur = head;
                     foreach (Expr a in args)
                     {
@@ -2025,6 +2040,11 @@ public sealed partial class Model
         {
             return done;
         }
+        if (_unbounded.TryGetValue(n, out string? noBound))
+        {
+            throw new Unbounded(n, noBound);
+        }
+        int noBounds = _noBounds;
         if (!_typing_.Add(n))
         {
             throw new Refused($"typing {n} needs itself");
@@ -2052,6 +2072,13 @@ public sealed partial class Model
         catch (Refused e)
         {
             Debug($"typing {n} was refused");   // innermost first: the constant a theorem's refusal comes from
+            if (lowered && _noBounds > noBounds)
+            {
+                // Perhaps false for an arbitrary family, true at each family it is used at (Families.cs).
+                _unbounded[n] = e.Message;
+                Console.Error.WriteLine($"no lemma for every family: {n}: {(e.Message.Length > 300 ? e.Message[..300] : e.Message)}");
+                throw new Unbounded(n, e.Message);
+            }
             if (KeepGoing && Postulate(n, e.Message) is (string, string) stand)
             {
                 return stand;
