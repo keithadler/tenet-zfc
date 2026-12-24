@@ -726,7 +726,39 @@ jobs:
           if echo "$out" | grep -q '?Error'; then exit 1; fi
           (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" divlib.mm)
           scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/divlib.mm" --long-proofs-ok --all
-          rm -f "$mm/natlib.mm" "$mm/divlib.mm"
+          # nat-bridge on that library cites its bridge lemmas. On main it wrote them again, and every checker refuses a
+          # label used twice (Mathlib's headline, whose library has them).
+          tz nat-bridge tests/fixtures/library.ndjson "$mm/natlib.mm" "$mm/bridgelib.mm" 2 Nat.mul_zero > "$RUNNER_TEMP/bridgelib.log"
+          grep -q '^ *lean-nn0-Nat.mul_zero \$p' "$mm/bridgelib.mm" || { echo "no lean-nn0-Nat.mul_zero"; exit 1; }
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read bridgelib.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -A1 '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" bridgelib.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/bridgelib.mm" --long-proofs-ok --all
+          # An output and its library as one file, checked in two shares (headline-check.yml does this to Mathlib's
+          # headline). A lemma the output repeats is dropped, or refused if it says something else, and a broken proof
+          # fails its share and only that one.
+          scripts/standalone "$mm/divlib.mm" "$mm/natlib.mm" "$mm/alone.mm"
+          if grep -q 'natlib.mm' "$mm/alone.mm"; then echo "alone.mm still includes the library"; exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" alone.mm)
+          shard() { (cd "$mm" && python3 -I "$GITHUB_WORKSPACE/scripts/metamath-shard" "$RUNNER_TEMP/mm/metamath" "$1" "$2" 2); }
+          shard alone.mm 0; shard alone.mm 1
+          python3 -I - "$mm" <<'PY'
+          import re, sys
+          d = sys.argv[1]; lib, out, alone = (open(f'{d}/{f}.mm').read() for f in ('natlib', 'divlib', 'alone'))
+          lemma = re.search(r'^ *lean-nat-litpow \$p.*?\$\.\n', lib, re.S | re.M).group(0)
+          open(f'{d}/again.mm', 'w').write(out + lemma)
+          open(f'{d}/other.mm', 'w').write(out + lemma.replace('|-', '|- -.', 1))
+          i = alone.index(' lean-thm-SparseLand.shr $p'); j = alone.index('$=', i); k = alone.index(')', j) + 1
+          while alone[k].isspace(): k += 1
+          open(f'{d}/broken.mm', 'w').write(alone[:k] + ('B' if alone[k] != 'B' else 'C') + alone[k + 1:])
+          PY
+          scripts/standalone "$mm/again.mm" "$mm/natlib.mm" "$mm/alone2.mm" | grep "(1 more are the library's too"
+          [ "$(grep -cE '^ *lean-nat-litpow \$p' "$mm/alone2.mm")" = 1 ] || { echo "lean-nat-litpow isn't there once"; exit 1; }
+          if scripts/standalone "$mm/other.mm" "$mm/natlib.mm" "$mm/alone2.mm"; then echo "a changed lemma was accepted"; exit 1; fi
+          failed=0; for i in 0 1; do shard broken.mm $i || failed=$((failed + 1)); done
+          [ $failed = 1 ] || { echo "$failed shares failed on one broken proof"; exit 1; }
+          rm -f "$mm"/{natlib,divlib,bridgelib,alone,alone2,again,other,broken}.mm
       # A definition by well-founded recursion on two arguments (Nat.gcd, Nat.bitwise): its packed argument's type,
       # PSigma Nat ( x e. Nat |-> Nat ), comes out with different bound names in different places, and two steps
       # compared the texts exactly (ConvSteps.cs CumulateSub, UniverseMembership.cs TextMem). On main the theorem was
@@ -1086,6 +1118,35 @@ jobs:
             if echo "$out" | grep -q '?Error'; then exit 1; fi
             (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
             scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/$f.mm" $labels
+          done
+      # Type families in the lowered tower (docs/milestone4.md, case 2; Families.cs): funext, congrFun, PSigma, DecidableEq and
+      # WellFounded.Nat.fix (under Nat.gcd) have no typing lemma for every family there, and are typed at the family they
+      # are used at. all_families is a statement for every family, and has to stay refused. Literal arithmetic, lowered, is
+      # one step here too. land_lit didn't end while a type was unfolded wherever it was met. All were refused on main.
+      - name: Prove theorems that use type families and big literals in plain ZFC, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          dotnet build src/TenetZfc.Cli -c Release -f net10.0 -v q
+          run() { dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem "tests/fixtures/$1.ndjson" "$mm/set.mm" "$mm/$2.mm" "${@:3}" --lowered; }
+          run sparseland sparselandzfc SparseLand.div15 SparseLand.mod15 SparseLand.shr SparseLand.land_lit > "$RUNNER_TEMP/sparselandzfc.full" 2>&1 & big=$!
+          run families familieszfc Families.ext Families.ext_fin Families.ext_lam Families.ext_redex Families.at_three Families.psigma Families.decidable Families.gcd Families.order Families.down_eq | cut -c1-300 | tee "$RUNNER_TEMP/familieszfc.log"
+          run litarith litarithzfc UInt16.toUInt64_lt | cut -c1-300 | tee "$RUNNER_TEMP/litarithzfc.log"
+          wait $big || { cut -c1-300 "$RUNNER_TEMP/sparselandzfc.full" | tail -20; exit 1; }
+          cut -c1-300 "$RUNNER_TEMP/sparselandzfc.full" | tee "$RUNNER_TEMP/sparselandzfc.log"
+          if grep -hE 'refused|failed|Unhandled' "$RUNNER_TEMP"/{familieszfc,litarithzfc,sparselandzfc}.log; then exit 1; fi
+          run families allfamilies Families.all_families > "$RUNNER_TEMP/allfamilies.log" 2>&1 || true
+          grep -q 'Families.all_families: refused: no bound yet for the union body' "$RUNNER_TEMP/allfamilies.log" || { echo "all_families was not refused for its family"; cut -c1-300 "$RUNNER_TEMP/allfamilies.log"; exit 1; }
+          for e in familieszfc:10 litarithzfc:1 sparselandzfc:4; do
+            f=${e%%:*}
+            labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/$f.mm" | awk '{print $1}')
+            [ "$(echo "$labels" | wc -l)" -eq "${e##*:}" ] || { echo "$f: expected ${e##*:} plain theorems:"; echo "$labels"; exit 1; }
+            out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read $f.mm" "verify proof *" "exit")
+            echo "$out" | tail -2
+            if echo "$out" | grep -q '?Error'; then exit 1; fi
+            (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" $f.mm)
+            scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/$f.mm" --long-proofs-ok
+            scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/$f.mm" $labels
+            rm -f "$mm/$f.mm"
           done
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |

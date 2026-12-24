@@ -21,9 +21,105 @@ public sealed record Expr(string Type, IReadOnlyList<string> Symbols)
         return new Expr(t[0], t[1..]);
     }
 
+    /// <summary>An expression whose symbols are the shared copies already, so they aren't looked up again.</summary>
+    internal static Expr OfInterned(string type, string[] symbols) => new Expr(type, []) with { Symbols = symbols };
+
     public override string ToString() => Type + " " + string.Join(' ', Symbols);
     public bool Equals(Expr? o) => o is not null && Type == o.Type && Symbols.SequenceEqual(o.Symbols);
     public override int GetHashCode() => HashCode.Combine(Type, string.Join(' ', Symbols));
+}
+
+/// <summary>
+/// A term's text, or part of a longer text, as a key together with its typecode: looking up a part makes no new string.
+/// </summary>
+internal readonly record struct TextKey(string Type, string Text, int Start, int Length)
+{
+    public TextKey(string type, string text) : this(type, text, 0, text.Length) { }
+
+    public ReadOnlySpan<char> Span => Text.AsSpan(Start, Length);
+
+    public bool Equals(TextKey o) => Length == o.Length && Type == o.Type && Span.SequenceEqual(o.Span);
+
+    public override int GetHashCode()
+    {
+        // Four characters at a time: terms are thousands of characters long, and are looked up millions of times.
+        ReadOnlySpan<char> s = Span;
+        ReadOnlySpan<ulong> blocks = System.Runtime.InteropServices.MemoryMarshal.Cast<char, ulong>(s);
+        ulong h = (ulong)Length * 0x9E3779B97F4A7C15 ^ Type[0];
+        foreach (ulong b in blocks)
+        {
+            h = (System.Numerics.BitOperations.RotateLeft(h, 5) ^ b) * 0x9E3779B97F4A7C15;
+        }
+        foreach (char c in s[(blocks.Length * 4)..])
+        {
+            h = (System.Numerics.BitOperations.RotateLeft(h, 5) ^ c) * 0x9E3779B97F4A7C15;
+        }
+        return (int)(h >> 32);
+    }
+}
+
+/// <summary>Substitution in symbol lists: each variable of a pattern replaced by its symbols.</summary>
+internal static class Instances
+{
+    /// <summary>
+    /// The pattern's instance as one array, after <paramref name="type"/> when that isn't null. Each substituted array is
+    /// read from index <paramref name="from"/> on (a proof's stack keeps a typecode first).
+    /// </summary>
+    public static string[] Of(string? type, IReadOnlyList<string> pattern, Dictionary<string, string[]> sub, int from)
+    {
+        int n = type is null ? 0 : 1;
+        for (int i = 0; i < pattern.Count; i++)
+        {
+            n += sub.TryGetValue(pattern[i], out string[]? v) ? v.Length - from : 1;
+        }
+        var r = new string[n];
+        int k = 0;
+        if (type is not null)
+        {
+            r[k++] = type;
+        }
+        for (int i = 0; i < pattern.Count; i++)
+        {
+            if (sub.TryGetValue(pattern[i], out string[]? v))
+            {
+                Array.Copy(v, from, r, k, v.Length - from);
+                k += v.Length - from;
+            }
+            else
+            {
+                r[k++] = pattern[i];
+            }
+        }
+        return r;
+    }
+
+    /// <summary>Whether the pattern's instance is these symbols (from index <paramref name="from"/> on), without making it.</summary>
+    public static bool Is(IReadOnlyList<string> pattern, Dictionary<string, string[]> sub, IReadOnlyList<string> symbols, int from)
+    {
+        int k = from;
+        for (int i = 0; i < pattern.Count; i++)
+        {
+            if (sub.TryGetValue(pattern[i], out string[]? v))
+            {
+                if (symbols.Count - k < v.Length - from)
+                {
+                    return false;
+                }
+                for (int j = from; j < v.Length; j++)
+                {
+                    if (v[j] != symbols[k++])
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (k >= symbols.Count || pattern[i] != symbols[k++])
+            {
+                return false;
+            }
+        }
+        return k == symbols.Count;
+    }
 }
 
 /// <summary>One shared copy of each symbol: a small vocabulary (set.mm's constants and variables, the translator's labels).</summary>
@@ -350,7 +446,8 @@ public sealed class Prover
         _parsed.Clear();
         _rendered.Clear();
         _syntaxShared.Clear();
-        _parsedChars = 0;
+        _symbols.Clear();
+        _parsedChars = _symbolsKept = 0;
     }
 
     /// <summary>
@@ -361,7 +458,28 @@ public sealed class Prover
     public bool Sharing { get; set; }
 
     private const int ShareAbove = 48, ShareSyntaxAbove = 12;
-    private readonly Dictionary<string, List<string>> _syntaxShared = new();
+    private readonly Dictionary<TextKey, List<string>> _syntaxShared = new();
+
+    // A substituted text's symbols, the shared copy of each: the same few long texts are substituted again and again.
+    private readonly Dictionary<TextKey, string[]> _symbols = new();
+    private long _symbolsKept;
+
+    private string[] SymbolsOf(string text)
+    {
+        var key = new TextKey(" ", text);
+        if (!_symbols.TryGetValue(key, out string[]? r))
+        {
+            r = Tokens.InternAll(text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (_symbolsKept > 20_000_000)
+            {
+                _symbols.Clear();
+                _symbolsKept = 0;
+            }
+            _symbols[key] = r;
+            _symbolsKept += r.Length;
+        }
+        return r;
+    }
 
     /// <summary>
     /// When set, parsing or applying after this time throws <see cref="TimeoutException"/>: a time budget per proof, so
@@ -401,7 +519,8 @@ public sealed class Prover
         CheckDeadline();
         // Successful parses are cached: proofs re-parse the same long terms many times. (A parse stays valid when the
         // database grows; a failure might not, so failures aren't cached.)
-        string key = type + " " + string.Join(' ', syms);
+        string text = string.Join(' ', syms);
+        var key = new TextKey(type, text);
         if (_parsed.TryGetValue(key, out SyntaxTree? hit))
         {
             return hit;
@@ -411,9 +530,12 @@ public sealed class Prover
         var memo = new Dictionary<(string, int), List<(int End, SyntaxTree Tree)>>();
         // Where each "(" closes: a class term starting with "(" ends at its ")", so a known parse of that span is the parse.
         var close = new int[syms.Count];
+        var start = new int[syms.Count];
         var open = new Stack<int>();
-        for (int i = 0; i < syms.Count; i++)
+        for (int i = 0, at = 0; i < syms.Count; i++)
         {
+            start[i] = at;
+            at += syms[i].Length + 1;
             close[i] = -1;
             if (syms[i] == "(")
             {
@@ -425,6 +547,8 @@ public sealed class Prover
             }
         }
         _close = close;
+        _start = start;
+        _text = text;
         foreach ((int end, SyntaxTree tree) in ParseAt(type, syms, 0, memo))
         {
             if (end == syms.Count)
@@ -436,11 +560,11 @@ public sealed class Prover
         return null;
     }
 
-    private readonly Dictionary<string, SyntaxTree> _parsed = new();
+    private readonly Dictionary<TextKey, SyntaxTree> _parsed = new();
     private long _parsedChars;
 
     /// <summary>Cache a parse; the cache is emptied when its keys pass about 100 million characters.</summary>
-    private void Remember(string key, SyntaxTree tree)
+    private void Remember(TextKey key, SyntaxTree tree)
     {
         if (_parsed.TryAdd(key, tree))
         {
@@ -453,7 +577,10 @@ public sealed class Prover
             }
         }
     }
-    private int[] _close = [];
+
+    // The expression being parsed: where each "(" closes, its text, and where in the text each symbol starts.
+    private int[] _close = [], _start = [];
+    private string _text = "";
 
     private List<(int, SyntaxTree)> ParseAt(string type, IReadOnlyList<string> syms, int pos, Dictionary<(string, int), List<(int, SyntaxTree)>> memo)
     {
@@ -471,8 +598,9 @@ public sealed class Prover
         // formula could run past the span), and only if the span isn't a class too.
         if ((type == "class" || (type == "wff" && WffSpansClose())) && pos < syms.Count && syms[pos] == "(" && _close[pos] > pos)
         {
-            string text = string.Join(' ', syms.Skip(pos).Take(_close[pos] - pos + 1));
-            if (_parsed.TryGetValue(type + " " + text, out SyntaxTree? span) && (type == "class" || !_parsed.ContainsKey("class " + text)))
+            int length = _start[_close[pos]] + 1 - _start[pos];
+            if (_parsed.TryGetValue(new TextKey(type, _text, _start[pos], length), out SyntaxTree? span)
+                && (type == "class" || !_parsed.ContainsKey(new TextKey("class", _text, _start[pos], length))))
             {
                 results.Add((_close[pos] + 1, span));
                 return results;
@@ -489,9 +617,14 @@ public sealed class Prover
         }
         // Only the rules that can start here: those starting with this symbol, and those starting with a variable.
         RuleIndex ix = IndexOf(type, all);
-        List<(int, Statement)> byConst = pos < syms.Count && ix.ByFirst.TryGetValue(syms[pos], out var bc) ? bc : [];
-        foreach (Statement rule in MergeInOrder(byConst, ix.VarFirst))
+        List<SyntaxRule> byConst = pos < syms.Count && ix.ByFirst.TryGetValue(syms[pos], out var bc) ? bc : [];
+        foreach (SyntaxRule r in MergeInOrder(byConst, ix.VarFirst))
         {
+            if (!CanStart(r, syms, pos, memo))
+            {
+                continue;
+            }
+            Statement rule = r.Rule;
             IReadOnlyList<string> pat = rule.Expr.Symbols;
             foreach ((int end, Dictionary<string, SyntaxTree> binds) in Match(pat, 0, syms, pos, new Dictionary<string, SyntaxTree>(), memo))
             {
@@ -525,7 +658,59 @@ public sealed class Prover
         return _wffSpansClose.Value;
     }
 
-    private sealed record RuleIndex(int Count, Dictionary<string, List<(int, Statement)>> ByFirst, List<(int, Statement)> VarFirst);
+    /// <summary>
+    /// A syntax rule, its place in database order, and how it starts: <paramref name="Lead"/> constants, then a variable of
+    /// typecode <paramref name="VarType"/> (null when it has none), then <paramref name="Next"/> if a constant follows it.
+    /// </summary>
+    private sealed record SyntaxRule(int I, Statement Rule, int Lead, string? VarType, string? Next);
+
+    private sealed record RuleIndex(int Count, Dictionary<string, List<SyntaxRule>> ByFirst, List<SyntaxRule> VarFirst);
+
+    private SyntaxRule RuleOf(int i, Statement rule)
+    {
+        IReadOnlyList<string> pat = rule.Expr.Symbols;
+        int lead = 0;
+        while (lead < pat.Count && _db.IsConstant(pat[lead]))
+        {
+            lead++;
+        }
+        return lead == pat.Count
+            ? new SyntaxRule(i, rule, lead, null, null)
+            : new SyntaxRule(i, rule, lead, _db.FloatOf(pat[lead])!.Expr.Type, lead + 1 < pat.Count && _db.IsConstant(pat[lead + 1]) ? pat[lead + 1] : null);
+    }
+
+    /// <summary>
+    /// Whether the rule's constants up to its first variable are here, and the constant after that variable follows some parse
+    /// of it: false only where Match
+    /// finds nothing. set.mm has hundreds of rules ( A x. B ), and this tells them apart at the operator.
+    /// </summary>
+    private bool CanStart(SyntaxRule r, IReadOnlyList<string> syms, int pos, Dictionary<(string, int), List<(int, SyntaxTree)>> memo)
+    {
+        IReadOnlyList<string> pat = r.Rule.Expr.Symbols;
+        if (pos + r.Lead > syms.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < r.Lead; i++)
+        {
+            if (syms[pos + i] != pat[i])
+            {
+                return false;
+            }
+        }
+        if (r.VarType is null || r.Next is null)
+        {
+            return true;
+        }
+        foreach ((int end, _) in ParseAt(r.VarType, syms, pos + r.Lead, memo))
+        {
+            if (end < syms.Count && syms[end] == r.Next)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private readonly Dictionary<string, RuleIndex> _ruleIndex = new();
 
@@ -536,8 +721,8 @@ public sealed class Prover
         {
             return ix;
         }
-        var byFirst = new Dictionary<string, List<(int, Statement)>>();
-        var varFirst = new List<(int, Statement)>();
+        var byFirst = new Dictionary<string, List<SyntaxRule>>();
+        var varFirst = new List<SyntaxRule>();
         for (int i = 0; i < rules.Count; i++)
         {
             IReadOnlyList<string> pat = rules[i].Expr.Symbols;
@@ -547,23 +732,23 @@ public sealed class Prover
                 {
                     byFirst[pat[0]] = l = [];
                 }
-                l.Add((i, rules[i]));
+                l.Add(RuleOf(i, rules[i]));
             }
             else
             {
-                varFirst.Add((i, rules[i]));
+                varFirst.Add(RuleOf(i, rules[i]));
             }
         }
         return _ruleIndex[type] = new RuleIndex(rules.Count, byFirst, varFirst);
     }
 
     /// <summary>Two lists of rules, each in database order, merged in database order.</summary>
-    private static IEnumerable<Statement> MergeInOrder(List<(int I, Statement S)> a, List<(int I, Statement S)> b)
+    private static IEnumerable<SyntaxRule> MergeInOrder(List<SyntaxRule> a, List<SyntaxRule> b)
     {
         int i = 0, j = 0;
         while (i < a.Count || j < b.Count)
         {
-            yield return j >= b.Count || (i < a.Count && a[i].I < b[j].I) ? a[i++].S : b[j++].S;
+            yield return j >= b.Count || (i < a.Count && a[i].I < b[j].I) ? a[i++] : b[j++];
         }
     }
 
@@ -618,7 +803,7 @@ public sealed class Prover
             _rendered.Clear();
         }
         _rendered[n] = text;
-        Remember(n.Rule.Expr.Type + " " + text, n);
+        Remember(new TextKey(n.Rule.Expr.Type, text), n);
         return text;
     }
 
@@ -736,8 +921,7 @@ public sealed class Prover
         using var prof = Prof.Time("Apply");
         CheckDeadline();
         Statement a = _db[label];
-        var sub = subst.ToDictionary(kv => kv.Key, kv => kv.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        Expr Inst(Expr e) => new(e.Type, e.Symbols.SelectMany(s => sub.TryGetValue(s, out string[]? v) ? v : [s]).ToList());
+        var sub = subst.ToDictionary(kv => kv.Key, kv => SymbolsOf(kv.Value));
         var proof = new List<string>();
         int ei = 0;
         foreach (Statement h in a.Hyps)
@@ -748,21 +932,21 @@ public sealed class Prover
                 {
                     throw new InvalidOperationException($"{label}: no substitution for {h.Var}");
                 }
-                proof.AddRange(Sharing ? SharedSyntax(h.Expr.Type, v) : SyntaxProof(new Expr(h.Expr.Type, v)));
+                proof.AddRange(Sharing ? SharedSyntax(h.Expr.Type, subst[h.Var!], v) : SyntaxProof(new Expr(h.Expr.Type, v)));
             }
             else
             {
                 (List<string> p, Expr proves) = essentials[ei++];
-                Expr want = Inst(h.Expr);
-                if (!want.Equals(proves))
+                if (h.Expr.Type != proves.Type || !Instances.Is(h.Expr.Symbols, sub, proves.Symbols, 0))
                 {
+                    Expr want = Expr.OfInterned(h.Expr.Type, Instances.Of(null, h.Expr.Symbols, sub, 0));
                     throw new InvalidOperationException($"{label}: hypothesis {h.Label} needs {want}, given {proves}");
                 }
                 proof.AddRange(p);
             }
         }
         proof.Add(label);
-        Expr result = Inst(a.Expr);
+        Expr result = Expr.OfInterned(a.Expr.Type, Instances.Of(null, a.Expr.Symbols, sub, 0));
         if (Sharing && proof.Count > ShareAbove)
         {
             proof = [_db.Shared.Add(proof, result)];
@@ -771,12 +955,12 @@ public sealed class Prover
     }
 
     /// <summary>The syntax proof of an expression, as one shared step when it is long, made once per expression.</summary>
-    private List<string> SharedSyntax(string type, string[] syms)
+    private List<string> SharedSyntax(string type, string text, string[] syms)
     {
-        string key = type + " " + string.Join(' ', syms);
+        var key = new TextKey(type, text);
         if (!_syntaxShared.TryGetValue(key, out List<string>? p))
         {
-            var e = new Expr(type, syms);
+            var e = Expr.OfInterned(type, syms);
             p = SyntaxProof(e);
             if (p.Count > ShareSyntaxAbove)
             {

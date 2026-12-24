@@ -88,9 +88,20 @@ The same sample, exports and library, on `main` after #79 (both fixes in). All 2
 
 Errors fell from 248 / 60 / 85 (cone / slice / gate) to 1 / 2 / 2; the `syl` and StrLit reasons are gone. The theorems they freed mostly prove; the rest now meet time and memory (crashes 144 / 55 / 73, over the budget 206 / 39 / 74). After those, the first reasons are `Acc.{1}`'s recursor (119 / 24 / 55, #48), `List.Perm`'s premise unfolding to `if` (0 / 20 / 60), and "a membership the translator can't show" (5 / 25 / 31).
 
-## The headline: mathlib's proof as `infpn` (in progress)
+## The headline: mathlib's proof as `infpn` (verified with universes; plain ZFC in progress)
 
-**Where it stands.** Tower: every refusal met so far is fixed; the run is now limited by memory (one process holds the cone), and is being split so that the headline only cites a library of its whole cone. Plain ZFC: blocked at `WellFounded.Nat.fix.go`, a union over a family of types (`y ` p`, a motive's values) in a weak universe. That is milestone 4's reflection case proper (docs/milestone4.md, "Where reflection is needed"): not a bound like the ones above, but a schema. The cone reaches it through `Nat.minFac`, so mathlib's headline in plain ZFC waits on reflection, or on a proof that avoids well-founded recursion (as `examples/Primes.lean`'s does).
+**Verified, with universes (22 December 2026).** `lean-infpn`, from mathlib's own proof, is `( U e. lean.-tower -> … )` with `set.mm`'s `infpn` after the arrow, token for token. The hypothesis is the model's tower of Grothendieck universes: this is not yet a theorem of plain ZFC. Run 51199245771 wrote the proof in 62 minutes, on top of a library of its cone's lemmas (run 51113898633). Run 51212953722 checked it: `scripts/standalone` puts the output and the 4,636 library lemmas it needs in one file of 1.9 GB, 4,906 theorems.
+
+| Checker | Verdict | Time |
+|---|---|---|
+| metamath-exe, in six shares (`scripts/metamath-shard`) | every proof accepted | 6 to 18 min a share |
+| mmverify.py | every proof from the model's first theorem on accepted | 77 min |
+| mmj2 `definitionCheck` | every definition accepted; its proof check skips the proofs too long for it | 11 min |
+| a broken proof step, a changed statement | refused by metamath-exe and mmverify.py, in `lean-infpn` | |
+
+metamath-exe needs more than a runner's memory for one proof of 67 MB and one of 70 MB: with 16 GB of swap share 1 failed on the first, and passed with 56 GB (run 51214573393). `headline-check.yml` repeats all of it.
+
+**Where plain ZFC stands.** It was blocked at `WellFounded.Nat.fix.go`, a union over a family of types (`y ` p`, a motive's values) in a weak universe. That is milestone 4's reflection case proper (docs/milestone4.md, "Where reflection is needed"): not a bound like the ones above, but a schema. The cone reaches it through `Nat.minFac`, so mathlib's headline in plain ZFC waits on reflection, or on a proof that avoids well-founded recursion (as `examples/Primes.lean`'s does).
 
 `examples/MathlibPrimes.lean` restates mathlib's `Nat.exists_infinite_primes` at `n + 1` with `examples/Primes.lean`'s `Headline.Prime`, through mathlib's own `Nat.Prime.two_le` and `Nat.Prime.eq_one_or_self_of_dvd` (mathlib's `Nat.Prime p` is `Irreducible p` in the monoid `ℕ`; these two lemmas are its way back to the elementary statement). The mathematics is mathlib's: the file only repackages. Because the statement is `Headline.infinitude_of_primes`'s, the bridges of docs/bridges.md (`lean-nat-infprimes-stmt`, `lean-infpn-iff`) and `scripts/headline-demo` apply unchanged; `HEADLINE_DONOR=Nat.factorial_pos` gives sabotage (c) its donor proof. The `headline` job of `mathlib-survey.yml` runs the demo in the tower and with `--lowered`, on one 16 GB runner each.
 

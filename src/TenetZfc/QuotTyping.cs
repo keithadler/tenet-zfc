@@ -116,7 +116,7 @@ public sealed partial class Model
             throw new Refused($"Quot.sound's statement isn't an equation: {goalTy}");
         }
         var texts = ea.Select(e => TrIn(d, e)).ToList();
-        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], InferIn(d, ea[i]), dom));
+        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], i == 0 ? InferIn(d, ea[0]) : ea[0], dom));
         string ite = Rhs(eqEq);
         SyntaxTree n = pr.Parse("class", ite.Split(' '))!;
         if (n.Rule.Label != "cif")
@@ -147,7 +147,7 @@ public sealed partial class Model
             throw new Refused($"funext's statement isn't an equation: {goalTy}");
         }
         var texts = ea.Select(e => TrIn(d, e)).ToList();
-        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], InferIn(d, ea[i]), dom));
+        (Proof eqEq, _, _) = Unfold(d.Ph, Token(eqc.Name)!, texts, (i, dom) => Check(d, ea[i], i == 0 ? InferIn(d, ea[0]) : ea[0], dom));
         string ite = Rhs(eqEq);
         SyntaxTree n = pr.Parse("class", ite.Split(' '))!;
         if (n.Rule.Label != "cif")
@@ -156,8 +156,11 @@ public sealed partial class Model
         }
         string phi = pr.Render(n.Children[0]);
         string f = texts[1], g = texts[2];
-        Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g);
-        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg) : throw new Refused($"{eqc.Name}'s condition is {phi}");
+        Proof fg = f == g ? _d.Refl(d.Ph, f) : FunctionsEqual(d, texts[0], f, g, h => Check(d, h == f ? ea[1] : ea[2], ea[0], texts[0]));
+        Proof phiP = phi == $"{f} = {g}" ? fg : phi == $"{g} = {f}" ? _d.Symm(fg)
+            : pr.Parse("wff", phi.Split(' ')) is { Rule.Label: "wceq" } w
+                ? EqualityOf(d.Ph, $"{f} = {g}", fg, pr.Render(w.Children[0]), pr.Render(w.Children[1]), eqc.Name)
+                : throw new Refused($"{eqc.Name}'s condition is {phi}");
         EnsureTowerLemmas();
         Proof inIf = _d.Syl(phiP, Bi2(ApplyId("lean-prop", S(("ph", phi)))));
         Proof r = pr.Apply("eleqtrrd", S(("ph", d.Ph), ("A", "(/)"), ("B", ite), ("C", Lhs(eqEq))), inIf, eqEq);
@@ -169,7 +172,7 @@ public sealed partial class Model
     /// context that their values are equal at every z in A: a Π-proposition (/) e. if ( A. z e. A … , 1o , (/) ) whose
     /// body, at z, is an equation between ( f ` z ) and ( g ` z ).
     /// </summary>
-    private Proof FunctionsEqual(PCtx d, string ty, string f, string g)
+    private Proof FunctionsEqual(PCtx d, string ty, string f, string g, Func<string, Proof> isIn)
     {
         SyntaxTree tn = pr.Parse("class", ty.Split(' '))!;
         bool dep = tn.Rule.Label == "cixp";
@@ -178,9 +181,10 @@ public sealed partial class Model
             throw new Refused($"funext at a type that isn't a function type in the model: {ty}");
         }
         string dom = pr.Render(tn.Children[1]);
+        var members = new Dictionary<string, Proof>();
         Proof Fn(string h)
         {
-            Proof mem = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? throw new Refused($"no hypothesis that {h} is in {ty}");
+            Proof mem = members[h] = TryHyp(d, $"{h} e. {ty}") ?? HypAlpha(d, h, ty) ?? isIn(h);
             return _d.Syl(mem, dep
                 ? pr.Apply("ixpfn", S(("F", h), ("x", pr.Render(tn.Children[0])), ("A", dom), ("B", pr.Render(tn.Children[2]))))
                 : pr.Apply("elmapfn", S(("A", h), ("B", pr.Render(tn.Children[0])), ("C", dom))));
@@ -217,7 +221,12 @@ public sealed partial class Model
             {
                 continue;
             }
-            if (!(eargs[1] == fz && eargs[2] == gz || eargs[1] == gz && eargs[2] == fz))
+            // The two values, up to one β-step and renamed bound variables: f and g may be function terms (funext in the
+            // lowered tower, Families.cs), whose values at z the hypothesis states reduced.
+            (Proof L, Proof R, bool Turned)? sides =
+                ValueIs(e, fz, eargs[1]) is Proof l1 && ValueIs(e, gz, eargs[2]) is Proof r1 ? (l1, r1, false)
+                : ValueIs(e, gz, eargs[1]) is Proof l2 && ValueIs(e, fz, eargs[2]) is Proof r2 ? (l2, r2, true) : ((Proof, Proof, bool)?)null;
+            if (sides is null)
             {
                 if (!(eargs[1] == f0 && eargs[2] == g0 || eargs[1] == g0 && eargs[2] == f0) || TryHyp(e, $"{dom} e. 2o") is null)
                 {
@@ -253,8 +262,28 @@ public sealed partial class Model
                 Proof isF = _d.Syl(hIn, pr.Apply("elmapi", S(("A", h), ("B", fam), ("C", dom))));
                 return pr.Apply("ffvelcdmd", S(("ph", e.Ph), ("F", h), ("A", dom), ("B", fam), ("C", "(/)")), isF, zeroIn);
             }
+            // A function term's value at z is in its type because the function is in the function type, which its Lean term
+            // shows. The value's text alone may not: Nat.gcd's recursive call takes a proof that its argument is smaller,
+            // and every proof's text is (/).
+            Proof AtZ(string whole, string dm)
+            {
+                try
+                {
+                    string h = whole == fz ? f : g;
+                    (Proof inT, string at1) = ApplyText(e.Ph, Weaken(members[h], $"{z} e. {dom}"), h, ty, z,
+                        TryHyp(e, $"{z} e. {dom}") ?? throw new Refused($"no {z} e. {dom}"));
+                    return Retype(e, whole, inT, at1, dm);
+                }
+                catch (Refused ex)
+                {
+                    Debug($"FunctionsEqual: {whole} in {dm} by its function: {ex.Message}");
+                    return TextMem(e, whole, dm);
+                }
+            }
             (Proof eqAt, _, _) = Unfold(e.Ph, Token(eqn)!, eargs, (i, dm) =>
                 TryHyp(e, $"{eargs[i]} e. {dm}") ?? HypAlpha(e, eargs[i], dm)
+                ?? (sides is { } sd && i > 0 && Lhs(i == 1 ? sd.L : sd.R) is string whole && whole != eargs[i]
+                    ? pr.Apply("eqeltrrd", S(("ph", e.Ph), ("A", whole), ("B", eargs[i]), ("C", dm)), i == 1 ? sd.L : sd.R, AtZ(whole, dm)) : (Proof?)null)
                 ?? (atZero && eargs[i] == f0 ? AtZeroIn(f, dm) : atZero && eargs[i] == g0 ? AtZeroIn(g, dm) : TextMem(e, eargs[i], dm)));
             SyntaxTree it = pr.Parse("class", Rhs(eqAt).Split(' '))!;
             if (it.Rule.Label != "cif")
@@ -267,19 +296,70 @@ public sealed partial class Model
             Proof values;
             if (atZero)
             {
-                Proof at0 = cond == $"{f0} = {g0}" ? holds : cond == $"{g0} = {f0}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                Proof at0 = EqualityOf(e.Ph, cond, holds, f0, g0, eqn);
                 Proof fAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", f)), zIs0!.Value);
                 Proof gAt = pr.Apply("fveq2d", S(("ph", e.Ph), ("A", z), ("B", "(/)"), ("F", g)), zIs0!.Value);
                 values = _d.Trans(_d.Trans(fAt, at0), _d.Symm(gAt));
             }
             else
             {
-                values = cond == $"{fz} = {gz}" ? holds : cond == $"{gz} = {fz}" ? _d.Symm(holds) : throw new Refused($"{eqn}'s condition is {cond}");
+                (Proof l, Proof r, bool turned) = sides!.Value;
+                values = _d.Trans(_d.Trans(l, EqualityOf(e.Ph, cond, holds, eargs[1], eargs[2], eqn)), _d.Symm(r));
+                values = turned ? _d.Symm(values) : values;
             }
             return pr.Apply("eqfnfvd", S(("ph", d.Ph), ("F", f), ("G", g), ("A", dom), ("x", z)), fFn, gFn, values);
         }
         Debug($"FunctionsEqual: none of {Facts(e).Count()} facts; context {d.Ph}");
         throw new Refused($"no hypothesis that {f} and {g} have the same values on {dom}");
+    }
+
+    /// <summary>( e.Ph -> value = text ), when text is value or what it reduces to at its head, up to bound variables' names.</summary>
+    private Proof? ValueIs(PCtx e, string value, string text)
+    {
+        if (value == text)
+        {
+            return _d.Refl(e.Ph, value);
+        }
+        try
+        {
+            return BetaHead(e, value) is (Proof beta, string to) ? _d.Trans(beta, AlphaIn(e.Ph, to, text)) : AlphaIn(e.Ph, value, text);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// ( ph -> a = b ) from ( ph -> cond ), for cond the equation a = b or b = a, whose bound variables unfolding Eq may
+    /// have renamed (two functions given as terms, at a value that is itself a function).
+    /// </summary>
+    private Proof EqualityOf(string ph, string cond, Proof holds, string a, string b, Name eqn)
+    {
+        if (cond == $"{a} = {b}")
+        {
+            return holds;
+        }
+        if (cond == $"{b} = {a}")
+        {
+            return _d.Symm(holds);
+        }
+        SyntaxTree w = pr.Parse("wff", cond.Split(' '))!;
+        if (w.Rule.Label == "wceq")
+        {
+            string l = pr.Render(w.Children[0]), r = pr.Render(w.Children[1]);
+            foreach ((string from, string to, bool turned) in new[] { (l, r, false), (r, l, true) })
+            {
+                try
+                {
+                    return _d.Trans(_d.Trans(AlphaIn(ph, a, from), turned ? _d.Symm(holds) : holds), AlphaIn(ph, to, b));
+                }
+                catch (Refused)
+                {
+                }
+            }
+        }
+        throw new Refused($"{eqn}'s condition is {cond}");
     }
 
     /// <summary>( d.Ph -> Quot.mk r a = Quot.mk r b ), by lean-sound-k at a, b and the hypothesis r a b.</summary>

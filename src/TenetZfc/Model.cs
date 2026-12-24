@@ -2232,6 +2232,19 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
     /// <summary>The conjuncts of a left-nested conjunction ( ( h0 /\ h1 ) /\ h2 ), rightmost first.</summary>
     private IEnumerable<string> Conjuncts(string ph)
     {
+        if (!_conjuncts.TryGetValue(ph, out List<string>? cs))
+        {
+            if (_conjuncts.Count >= ContextsKept)
+            {
+                _conjuncts.Clear();
+            }
+            _conjuncts[ph] = cs = SplitConjuncts(ph).ToList();
+        }
+        return cs;
+    }
+
+    private IEnumerable<string> SplitConjuncts(string ph)
+    {
         string cur = ph;
         while (pr.Parse("wff", cur.Split(' ')) is SyntaxTree { Rule.Label: "wa" } n)
         {
@@ -2241,8 +2254,31 @@ public sealed partial class Model(Terms t, Environment env, Prover pr, bool dryR
         yield return cur;
     }
 
-    /// <summary>( ph -> h ) for a conjunct h of the left-nested conjunction ph, by simpl and simpr.</summary>
+    // The contexts' conjuncts and their projections. Every term typed looks through all of its context's facts, and a
+    // context inside a recursion's equation is thousands of tokens: making them each time was most of the run.
+    private readonly Dictionary<string, List<string>> _conjuncts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, Proof?>> _projections = new(StringComparer.Ordinal);
+    private const int ContextsKept = 256;
+
+    /// <summary>( ph -> h ) for a conjunct h of the left-nested conjunction ph, by simpl and simpr; made once per context.</summary>
     private Proof? Hyp(string ph, string h)
+    {
+        if (!_projections.TryGetValue(ph, out Dictionary<string, Proof?>? of))
+        {
+            if (_projections.Count >= ContextsKept)
+            {
+                _projections.Clear();
+            }
+            _projections[ph] = of = new(StringComparer.Ordinal);
+        }
+        if (!of.TryGetValue(h, out Proof? known))
+        {
+            of[h] = known = Project(ph, h);
+        }
+        return known;
+    }
+
+    private Proof? Project(string ph, string h)
     {
         if (ph == h)
         {
