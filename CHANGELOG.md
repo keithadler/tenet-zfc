@@ -4,6 +4,10 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **`nat-bridge` cites the bridge lemmas a library has** (`NatBridge.cs`): a library built from theorems that evaluate
+  literals contains the Nat bridge, and `nat-bridge` run on it wrote those lemmas again. A label can be used only once, so
+  every checker refused the output. Mathlib's headline was such an output, with 94 lemmas written twice. A library lemma
+  that states something else is refused. CI runs `nat-bridge` on a library with the bridge, which fails on `main`.
 - **Faster on long terms:** parsing a term, applying a step and replaying it for its `$d` conditions no longer remake the
   text of every part. With the entry below, a recursion with a termination proof in plain ZFC takes about 1:55 where it
   took 3:30, with the same output byte for byte.
