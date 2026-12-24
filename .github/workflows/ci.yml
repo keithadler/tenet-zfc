@@ -1148,6 +1148,26 @@ jobs:
             scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/$f.mm" $labels
             rm -f "$mm/$f.mm"
           done
+      # Recursive types whose stages need a weak universe around infinite fields' types (Int, Nat, a structure over Nat)
+      # or around two parameters (docs/milestone4.md, "Fields of infinite types"). poly, mon, tagged and both were refused
+      # on main.
+      - name: Prove theorems about recursive types with infinite fields or two parameters in plain ZFC, and verify
+        run: |
+          mm="$RUNNER_TEMP/mm/setmm"
+          dotnet src/TenetZfc.Cli/bin/Release/net10.0/tenet-zfc.dll theorem tests/fixtures/stagefields.ndjson "$mm/set.mm" "$mm/stagefieldszfc.mm" \
+            StageFields.poly StageFields.mon StageFields.tagged StageFields.both StageFields.mon_degree StageFields.poly_size StageFields.tagged_size StageFields.both_size --lowered \
+            | cut -c1-300 | tee "$RUNNER_TEMP/stagefieldszfc.log"
+          if grep -E 'refused|failed|Unhandled' "$RUNNER_TEMP/stagefieldszfc.log"; then exit 1; fi
+          labels=$(grep -oE '^ *lean-zfc-[^ ]+ \$p' "$mm/stagefieldszfc.mm" | awk '{print $1}')
+          [ "$(echo "$labels" | wc -l)" -eq 8 ] || { echo "expected 8 plain theorems:"; echo "$labels"; exit 1; }
+          out=$(cd "$mm" && "$RUNNER_TEMP/mm/metamath" "read stagefieldszfc.mm" "verify proof *" "exit")
+          echo "$out" | tail -2
+          if echo "$out" | grep -q '?Error'; then exit 1; fi
+          (cd "$mm" && python3 -I "$RUNNER_TEMP/mm/mmverify/mmverify.py" stagefieldszfc.mm)
+          scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$mm/stagefieldszfc.mm" --long-proofs-ok
+          # shellcheck disable=SC2086
+          scripts/check-axioms "$RUNNER_TEMP/mm/metamath" "$mm/stagefieldszfc.mm" $labels
+          rm -f "$mm/stagefieldszfc.mm"
       - name: Check the translated definitions with mmj2's definitionCheck (milestone 3, step 2)
         run: |
           for g in model ind props rec tree natle setvars strings axioms axioms1 mutual natbridge1 natbridge natmul natorder bridges intbridge natzfc listbridge thm quotthm iota lib1 lib2 funext diveq witness simpconfig choice choicenat choicezfc quotzfc choicenatzfc gaps autoparam autoparamzfc propfam funprop funpropzfc; do scripts/check-definitions java "$RUNNER_TEMP/mm/mmj2" "$RUNNER_TEMP/mm/setmm/$g.mm"; done
