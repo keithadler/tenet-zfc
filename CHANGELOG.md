@@ -4,6 +4,9 @@ All notable changes to tenet-zfc. The format follows [Keep a Changelog](https://
 
 ## Unreleased
 
+- **Inferred types are kept** (`Typing.cs`): the translation asks of every subterm, at every step of a conversion, whether
+  it is a proof, and typed the whole subterm each time. A recursion on two arguments with a termination proof, in plain
+  ZFC, takes 23% less time with the same output byte for byte.
 - **Mathlib's infinitude of primes, verified with universes** ([docs/mathlib.md](docs/mathlib.md)): mathlib's own proof of
   `Nat.exists_infinite_primes`, translated, is `set.mm`'s `infpn` under the universe hypothesis, and passes metamath-exe,
   mmverify.py and mmj2 as one file of 1.9 GB. `scripts/standalone` makes one file of an output and the library lemmas it
