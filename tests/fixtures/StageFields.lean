@@ -45,6 +45,9 @@ def Both.size {α β : Type} : Both α β → Nat
   | .cons _ _ t => t.size + 1
 
 theorem poly (p : Poly) : p = p := rfl
+theorem mon (m : Mon) : m = m := rfl
+theorem tagged (α : Type) (t : Tagged α) : t = t := rfl
+theorem both (α β : Type) (t : Both α β) : t = t := rfl
 theorem mon_degree (p : Power) (m : Mon) : (Mon.mult p m).degree = p.k + m.degree := rfl
 theorem poly_size (c : Int) (m : Mon) (p : Poly) : (Poly.add c m p).size = p.size + 1 := rfl
 theorem tagged_size (α : Type) (a : α) (t : Tagged α) : (Tagged.node a t).size = t.size + 1 := rfl
