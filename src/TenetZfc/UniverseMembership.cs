@@ -35,15 +35,15 @@ public sealed partial class Model
     }
 
     /// <summary>
-    /// In the lowered tower (docs/milestone4.md), the weak universe a parameter-free recursive type's stages are built
-    /// in: ( R1 ` ( ( rank ` (/) ) +o _om ) ), a member of every level (lean-wu-r).
+    /// In the lowered tower (docs/milestone4.md), the weak universe the stages of a recursive type without parameters or
+    /// infinite fields are built in: ( R1 ` ( ( rank ` (/) ) +o _om ) ), a member of every level (lean-wu-r).
     /// </summary>
     private const string SmallWuni = "( R1 ` ( ( rank ` (/) ) +o _om ) )";
 
     /// <summary>
     /// The weak universe wunex3 builds around a set X, ( R1 ` ( ( rank ` X ) +o _om ) ): it contains X's members. A
-    /// recursive type with a parameter p has its stages built in the one around { p } (<see cref="BoundedIun"/>);
-    /// <see cref="SmallWuni"/> is the one around (/), for a type without parameters.
+    /// recursive type has its stages built in the one around its parameters and its infinite fields' types
+    /// (<see cref="StageCore"/>); <see cref="SmallWuni"/> is the one around (/), for a type with neither.
     /// </summary>
     private static string Around(string x) => $"( R1 ` ( ( rank ` {x} ) +o _om ) )";
 
@@ -641,7 +641,7 @@ public sealed partial class Model
 
     /// <summary>
     /// ( d.Ph -> X e. G ), G the weak universe around a set (<see cref="Around"/>): the closure steps alone (no levels,
-    /// constants or omega inside it), the parameter p when G is the one around { p }, and members of members.
+    /// constants or omega inside it), the members of that set (<see cref="StageCore"/>), and members of members.
     /// </summary>
     private Proof SmallMem(PCtx d, string x, string g)
     {
@@ -649,12 +649,11 @@ public sealed partial class Model
         {
             return direct;
         }
-        if (AroundOf(g) == $"{{ {x} }}")
+        if (AroundOf(g) is string core && CoreMem(d.Ph, x, core) is Proof inCore)
         {
-            // p e. { p } C_ G (snidg, wunex3).
-            Proof sub = pr.Apply("simprd", S(("ph", d.Ph), ("ps", $"{g} e. WUni"), ("ch", $"{{ {x} }} C_ {g}")), AroundBoth(d.Ph, $"{{ {x} }}"));
-            Proof inSn = _d.Syl(Exists(d.Ph, x), pr.Apply("snidg", S(("A", x), ("V", "_V"))));
-            return pr.Apply("sseldd", S(("ph", d.Ph), ("A", $"{{ {x} }}"), ("B", g), ("C", x)), sub, inSn);
+            // x e. core C_ G (wunex3).
+            Proof sub = pr.Apply("simprd", S(("ph", d.Ph), ("ps", $"{g} e. WUni"), ("ch", $"{core} C_ {g}")), AroundBoth(d.Ph, core));
+            return pr.Apply("sseldd", S(("ph", d.Ph), ("A", core), ("B", g), ("C", x)), sub, inCore);
         }
         SyntaxTree n = pr.Parse("class", x.Split(' ')) ?? throw new Refused($"does not parse: {x}");
         if (n.Rule.Label == "cfv" && pr.Parse("class", pr.Render(n.Children[1]).Split(' ')) is { Rule.Label: "crdg" } rdg)
@@ -688,21 +687,80 @@ public sealed partial class Model
     }
 
     /// <summary>
-    /// The set a recursive type's stages are built around: (/) for a type without parameters, { p } for one parameter
-    /// p (a variable of the context the stage function mentions, other than the tower). Two or more aren't built yet.
+    /// The set the stages of a recursive type are built around, for <paramref name="d"/> the context with
+    /// <paramref name="v"/> e. _om and <paramref name="stage"/> = ( rec ( F , (/) ) ` v ): the union of the singletons of
+    /// - its parameters, the variables of the context that F mentions, other than the tower;
+    /// - its fields' types that the weak universe around the parameters isn't shown to contain: an infinite type, as Int in
+    ///   Lean.Grind.CommRing.Poly, isn't in the one around (/), whose members are all finite.
+    /// It is (/) when there are none.
     /// </summary>
-    private string StageCore(PCtx d, string f)
+    private string StageCore(PCtx d, string f, string v, string stage)
     {
-        var ctxVars = d.Ph.Split(' ').Where(tok => pr.Database.FloatOf(tok) is not null).ToHashSet();
+        var ctxVars = d.Ph.Split(' ').Where(tok => tok != v && pr.Database.FloatOf(tok) is not null).ToHashSet();
         var tower = Facts(d).Select(fh => fh.Item2).Where(h => h.EndsWith($" e. {Tower}", StringComparison.Ordinal))
             .Select(h => h[..^($" e. {Tower}".Length)]).ToHashSet();
-        var ps = f.Split(' ').Where(tok => ctxVars.Contains(tok) && !tower.Contains(tok)).Distinct().ToList();
-        return ps.Count switch
+        var parts = f.Split(' ').Where(tok => ctxVars.Contains(tok) && !tower.Contains(tok)).Distinct().ToList();
+        string Core() => parts.Count == 0 ? "(/)" : parts.Skip(1).Aggregate($"{{ {parts[0]} }}", (acc, q) => $"( {acc} u. {{ {q} }} )");
+        string around = Around(Core());
+        var types = new List<string>();
+        FieldTypes(pr.Parse("class", Rhs(ApplyStep(d.Ph, f, stage)).Split(' '))!, stage, new HashSet<string> { v }, types);
+        foreach (string ty in types)
         {
-            0 => "(/)",
-            1 => $"{{ {ps[0]} }}",
-            _ => throw new Refused($"a recursive type's stages with {ps.Count} parameters ({string.Join(", ", ps)}) in a weak universe: only one is built yet"),
-        };
+            try
+            {
+                UnivMem(d, ty, around);
+            }
+            catch (Refused e) when (!e.Message.Contains("needs itself", StringComparison.Ordinal))
+            {
+                parts.Add(ty);
+            }
+        }
+        return Core();
+    }
+
+    /// <summary>
+    /// The sets the unions of an unfolded step range over (the types of the constructors' fields), without the ones that
+    /// mention the stage (the recursive fields) or a variable in <paramref name="bound"/> (a type that depends on a field).
+    /// </summary>
+    private void FieldTypes(SyntaxTree n, string stage, HashSet<string> bound, List<string> found)
+    {
+        var inside = bound;
+        if (n.Rule.Label == "ciun")
+        {
+            string dom = pr.Render(n.Children[1]);
+            if (!found.Contains(dom) && !$" {dom} ".Contains($" {stage} ", StringComparison.Ordinal) && !Mentions(dom, bound))
+            {
+                found.Add(dom);
+            }
+            inside = new HashSet<string>(bound) { pr.Render(n.Children[0]) };
+        }
+        else if (pr.Render(n) == stage)
+        {
+            return;
+        }
+        foreach (SyntaxTree c in n.Children)
+        {
+            FieldTypes(c, stage, inside, found);
+        }
+    }
+
+    /// <summary>( ph -> x e. core ) for a core made by <see cref="StageCore"/>, x one of its members; null if it isn't.</summary>
+    private Proof? CoreMem(string ph, string x, string core)
+    {
+        if (core == $"{{ {x} }}")
+        {
+            return _d.Syl(Exists(ph, x), pr.Apply("snidg", S(("A", x), ("V", "_V"))));
+        }
+        if (pr.Parse("class", core.Split(' ')) is not { Rule.Label: "cun" } n)
+        {
+            return null;
+        }
+        string a = pr.Render(n.Children[0]), b = pr.Render(n.Children[1]);
+        if (CoreMem(ph, x, b) is Proof right)
+        {
+            return _d.Syl(right, pr.Apply("elun2", S(("A", x), ("B", b), ("C", a))));
+        }
+        return CoreMem(ph, x, a) is Proof left ? _d.Syl(left, pr.Apply("elun1", S(("A", x), ("B", a), ("C", b)))) : null;
     }
 
     /// <summary>
@@ -710,10 +768,10 @@ public sealed partial class Model
     /// ones the model's types are built from:
     /// - a union of singletons of tuples, nested: U_ z e. A U_ w e. B { <. c , <. z , w >. >. }. It is a subset of the
     ///   product of the components' sets, ( { c } X. ( A X. B ) ), a member of G (wunxp, wunsn), so a member (wunss);
-    /// - the union of a recursive type's stages, U_ k e. _om ( rec ( F , (/) ) ` k ). Each stage is in the small weak
-    ///   universe ( R1 ` ( ( rank ` (/) ) +o _om ) ) (by induction over omega), so the union is a subset of it, and it is
-    ///   a member of each level (lean-wu-r): the reflection step. A type with parameters needs a weak universe that
-    ///   contains them, not built yet.
+    /// - the union of a recursive type's stages, U_ k e. _om ( rec ( F , (/) ) ` k ). Each stage is in the weak
+    ///   universe around the type's parameters and its infinite fields' types (<see cref="StageCore"/>, by induction over
+    ///   omega), so the union is a subset of it, and it is a member of each level that has them (lean-wu-r): the
+    ///   reflection step.
     /// </summary>
     private Proof BoundedIun(PCtx d, string x, string g, string v, string dom, string body)
     {
@@ -734,8 +792,9 @@ public sealed partial class Model
         if (dom == "_om" && bn.Rule.Label == "cfv" && pr.Parse("class", pr.Render(bn.Children[1]).Split(' ')) is { Rule.Label: "crdg" } rdg
             && pr.Render(bn.Children[0]) == v)
         {
-            // The reflection step at the parameters: the stages are in the weak universe around them, which is in G.
-            string core = StageCore(d, pr.Render(rdg.Children[0]));
+            // The reflection step: the stages are in the weak universe around the parameters and the fields' types that
+            // need it, which is in G.
+            string core = StageCore(e, pr.Render(rdg.Children[0]), v, body);
             bound = Around(core);
             Proof stage = StageIn(e, body, rdg, v, bound);
             sub = pr.Apply("wunelss", S(("ph", e.Ph), ("U", bound), ("A", body)), LevelWU(e.Ph, bound), stage);
